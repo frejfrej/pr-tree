@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readStorage, writeStorage, removeStorage, storageKeys } from '../public/local-storage.js';
+import { readStorage, writeStorage, removeStorage, storageKeys, readSessionStorage, writeSessionStorage } from '../public/local-storage.js';
 
 function withLocalStorage(t, storage) {
     const previous = globalThis.localStorage;
@@ -40,4 +40,20 @@ test('storageKeys lists the keys with a prefix, none when the storage throws', t
     assert.deepEqual(storageKeys('prTree.collapsed.').sort(), ['prTree.collapsed.OSLC', 'prTree.collapsed.SECOLLAB']);
     globalThis.localStorage = { get length() { throw new Error('blocked'); } };
     assert.deepEqual(storageKeys('prTree.collapsed.'), []);
+});
+
+test('readSessionStorage and writeSessionStorage go to the tab\'s sessionStorage, and never throw (#160)', t => {
+    const previous = globalThis.sessionStorage;
+    t.after(() => { globalThis.sessionStorage = previous; });
+    const map = new Map();
+    globalThis.sessionStorage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)) };
+    assert.equal(readSessionStorage('prTree.dashboardView'), null);
+    writeSessionStorage('prTree.dashboardView', 'http://localhost:3000/?repository=products.oslc');
+    assert.equal(readSessionStorage('prTree.dashboardView'), 'http://localhost:3000/?repository=products.oslc');
+    const blocked = () => { throw new Error('SecurityError'); };
+    globalThis.sessionStorage = { getItem: blocked, setItem: blocked };
+    assert.equal(readSessionStorage('prTree.dashboardView'), null);
+    assert.doesNotThrow(() => writeSessionStorage('prTree.dashboardView', 'x'));
+    delete globalThis.sessionStorage;
+    assert.equal(readSessionStorage('prTree.dashboardView'), null);
 });

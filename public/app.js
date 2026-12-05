@@ -9,14 +9,14 @@ import { handleTreeClick, captureToggleStates, restoreToggleStates, storedToggle
 import { handleTreeKey, captureFocusedRow, restoreFocusedRow, paintSelectedRow, markSelectedRow, rowOf, rowKey } from './tree-keyboard.js';
 import { initializeAppShell, updateDocumentTitle, closeSidebarDrawer, updateActiveFilterBadge, setToolbarVisible, showPartialDataIndicator } from './app-shell.js';
 import { filtersFromUrl, urlWithFilters, filtersKeptOverGaps, selectedFromUrl, urlWithSelection } from './app-url.js';
-import { selectionFromUrl, urlWithViewSelection, selectionKey, isEmptySelection, selectionQuery, selectionTitle, selectionPhrase } from './selection.js';
+import { selectionFromUrl, urlWithViewSelection, selectionKey, isEmptySelection, selectionQuery, selectionTitle, selectionPhrase, trackedNamesChanged } from './selection.js';
 import { createSelectionPanel } from './selection-panel.js';
 import { multiSelectFilters, defaultFilters, singleValueFilters, applyFilterRequirements, readSingleValueControls, writeSingleValueControls } from './filter-registry.js';
 import { readProjectResponse, pauseEndAfter, pausedStateText, failedDuringPauseText, showPauseIndicator } from './atlassian-pause.js';
 import { apiFetch, pageIsStale, pageUpdatedStateText, initializePageUpdatedButton } from './page-updated.js';
 
-// The tracked repositories and Jira projects, the body of /api/tracked (the
-// mappings brought up to date by every answer with data); null until it answers
+// The tracked repositories and Jira projects, the body of /api/tracked (then
+// the tracked set every answer with data carries, adoptTracked); null until it answers
 let tracked = null;
 // The selection shown (selection.js), null when nothing is selected
 let currentSelection = null;
@@ -41,6 +41,8 @@ let loadGeneration = 0;
 // While a selection load is in flight no check is sent: it would build the same
 // data again and could paint over the loading message
 let selectionLoading = false;
+// While checkTrackedSet's read of /api/tracked is in flight, another call does nothing
+let trackedCheckInFlight = false;
 // The rows the last filter pass left displayed, in document order: where j and k go (tree-keyboard.js)
 let treeRows = [];
 // The phrases of the Jira issue links drawn under each issue (the Links
@@ -67,6 +69,9 @@ const emptySelection = { repositories: [], jiraProjects: [] };
 // pause message, the phrase of the other messages ("all repositories")
 const viewTitle = () => selectionTitle(currentSelection ?? emptySelection, tracked);
 const viewPhrase = () => selectionPhrase(currentSelection ?? emptySelection, tracked);
+
+// The tracked set is known and holds no repository and no Jira project: the admin page is the way forward
+const nothingTracked = () => Boolean(tracked) && tracked.repositories.length === 0 && tracked.jiraProjects.length === 0;
 
 // Runs the filter pass and refreshes everything that depends on it: the
 // counters (inside filterBranches), the active-filter badge, the clear button
@@ -318,6 +323,8 @@ async function loadSelection(selection) {
     // Back and Forward make quick changes easy: a late response of a load replaced since is dropped
     if (generation !== loadGeneration) return;
     selectionLoading = false;
+    // Another load runs: the tracked names changed, and the URL now gives another selection
+    if (result.data && adoptTracked(result.data.tracked)) return;
     if (result.notTracked) {
         // Another load runs: of the selection the URL now gives, or a later one
         if (await refreshTracked(currentSelection, generation)) return;
@@ -381,6 +388,60 @@ async function refreshTracked(sent, generation) {
     return false;
 }
 
+// The tracked set an answer carries (every answer of /api/pull-requests with
+// data, and /api/tracked for checkTrackedSet): a Save in the admin page or a
+// restart changes it, and the answers bring it to every open tab (PR 2's final
+// review, Minor 2). The panel takes it at once (the mappings are its hints).
+// When the names changed, the URL is read against them as after a 404
+// (refreshTracked): a name dropped leaves the entry, replaced, never pushed
+// (pitfall 10), and a selection other than the one shown (a bare URL whose
+// "everything" grew or shrank) is loaded (Decision 6). Returns true when
+// another load runs; false for an answer without a tracked set, for unchanged
+// names, and for names whose change leaves the selection as it is (with
+// nothing selected, the message is painted again for the new set).
+function adoptTracked(next) {
+    if (!Array.isArray(next?.repositories) || !Array.isArray(next?.jiraProjects)) return false;
+    const changed = trackedNamesChanged(tracked, next);
+    tracked = next;
+    selectionPanel.setTracked(tracked);
+    if (!changed) return false;
+    const { selection, rewrite } = selectionFromUrl(window.location.search, tracked);
+    // Nothing selected counts as the empty selection, '|'
+    if (!rewrite && selectionKey(selection) === selectionKey(currentSelection ?? emptySelection)) {
+        // Still nothing selected (`?repository=`): the message follows the tracked set, nothing tracked or nothing selected
+        if (!currentSelection) showEmptyState();
+        return false;
+    }
+    if (rewrite) replaceUrl(urlWithViewSelection(new URL(window.location), selection, tracked));
+    loadSelection(selection);
+    return true;
+}
+
+// No check runs without a selection, so a tab with nothing tracked reads the
+// tracked set when it is shown again (Decision 21): a Save made in another tab
+// reaches it. One read at a time; the answer of a stale page, a refusal and an
+// answer a load made late (pitfall 9) are dropped. Unchanged names do nothing:
+// the message, and the focus on its link, stay; changed ones load the
+// selection the URL now gives (adoptTracked).
+async function checkTrackedSet() {
+    if (trackedCheckInFlight) return;
+    trackedCheckInFlight = true;
+    const generation = loadGeneration;
+    try {
+        const response = await apiFetch('/api/tracked');
+        // The server serves another page: its answers are not read, the banner offers the reload
+        if (!response) return;
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const answer = await response.json();
+        if (generation !== loadGeneration) return;
+        adoptTracked(answer);
+    } catch (error) {
+        console.error('Error checking the tracked repositories:', error);
+    } finally {
+        trackedCheckInFlight = false;
+    }
+}
+
 // The address bar catches up with the filters the render validated, without
 // a new entry. Over partial data the filters a gap feeds keep the values of
 // the URL: the epic, story or sprint the data lacks stays there, and the next
@@ -400,8 +461,7 @@ function renderSelectionLoad(data) {
 }
 
 // Takes the server's pause from an answer of a load or a check (see
-// pauseEndAfter), and the mappings of the tracked repositories from an answer
-// with data; when the answer has no data and nothing is rendered, paints its
+// pauseEndAfter); when the answer has no data and nothing is rendered, paints its
 // message: the pause while it is ahead, a failure otherwise. The
 // message follows the answer, the indicator the server: a failure during a
 // pause still says "Could not load", with the time of the next check. An
@@ -422,12 +482,6 @@ function takeAnswer(result) {
         return;
     }
     setPause(pauseEndAfter(pausedUntil, result));
-    // Every tracked repository's mapping, the selected ones or not: the panel's
-    // hints, and the tracked names the pruning of the stored folds reads
-    if (Array.isArray(result.data?.mappings)) {
-        tracked = { ...tracked, repositories: result.data.mappings };
-        selectionPanel.setTracked(tracked);
-    }
     if (result.data || currentApiResult) return;
     setToolbarVisible(false);
     // A 503 that arrived after the end of its pause is a failure: setPause dropped the end
@@ -470,8 +524,10 @@ function handlePopState() {
 }
 
 // Messages shown in the main pane instead of the tree. Built with DOM nodes so
-// repository names and Jira project keys never go through innerHTML.
-function showStateMessage(iconClass, text, modifier = '') {
+// repository names and Jira project keys never go through innerHTML. An
+// action ({ href, text }) is a link styled as the primary button after the
+// text, its address and text set as such (no markup).
+function showStateMessage(iconClass, text, modifier = '', action = null) {
     const message = document.createElement('div');
     message.className = `state-message ${modifier}`.trim();
     const icon = document.createElement('i');
@@ -479,10 +535,22 @@ function showStateMessage(iconClass, text, modifier = '') {
     const label = document.createElement('span');
     label.textContent = text;
     message.append(icon, label);
+    if (action) {
+        const link = document.createElement('a');
+        link.className = 'button button-primary state-message-action';
+        link.href = action.href;
+        link.textContent = action.text;
+        message.append(link);
+    }
     document.getElementById('pull-requests').replaceChildren(message);
 }
 
+// Nothing selected; with nothing tracked, the admin page is the only way forward (Decision 21)
 function showEmptyState() {
+    if (nothingTracked()) {
+        showStateMessage('fas fa-cog', 'No repository or Jira project is tracked yet. Choose the ones to follow in the admin page.', '', { href: 'admin.html', text: 'Choose what to track' });
+        return;
+    }
     showStateMessage('fas fa-code-branch', 'Choose repositories or Jira projects to display their pull requests');
 }
 
@@ -746,6 +814,9 @@ async function checkForUpdates() {
             refreshTracked(selection, generation);
             return;
         }
+        // Whatever the hash (the tracked set is outside it): another load runs
+        // when the tracked names changed and the URL now gives another selection
+        if (result.data && adoptTracked(result.data.tracked)) return;
         // The tree, if any, stays on an answer without data
         takeAnswer(result);
         const newData = result.data;
@@ -794,13 +865,17 @@ function stopPeriodicChecking() {
     }
 }
 
-// Add event listener for visibility change
+// Add event listener for visibility change. A tab shown again with no
+// selection has no check to run; with nothing tracked it reads the tracked set
+// instead, so a Save in the admin page reaches it (checkTrackedSet)
 document.addEventListener('visibilitychange', function() {
     if (document.hidden) {
         stopPeriodicChecking();
     } else {
         if (currentSelection) {
             startPeriodicChecking(true);
+        } else if (nothingTracked()) {
+            checkTrackedSet();
         }
     }
 });

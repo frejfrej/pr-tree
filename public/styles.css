@@ -1765,6 +1765,13 @@ select:disabled {
     color: var(--error-strong);
 }
 
+/* The way forward of a message (nothing tracked: the admin page), a link styled
+   as the primary button under the text; without the reset it is underlined */
+.state-message-action {
+    margin-top: 8px;
+    text-decoration: none;
+}
+
 /* 11. Responsive: below 900px the sidebar is a drawer over the tree -------- */
 @media (max-width: 899.98px) {
     /* The pause indicator fits next to the selection button at 400px wide */

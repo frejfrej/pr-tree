@@ -256,6 +256,11 @@ test('the banner holds the selection panel in place of the project select: one b
     assert.doesNotMatch(source, /Select all/);
 });
 
+test('the banner links to the admin page with a gear named for screen readers, before the theme toggle (#160)', async () => {
+    const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
+    assert.match(html, /<a href="admin\.html" id="adminLink" class="icon-button" aria-label="Tracked repositories and Jira projects" title="Tracked repositories and Jira projects">\s*<i class="fas fa-cog" aria-hidden="true"><\/i>\s*<\/a>\s*<button type="button" id="themeToggle"/);
+});
+
 test('the copy buttons of the tree report to screen readers through one status region, outside the tree pane a render replaces', async () => {
     const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
     const [region] = openingTags(html, 'span').filter(span => attribute(span, 'id') === 'copyStatus');

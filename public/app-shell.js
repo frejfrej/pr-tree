@@ -10,13 +10,17 @@
 import { collapseAll, expandAll } from './tree-toggle.js';
 import { apiFetch } from './page-updated.js';
 import { isPageTarget } from './tree-keyboard.js';
-import { readStorage, writeStorage, removeStorage } from './local-storage.js';
+import { readStorage, writeStorage, removeStorage, writeSessionStorage } from './local-storage.js';
 
 export const APP_NAME = 'Bitbucket Pull-Requests Tree';
 
 export const SIDEBAR_STORAGE_KEY = 'prTree.sidebarHidden';
 export const THEME_STORAGE_KEY = 'prTree.theme';
 export const WIDE_LAYOUT_QUERY = '(min-width: 900px)';
+// The dashboard URL the gear stores in the tab's sessionStorage when clicked:
+// the admin page's "← Dashboard" goes back to it. The server sends no Referer
+// (NFR-SEC8), so the admin page cannot learn it otherwise
+export const DASHBOARD_VIEW_STORAGE_KEY = 'prTree.dashboardView';
 
 let wideLayout = null;
 // The keys of the tree (tree-keyboard.js through app.js), after the shell's own
@@ -412,6 +416,10 @@ export function initializeAppShell({ onClearFilters, onTreeKey = () => false }) 
     initializeHelpModal();
     initializeToolbar();
     document.getElementById('clearFiltersButton').addEventListener('click', onClearFilters);
+    // A click on the gear, Enter included, stores the view to come back to; a
+    // middle click opens a new tab, which has its own sessionStorage: nothing
+    // is stored, and its "← Dashboard" goes to the bare dashboard (Decision 19)
+    document.getElementById('adminLink').addEventListener('click', () => writeSessionStorage(DASHBOARD_VIEW_STORAGE_KEY, window.location.href));
     document.addEventListener('keydown', handleKeydown, true);
     fetchAndDisplayVersion();
 }
