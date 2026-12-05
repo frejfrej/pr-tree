@@ -1,0 +1,295 @@
+# Admin page: Save returns to the dashboard; export and import
+
+Date: 2026-12-06. Follow-up to topic #157 (the admin page, PR #163, merged
+4e84a63). Designed with the owner in one conversation; the choices marked
+*My call* are the designer's, open to the owner's correction at approval.
+
+## 1. Intent
+
+The admin page chooses the tracked repositories and Jira projects. Today a
+Save keeps the user on the admin page with a message and a "← Dashboard"
+link; the owner wants the Save to take them back to the dashboard, with the
+confirmation still in sight there. And the server's state (what is tracked,
+the repositories' mappings, the SYNC conflict results) should move to
+another server through the page: an export file, imported on the other
+server, merged with what that server already has.
+
+## 2. Decided by the owner (2026-12-06), don't reopen
+
+1. A successful Save saves, then goes to the dashboard (the view the admin
+   page was opened from, where "← Dashboard" goes).
+2. The confirmation stays visible on the dashboard; its form is left to the
+   designer (§5.2).
+3. Save is disabled while a scan runs. Discard is not (nor Stop).
+4. Export and import, for a server migration. `config.js` is never exported.
+5. An import merges the file's `tracked.json` and `sync-cache.json` data with
+   the data the server has. Unknown data is not restored.
+6. The playback of 2026-12-06, accepted as a whole ("the rest is fine"):
+   the tick's own scan counts as a scan for rule 3; the confirmation is a bar
+   at the top of the dashboard, closed by ×, shown once; the export is one
+   JSON file downloaded from the admin page; the import's tracked names are
+   added to the draft (highlighted) and the user's Save applies them, while
+   the mappings and the SYNC results are merged on the server at once; a
+   mapping on both sides keeps the more recently scanned one, undated ones
+   are combined; a SYNC result on both sides keeps the existing one;
+   "unknown" is a name the server's catalogue does not list, a SYNC result of
+   another conflict rule version or older than 90 days, and any field the
+   format does not know.
+7. Approach A (§4).
+
+## 3. Goals, non-goals, anti-goals
+
+Goals: the three requests above; the import and export tested like the
+other write routes (CLAUDE.md, "Add or change an endpoint").
+
+Non-goals: exporting `config.js`, the logs, the catalogue (each server reads
+its own) or the cache; an import that untracks anything (it only adds);
+importing into fixture mode's files (§5.5); a version bump (the owner's call
+at release).
+
+Anti-goals (a failure even if it works):
+- a name from the import file reaching an Atlassian URL, `tracked.json` or
+  `sync-cache.json` without an exact match against the catalogue through a
+  `Set` (#105: `constructor`, `__proto__` are names like any other);
+- the import or export reachable from another site (the request guard stays
+  first), an import from a stale page (409), a form posting one (415);
+- a Save that drops a ticked repository's Jira projects because it left
+  while that repository's scan was in flight;
+- the import file's text, or a name from it, through `innerHTML`
+  (NFR-SEC7);
+- a credential in the export.
+
+## 4. Approaches
+
+- **A. Two server routes (chosen).** `GET /api/export` builds one JSON file
+  on the server; `POST /api/import` takes it, merges the mappings and the
+  SYNC results at once, drops what is unknown, and answers the tracked names
+  it knows, which the page adds to its draft for the user's Save. Each part
+  goes through the path it already has; a bad file is refused before
+  anything is written.
+- B. Everything rides on Save: the import only fills the page's draft, and
+  Save carries the mappings and the SYNC results. Discard would undo the
+  whole import, but Save's body limit grows and Save would write SYNC
+  results, which have nothing to do with what is tracked. Turned down.
+- C. Command-line `npm run export` / `npm run import <file>`, server stopped.
+  Least code, no new route, but a shell on both machines and no catalogue
+  check until the next start. Turned down.
+
+## 5. Design
+
+### 5.1 Save returns to the dashboard (admin.js)
+
+- On a successful `PUT /api/tracked`, the page writes the confirmation text
+  (`savedText(body, new Date())`, unchanged: "Saved at 14:32: 8 repositories
+  and 4 Jira projects tracked. Open dashboard tabs follow at their next
+  check.") into the tab's sessionStorage under `prTree.savedNotice`
+  (local-storage.js's `writeSessionStorage`; the key exported from
+  app-shell.js beside `DASHBOARD_VIEW_STORAGE_KEY`), then goes to the
+  `#dashboardLink` href (`window.location.assign`). `saved` is set from the
+  answer first, so the `beforeunload` question does not fire. The admin
+  page's own success message and its "← Dashboard" link (3A's) go; the
+  follow-up catalogue read after a Save goes. An admin page reached without
+  the gear (a bookmark, a new tab: nothing in sessionStorage) returns to the
+  bare dashboard (`./`), which shows the confirmation the same way.
+- A refused Save is unchanged: the message above the lists, the draft kept,
+  the focus back on Save.
+- Save is disabled while a batch scan runs (`scan !== null`) or any scan
+  request is in flight (`inFlight.size > 0`, which covers the tick's own
+  scan), besides today's rules (no unsaved change, saving). Discard and Stop
+  stay enabled. *My call:* while Save waits for a scan, the footer's summary
+  reads "Unsaved: … · Save after the scan", so the disabled button has a
+  visible reason.
+
+### 5.2 The confirmation on the dashboard (index.html, app.js, styles.css)
+
+*My call* (the owner left the form open): a bar at the top of the main pane,
+above the tree toolbar and outside `#pull-requests` (so no render replaces
+it):
+
+```
+│ ✓ Saved at 14:32: 8 repositories and 4 Jira projects tracked. Open dashboard tabs follow at their next check.   ✕ │
+```
+
+- `<div id="savedNotice" class="saved-notice" role="status" hidden>`: a
+  check icon (`aria-hidden`), the text in a `<span>` (`textContent`), a close
+  button (`icon-button`, `aria-label="Close"`, an `fa-times` icon).
+- At start, app.js reads `prTree.savedNotice` from sessionStorage, removes it
+  at once, and shows the bar when it held text. It stays until × (the focus
+  then goes to the main pane's first focusable control, or the page); a
+  reload shows nothing (the entry is gone); a selection change, a refresh or
+  a filter keeps it.
+- Colours: the success tokens (a `--success-strong` border and icon, the
+  surface background), both themes (pitfall 15); styles.test.mjs's checks
+  apply.
+
+### 5.3 Export (`GET /api/export`)
+
+- Answers one JSON document (the page saves it; the route sets no
+  `Content-Disposition`):
+
+  ```json
+  {
+    "format": "pr-tree-export",
+    "version": 1,
+    "exportedAt": "2026-12-06T10:00:00.000Z",
+    "tracked": {
+      "repositories": ["products.oslc"],
+      "jiraProjects": ["PRDOSLC"],
+      "mappings": { "products.oslc": { "jiraProjects": ["PRDOSLC"], "updatedAt": "2026-12-05T20:51:29.256Z" } }
+    },
+    "syncResults": {
+      "conflictRuleVersion": 2,
+      "entries": { "products.oslc/8e28849851c5..9ada47928d0e": { "conflicts": false, "computedAt": "2026-09-12T21:37:47.000Z" } }
+    }
+  }
+  ```
+
+  `tracked` comes from the store (its Sets and `allMappings()`), the SYNC
+  results from the sync cache: the entries of the current rule version,
+  their keys without the version prefix, with `computedAt` (a new
+  `entriesForExport()` in sync-cache.mjs). Nothing else: no `config.js`,
+  log, catalogue or cache entry.
+- Behind the request guard like every `/api` route; a GET, so no write
+  guard. Sends nothing to Atlassian.
+- The admin page: an "Export" button reads it through `apiFetch` and saves
+  it as `pr-tree-export-YYYY-MM-DD.json` (a `Blob`, an `<a download>`
+  clicked, the object URL revoked; nothing inline, CSP unchanged).
+
+### 5.4 Import (`POST /api/import`)
+
+**The route**, its refusals in the write routes' order (Decision 9 of PR 3's
+plan), each JSON, nothing written: the request guard's 403; 415 JSON only;
+409 another page build; the body through its own `express.json({ limit:
+'2mb' })` (400 not JSON, 413 "Body over 2 MB"; the other routes keep
+100 kB); 400 `Not a pr-tree export` unless `format` is `pr-tree-export`,
+`version` is 1, `tracked` an object (its `repositories` and `jiraProjects`
+lists, `mappings` an object, each optional) and `syncResults`, when present,
+an object with `conflictRuleVersion` and `entries`. Then the catalogue
+(cached, or read: a 503 during a pause, 500 on a failure, as the Save).
+
+**What is kept** (the rest is dropped and counted, nothing refused for it):
+- tracked repositories: strings the catalogue's repository `Set` has;
+  tracked Jira projects: strings its Jira key `Set` has;
+- a mapping: its repository in the catalogue, its `jiraProjects` filtered to
+  catalogue keys, its `updatedAt` kept when it parses as a date (else the
+  mapping is undated); a mapping left with no key is still a mapping (a
+  repository whose pull requests name none);
+- a SYNC result: `syncResults.conflictRuleVersion` equal to the server's
+  `conflictRuleVersion` (else every result is dropped); its key
+  `<repository>/<hex 7-40>..<hex 7-40>` with the repository in the
+  catalogue; one of the two shapes the sync cache stores
+  (sync-statuses.mjs): `{ conflicts: boolean, files?: string[], reason?: string }`
+  (a complete result, or one over the file limit with conflicts known) or
+  `{ error: true, reason: string }` (over the limit with none known); and
+  `computedAt`, a date within the sync cache's 90 days. Only those fields
+  are kept.
+
+Malformed contents inside a valid envelope (a name that is not a string, a
+mapping that is not an object or whose `jiraProjects` is not a list, a SYNC
+entry of neither shape) are dropped and counted like unknown data, never a
+400: only the envelope is refused (*My call*).
+
+**The merge** (the server, at once):
+- mappings (a new `mergeMappings(found)` in tracked.mjs, on the store's one
+  write queue, memory first as `replaceMappings`): absent here, taken; both
+  dated, the later `updatedAt` wins; one dated, the dated one wins (a scan
+  read the whole first page; *My call*: the undated side is a build's
+  partial growth); both undated, the union of their keys. Written durably,
+  logged as the store logs; never rejects (it logs);
+- SYNC results (a new `mergeEntries(entries)` in sync-cache.mjs): a key the
+  cache has (under the current rule version's prefix) keeps its entry; a new
+  one is added as it came, with the file's `computedAt` (not `set()`, which
+  stamps now); the cache is marked changed only when something was added,
+  then `save()`; it returns the counts added and kept. A write failure is logged, the answer still 200 (the entries
+  stay pending for the next save, as today).
+- The tracked sets are **not** changed by the import.
+
+**The answer:**
+
+```json
+{
+  "tracked": { "repositories": ["products.oslc"], "jiraProjects": ["PRDOSLC"] },
+  "mappings": { "merged": 6, "dropped": 1 },
+  "syncResults": { "added": 110, "kept": 6, "dropped": 0 },
+  "unknown": { "repositories": ["products.old"], "jiraProjects": [] }
+}
+```
+
+`tracked`: every tracked name of the file the catalogue knows, tracked here
+already or not; `unknown`: the file's tracked names it does not (sorted, for
+the message). The page decides what is new to its draft.
+
+**The page** (admin.js): an "Import" button opens a hidden
+`<input type="file" accept=".json,application/json">`. The file is read in
+the page (`file.text()`), parsed (a parse failure: "This file is not a
+pr-tree export." and nothing sent), and posted through `apiFetch` (method
+POST, JSON). On 200: the catalogue is read again (`loadCatalogue()`: the
+merged mappings and their origins show), then the answer's `tracked` names
+are added to the draft (a union: the user's ticks stay, and a name the user
+had unticked is ticked again: the import's purpose; *My call*), the ones it
+added highlighted as a tick's would be (`changed`), and a message above the
+lists says what happened, its counts those of the names newly added to the
+draft:
+"Imported: 2 repositories and 1 Jira project ticked (Save to track them),
+6 mappings and 110 SYNC results merged. Not found here, so not imported:
+products.old." (the parts with nothing to say left out; names as text). A
+refusal shows its reason (400 "This file is not a pr-tree export.", 413 "This
+file is over 2 MB.", 503 the pause text, 409 the stale text); the draft is
+untouched. Import is disabled while a scan runs or a Save is in flight, and
+Save while an import is in flight (*My call*); the catalogue read after an
+import keeps the scans in flight and the repositories waiting for a mapping,
+as a Refresh does today. The file input is cleared after each pick (the same
+file can be picked again).
+
+The merge on the server is not undone by leaving the page or by Discard:
+the mappings and SYNC results are data, not choices (decision 6). Discard
+drops the import's ticks with the rest of the draft, its highlights and its
+message, as for any tick.
+
+*My call:* Export and Import are link-buttons in the toolbar, after the
+catalogue's age and Refresh:
+
+```
+[ Search repositories and Jira projects…   ] ☐ Tracked only   Catalogue read 12 minutes ago · ↻ Refresh · ⭳ Export · ⭱ Import
+```
+
+Below 900 px they wrap with the catalogue's age, as Refresh does.
+
+### 5.5 Fixture mode
+
+The tracked part works on the memory store as a Save does (a fixture import
+holds until the server stops). The SYNC part: fixture mode exports no SYNC
+results (`syncResults.entries` empty) and its import counts them `dropped`,
+writing nothing: fixture mode writes no file (§6.3 of topic #157's spec; the
+sync cache is opened there but fixture SYNC statuses never use it).
+
+### 5.6 Documents
+
+README (the admin page: Save returns to the dashboard; Export and Import,
+what the file holds and what is not restored; "Network access": the import
+route's 2 MB), PRD (F1 lines for the redirect and the export/import; §7.5's
+two routes and their refusals; NFR-SEC9 names the import), CLAUDE.md ("Where
+things are": the two routes; pitfall 1: `tracked.json` and `sync-cache.json`
+are also written by an import). No version, no changelog (the owner's call).
+
+## 6. Constraints
+
+CLAUDE.md applies whole; in particular pitfalls 1 (only `public/` served; the
+request guard first), 2 (names as text), 3 (every Atlassian request through
+`atlassianFetch`; the import sends none beyond the catalogue read), 9
+(`apiFetch` for every `/api` request, writes naming the page build), 14 (no
+inline script, style or handler), 15 (colour tokens in both themes), 16
+(named controls, `aria-hidden` icons, no `outline: none`), 17 (`index.mjs`
+and `cache.mjs` are CRLF). Tests: `node:test`, no DOM; the routes in
+server.test.mjs (fixture mode) with a test of each refusal; the merge rules
+in tracked.test.mjs and sync-cache.test.mjs; the page's pure parts (the
+import message, the union into the draft) in admin-model.js with tests; the
+browser checks of the redirect, the bar, Save disabled during a scan, export
+and import in both themes.
+
+## 7. Left to the builder
+
+The names of the new functions and modules beyond those above; where the
+import's validation lives (a pure module tested on its own is welcome); the
+exact wording of the refusal messages beyond those given; whether the
+export's `exportedAt` uses the server's clock (yes unless a reason appears).
