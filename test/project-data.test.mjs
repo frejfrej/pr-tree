@@ -45,9 +45,14 @@ const version = name => ({ id: name, name });
  * sprint id, `inReview` the issues in review; the parents, sprint and
  * in-review searches are paged with a token like the search endpoint,
  * `maxResults` at a time (a request without maxResults gets Jira's 50).
+ * `fields` is the answer of `/rest/api/3/field` (the sprint field by default),
+ * and the grouped `sprint in (…)` search gives each issue that field, listing
+ * every sprint of `sprintIssues` holding it.
  * `intercept(url)` runs first: a Response it returns replaces the answer.
  */
-function fakeAtlassian({ pullRequests = {}, commits = () => 0, issues = [], parents = [], boards = {}, sprints = {}, sprintIssues = {}, inReview = [], intercept = () => undefined } = {}) {
+const sprintFieldId = 'customfield_10020';
+const sprintFieldDefinition = { id: sprintFieldId, name: 'Sprint', custom: true, schema: { type: 'array', items: 'json', custom: 'com.pyxis.greenhopper.jira:gh-sprint', customId: 10020 } };
+function fakeAtlassian({ pullRequests = {}, commits = () => 0, issues = [], parents = [], boards = {}, sprints = {}, sprintIssues = {}, inReview = [], fields = [sprintFieldDefinition], intercept = () => undefined } = {}) {
     const requests = [];
     const json = body => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     const keysOf = list => list.split(',').map(key => key.trim());
@@ -90,6 +95,13 @@ function fakeAtlassian({ pullRequests = {}, commits = () => 0, issues = [], pare
                 return json(page(parents.filter(candidate => keys.has(candidate.key)), searchParams));
             }
             if ((match = jql.match(/^sprint = (\d+) /))) return json(page(sprintIssues[match[1]] ?? [], searchParams, key => ({ key })));
+            if ((match = jql.match(/^sprint in \(([^)]*)\) /))) {
+                // The issues of the sprints searched, once each, in the sprints' order; each issue's
+                // sprint field lists every sprint of `sprintIssues` holding it, a closed one included
+                const keys = [...new Set(keysOf(match[1]).flatMap(id => sprintIssues[id] ?? []))];
+                const sprintsOf = key => Object.keys(sprintIssues).filter(id => sprintIssues[id].includes(key)).map(id => ({ id: Number(id), name: `Sprint ${id}`, state: 'active' }));
+                return json(page(keys, searchParams, key => ({ key, fields: { [sprintFieldId]: sprintsOf(key) } })));
+            }
             if (jql.includes('status = "In Review"')) return json(page(inReview, searchParams));
         }
         if ((match = pathname.match(/^\/rest\/agile\/1\.0\/board$/))) {
@@ -100,6 +112,7 @@ function fakeAtlassian({ pullRequests = {}, commits = () => 0, issues = [], pare
             const values = sprints[match[1]] ?? [];
             return json({ total: values.length, values });
         }
+        if (pathname === '/rest/api/3/field') return json(fields);
         throw new Error(`unexpected request: ${url}`);
     }
     return { fetch, requests };
@@ -360,7 +373,8 @@ test('a rate-limit pause ends the build from a fetcher that otherwise goes on af
         parents: url => jqlOf(url)?.startsWith('key IN'),
         boards: url => url.includes('projectKeyOrId=PROJ'),
         'sprints of a board': url => /\/board\/1\/sprint/.test(url),
-        'sprint issues': url => url.includes('sprint%20%3D%207'),
+        'sprint issues': url => url.includes('sprint%20in%20'),
+        'sprint field': url => url.endsWith('/rest/api/3/field'),
         'commit counts': url => url.includes('/commits?')
     };
     for (const [name, matches] of Object.entries(fetchers)) {
@@ -381,12 +395,13 @@ test('a rate-limit pause ends the build from a fetcher that otherwise goes on af
     }
 });
 
-test('the active sprints of every scrum board of each Jira project, once each, and their issues 100 at a time', async () => {
+test('the active sprints of every scrum board of each Jira project, once each, and their issues from one search, 100 at a time, each issue in the active sprints its field lists', async () => {
     const shared = { id: 7, name: 'Sprint 7', state: 'active' };
     const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
         boards: { PROJ: [{ id: 1, name: 'Board 1' }, { id: 2, name: 'Board 2' }], OTHER: [{ id: 3, name: 'Board 3' }] },
-        sprints: { 1: [shared, { id: 8, name: 'Sprint 8' }], 2: [shared], 3: [] },
-        sprintIssues: { 7: Array.from({ length: 150 }, (_, i) => `PROJ-${i}`), 8: ['OTHER-1'] }
+        sprints: { 1: [shared, { id: 8, name: 'Sprint 8' }], 2: [shared], 3: [{ id: 9, name: 'Sprint 9' }] },
+        // PROJ-3 is in sprints 7 and 8; PROJ-4 was in sprint 99, closed; sprint 9 has no issue
+        sprintIssues: { 7: Array.from({ length: 150 }, (_, i) => `PROJ-${i}`), 8: ['OTHER-1', 'PROJ-3'], 99: ['PROJ-4'] }
     }));
     const data = await buildProjectData('P', project);
     assert.deepEqual(urlsMatching(requests, /agile/), [
@@ -396,16 +411,132 @@ test('the active sprints of every scrum board of each Jira project, once each, a
         `${jira}/rest/agile/1.0/board?projectKeyOrId=OTHER&type=scrum`,
         `${jira}/rest/agile/1.0/board/3/sprint?state=active`
     ]);
-    assert.deepEqual(data.sprints, [{ id: 7, name: 'Sprint 7' }, { id: 8, name: 'Sprint 8' }]); // id and name only, the shared sprint once
-    const sprintSearches = urlsMatching(requests, /sprint%20%3D/).map(url => [jqlOf(url), new URL(url).searchParams.get('nextPageToken'), new URL(url).searchParams.get('maxResults')]);
-    assert.deepEqual(sprintSearches, [
-        ['sprint = 7 AND project in (PROJ,OTHER)', null, '100'],
-        ['sprint = 7 AND project in (PROJ,OTHER)', 'page-100', '100'], // the token of the first page, since it was not the last
-        ['sprint = 8 AND project in (PROJ,OTHER)', null, '100']
+    assert.deepEqual(data.sprints, [{ id: 7, name: 'Sprint 7' }, { id: 8, name: 'Sprint 8' }, { id: 9, name: 'Sprint 9' }]);
+    assert.deepEqual(urlsMatching(requests, /\/rest\/api\/3\/field$/), [`${jira}/rest/api/3/field`]);
+    const params = url => ['jql', 'fields', 'nextPageToken', 'maxResults'].map(name => new URL(url).searchParams.get(name));
+    assert.deepEqual(urlsMatching(requests, /sprint%20in%20/).map(params), [
+        ['sprint in (7,8,9) AND project in (PROJ,OTHER)', 'key,customfield_10020', null, '100'],
+        ['sprint in (7,8,9) AND project in (PROJ,OTHER)', 'key,customfield_10020', 'page-100', '100'] // 151 issues, PROJ-3 once
     ]);
+    assert.equal(urlsMatching(requests, /sprint%20%3D/).length, 0);
     assert.deepEqual(data.sprintIssues[7], Array.from({ length: 150 }, (_, i) => `PROJ-${i}`)); // every page, in order
-    assert.deepEqual(data.sprintIssues[8], ['OTHER-1']);
+    assert.deepEqual(data.sprintIssues[8], ['PROJ-3', 'OTHER-1']); // the search's order
+    assert.deepEqual(data.sprintIssues[9], []);
+    assert.deepEqual(Object.keys(data.sprintIssues), ['7', '8', '9']); // no entry for the closed sprint 99
     assert.ok(logs.access.includes('Retrieved a total of 150 issues for sprint 7'));
+});
+
+test('the sprint field is looked up once, at the first build with an active sprint, and shared by the builds at once', async () => {
+    const { buildProjectData, requests } = setUp(fakeAtlassian({
+        boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }, sprintIssues: { 7: ['PROJ-1'] }
+    }));
+    const lookups = () => urlsMatching(requests, /\/rest\/api\/3\/field$/).length;
+    const noSprint = await buildProjectData('P', { ...project, jiraProjects: ['OTHER'] }); // no board, no sprint
+    assert.deepEqual(noSprint.sprintIssues, {});
+    assert.equal(lookups(), 0);
+    assert.equal(urlsMatching(requests, /sprint%20(in|%3D)%20/).length, 0); // no search either
+    await Promise.all([buildProjectData('P', project), buildProjectData('Q', project)]);
+    await buildProjectData('P', project);
+    assert.equal(lookups(), 1);
+    assert.equal(urlsMatching(requests, /sprint%20in%20/).length, 3);
+});
+
+test('a site without the sprint field: looked up once, logged once, every build searches sprint by sprint', async () => {
+    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+        fields: [{ id: 'summary', name: 'Summary', custom: false, schema: { type: 'string', system: 'summary' } }],
+        boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }, { id: 8, name: 'Sprint 8' }] }, sprintIssues: { 7: ['PROJ-1'] }
+    }));
+    const first = await buildProjectData('P', project);
+    await buildProjectData('P', project);
+    assert.equal(urlsMatching(requests, /\/rest\/api\/3\/field$/).length, 1);
+    assert.deepEqual(urlsMatching(requests, /sprint%20%3D/).map(jqlOf), [
+        'sprint = 7 AND project in (PROJ,OTHER)', 'sprint = 8 AND project in (PROJ,OTHER)',
+        'sprint = 7 AND project in (PROJ,OTHER)', 'sprint = 8 AND project in (PROJ,OTHER)'
+    ]);
+    assert.deepEqual(first.sprintIssues, { 7: ['PROJ-1'], 8: [] });
+    assert.deepEqual(first.incomplete, []);
+    assert.deepEqual(logs.error, ['No sprint field (com.pyxis.greenhopper.jira:gh-sprint) among the Jira fields: one search per sprint']);
+});
+
+test('a failed lookup of the sprint field falls back to one search per sprint for that build, no gap, and is tried again at the next build', async () => {
+    let failures = 1;
+    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+        boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }, sprintIssues: { 7: ['PROJ-1'] },
+        intercept: url => (url.endsWith('/rest/api/3/field') && failures-- > 0 ? new Response('', { status: 503 }) : undefined)
+    }));
+    const first = await buildProjectData('P', project);
+    assert.deepEqual(first.sprintIssues, { 7: ['PROJ-1'] });
+    assert.deepEqual(first.incomplete, []);
+    assert.deepEqual(logs.error, ['Error looking up the sprint field: Request failed with status code 503']);
+    assert.equal(urlsMatching(requests, /sprint%20%3D/).length, 1);
+    const second = await buildProjectData('P', project);
+    assert.equal(urlsMatching(requests, /\/rest\/api\/3\/field$/).length, 2);
+    assert.equal(urlsMatching(requests, /sprint%20in%20/).length, 1);
+    assert.equal(second.dataHash, first.dataHash); // the same data either way
+});
+
+test('a sprint field whose values name none of the sprints searched is dropped until a restart: that build and the next search sprint by sprint', async () => {
+    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+        boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }, sprintIssues: { 7: ['PROJ-1', 'PROJ-2'] },
+        // The field of an older Jira: text, not objects
+        intercept: url => (jqlOf(url)?.startsWith('sprint in')
+            ? new Response(JSON.stringify({ issues: [{ key: 'PROJ-1', fields: { [sprintFieldId]: ['com.atlassian.greenhopper.service.sprint.Sprint@1[id=7,state=ACTIVE]'] } }], isLast: true }), { status: 200 })
+            : undefined)
+    }));
+    const first = await buildProjectData('P', project);
+    assert.deepEqual(first.sprintIssues, { 7: ['PROJ-1', 'PROJ-2'] });
+    assert.deepEqual(first.incomplete, []);
+    await buildProjectData('P', project);
+    assert.equal(urlsMatching(requests, /sprint%20in%20/).length, 1);
+    assert.equal(urlsMatching(requests, /sprint%20%3D/).length, 2);
+    assert.equal(urlsMatching(requests, /\/rest\/api\/3\/field$/).length, 1);
+    assert.deepEqual(logs.error, ['The sprint field customfield_10020 lists none of the sprints searched for PROJ-1: one search per sprint until a restart']);
+});
+
+test('the boards of a Jira project are read through their entry, as { id, name }: an entry already read sends no boards request', async () => {
+    const stored = {};
+    const entries = {
+        repository: (name, list) => list(),
+        boards: async (jiraProject, fetchBoards) => stored[jiraProject] ?? (stored[jiraProject] = await fetchBoards())
+    };
+    const { buildProjectData, requests } = setUp(fakeAtlassian({
+        boards: { PROJ: [{ id: 1, name: 'Board 1', type: 'scrum', self: 'https://example.test/board/1' }] },
+        sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }
+    }));
+    await buildProjectData('P', project, entries);
+    assert.deepEqual(stored, { PROJ: [{ id: 1, name: 'Board 1' }], OTHER: [] });
+    await buildProjectData('P', project, entries);
+    assert.equal(urlsMatching(requests, /board\?projectKeyOrId/).length, 2); // PROJ and OTHER, once each
+    assert.equal(urlsMatching(requests, /board\/1\/sprint/).length, 2); // the active sprints at each build
+});
+
+test('§10 figures, Jira: a SECOLLAB build sends 4 grouped searches for 367 sprint issues (7 sprint by sprint), the boards once an hour, the sprint field once', async () => {
+    // The cache is the module's: no other test of this file reads these Jira projects through it
+    const counts = { 100: 3, 5240: 100, 5241: 61, 2731: 100, 5341: 7, 5308: 96, 5307: 0 }; // fixtures/generate.mjs, SECOLLAB
+    const sprintIssues = Object.fromEntries(Object.entries(counts).map(([id, count]) => [id, Array.from({ length: count }, (_, i) => `SECOLLAB-${Number(id) * 1000 + i}`)]));
+    const boards = { SECOLLAB: [{ id: 11, name: 'SECollab' }], PRDOSLC: [{ id: 12, name: 'OSLCATL' }], WEBCMN: [{ id: 13, name: 'Foundation' }] };
+    const sprint = id => ({ id, name: `Sprint ${id}` });
+    const sprints = { 11: [5240, 5241, 2731].map(sprint), 12: [5341, 5308, 5307].map(sprint), 13: [100].map(sprint) };
+    const secollab = { repositories: [], jiraProjects: ['SECOLLAB', 'PRDOSLC', 'WEBCMN'], jiraRegex: /(SECOLLAB-\d+|PRDOSLC-\d+|WEBOSLC-\d+|WEBCMN-\d+)/gi };
+    mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    try {
+        const { buildProjectData, requests } = setUp(fakeAtlassian({ boards, sprints, sprintIssues }));
+        const build = () => getCachedProjectData('FIGURE_JIRA', entries => buildProjectData('FIGURE_JIRA', secollab, entries));
+        const first = await build();
+        mock.timers.tick(121 * 1000); // the project entry expired, the boards entries kept
+        await build();
+        assert.equal(urlsMatching(requests, /board\?projectKeyOrId/).length, 3); // at the first build only
+        assert.equal(urlsMatching(requests, /\/sprint\?state=active/).length, 6); // each board, at each build
+        assert.equal(urlsMatching(requests, /sprint%20in%20/).length, 8); // 4 per build
+        assert.equal(urlsMatching(requests, /\/rest\/api\/3\/field$/).length, 1);
+        assert.equal(Object.values(first.sprintIssues).flat().length, 367);
+
+        const perSprint = setUp(fakeAtlassian({ boards, sprints, sprintIssues, fields: [] })); // today's way
+        await perSprint.buildProjectData('FIGURE_JIRA', secollab);
+        assert.equal(urlsMatching(perSprint.requests, /sprint%20%3D/).length, 7);
+    } finally {
+        mock.timers.reset();
+    }
 });
 
 const commitsUrls = requests => urlsMatching(requests, /\/commits\?/);
@@ -735,7 +866,7 @@ test('a Jira failure: the sprints of a project are skipped and logged, a failed 
         sprintIssues: { 7: ['PROJ-1'], 9: Array.from({ length: 150 }, (_, i) => `OTHER-${i}`) },
         intercept: url => {
             if (url.includes('projectKeyOrId=PROJ')) throw new Error('boards unreachable');
-            if (url.includes('sprint%20%3D%209') && url.includes('nextPageToken')) return new Response('', { status: 502 });
+            if (url.includes('sprint%20in%20') && url.includes('nextPageToken')) return new Response('', { status: 502 });
             return undefined;
         }
     }));
@@ -743,7 +874,7 @@ test('a Jira failure: the sprints of a project are skipped and logged, a failed 
     assert.deepEqual(data.sprints, [{ id: 9, name: 'Sprint 9' }]);
     assert.equal(data.sprintIssues[9].length, 100); // the first page is kept, the failed second one ends the sprint
     assert.deepEqual(data.incomplete, ['sprints']);
-    assert.deepEqual(skipped.logs.error, ['Error fetching sprints for project PROJ: boards unreachable', 'Error fetching issues for sprint 9: Request failed with status code 502']);
+    assert.deepEqual(skipped.logs.error, ['Error fetching sprints for project PROJ: boards unreachable', 'Error fetching the issues of sprints 9: Request failed with status code 502']);
     assert.ok(skipped.logs.access.includes('Retrieved a total of 100 issues for sprint 9'));
 
     const orphans = setUp(fakeAtlassian({ intercept: url => (url.includes('In%20Review') ? new Response('', { status: 403 }) : undefined) }));

@@ -20,7 +20,10 @@ import { createLimiter } from './limiter.mjs';
  * cache passes it (cache.mjs), shared by every project that lists the
  * repository; it never changes what an entry holds. The commit counts are
  * remembered per repository, and a count being fetched is shared by the
- * builds that need it at once.
+ * builds that need it at once. A Jira project's boards are read through their
+ * entry too (kept one hour by the cache), the active sprints at each build,
+ * and the issues of all the active sprints in one search when the sprint field
+ * is known (one search per sprint otherwise).
  */
 
 // The fetchers that keep the build going after a failed request still let a
@@ -35,6 +38,9 @@ function rethrowRateLimit(error) {
 // of `incomplete`: the parents (epics, stories and the fix versions they pass
 // on), and the sprints (a project's boards, a board's sprints, a sprint's issues)
 const gapParts = ['parents', 'sprints'];
+
+// The schema of the sprint field (Jira Software), whose id differs per site
+const sprintFieldType = 'com.pyxis.greenhopper.jira:gh-sprint';
 
 // The entries of a build without the cache: each one read afresh at each call
 // (a build called without entries)
@@ -97,6 +103,11 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     // The counts being fetched, by the same key: a build that needs one awaits
     // it instead of sending the pair of requests again
     const countsInFlight = new Map();
+    // The id of the sprint field: undefined while not known (not looked up yet,
+    // or the last lookup failed), null when none can be used until a restart;
+    // and the lookup in flight, shared by the builds at once
+    let sprintFieldId;
+    let sprintFieldLookup = null;
     const commitsLimiter = createLimiter(maxConcurrentCommitRequests);
 
     // One GET per API, with its credentials: the parsed body of an ok response,
@@ -279,18 +290,22 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     }
 
     // The active sprints of every scrum board of each Jira project, { id, name },
-    // a sprint shared by two boards once. A failed boards request skips the
-    // project's sprints, a failed sprints request skips that board; both logged
-    // and recorded in `gaps`
-    async function fetchJiraSprints(jiraProjects, gaps = new Set()) {
+    // a sprint shared by two boards once. The boards, { id, name } each, are
+    // read through the project's entry (kept an hour by the cache), the active
+    // sprints at each call. A failed boards request skips the project's sprints,
+    // a failed sprints request skips that board; both logged and recorded in `gaps`
+    async function fetchJiraSprints(jiraProjects, gaps = new Set(), entries = uncachedEntries) {
         const sprints = new Set();
 
         for (const project of jiraProjects) {
             let boards;
             try {
-                const boardsData = await jiraJson(`https://${jiraSiteName}.atlassian.net/rest/agile/1.0/board?projectKeyOrId=${project}&type=scrum`);
-                log.performance(`Fetched ${boardsData.total} boards for project ${project}`);
-                boards = boardsData.values || []; // a body without boards skips the project too, not the build
+                boards = await entries.boards(project, async () => {
+                    const boardsData = await jiraJson(`https://${jiraSiteName}.atlassian.net/rest/agile/1.0/board?projectKeyOrId=${project}&type=scrum`);
+                    log.performance(`Fetched ${boardsData.total} boards for project ${project}`);
+                    // A body without boards skips the project too, not the build
+                    return (boardsData.values || []).map(({ id, name }) => ({ id, name }));
+                });
             } catch (error) {
                 rethrowRateLimit(error);
                 log.error(`Error fetching sprints for project ${project}: ${error.message}`);
@@ -316,8 +331,9 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         return Array.from(sprints).map(JSON.parse);
     }
 
-    // The issue keys of each sprint; a failed page ends that sprint (logged, recorded in `gaps`)
-    async function fetchSprintIssues(sprints, jiraProjects, gaps = new Set()) {
+    // The issue keys of each sprint, one search per sprint; a failed page ends
+    // that sprint (logged, recorded in `gaps`)
+    async function fetchSprintIssuesOneByOne(sprints, jiraProjects, gaps) {
         const sprintIssues = {};
 
         for (const sprint of sprints) {
@@ -342,6 +358,82 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         }
 
         return sprintIssues;
+    }
+
+    // The id of the sprint field, looked up at the first call, the lookup shared
+    // by the calls at once and logged once. Not found: null, kept until a
+    // restart. A failed lookup: null for the calls sharing it, nothing kept (the
+    // next call looks up again); a rate-limit pause ends the build
+    function sprintField() {
+        if (sprintFieldId !== undefined) return Promise.resolve(sprintFieldId);
+        sprintFieldLookup ??= (async () => {
+            try {
+                const fields = await jiraJson(`https://${jiraSiteName}.atlassian.net/rest/api/3/field`);
+                const found = (Array.isArray(fields) ? fields : []).find(field => field?.schema?.custom === sprintFieldType);
+                sprintFieldId = found?.id ?? null;
+                if (sprintFieldId === null) log.error(`No sprint field (${sprintFieldType}) among the Jira fields: one search per sprint`);
+                return sprintFieldId;
+            } catch (error) {
+                rethrowRateLimit(error);
+                log.error(`Error looking up the sprint field: ${error.message}`);
+                return null;
+            } finally {
+                sprintFieldLookup = null;
+            }
+        })();
+        return sprintFieldLookup;
+    }
+
+    // The issue keys of each sprint from one search of them all, every page, each
+    // issue in every sprint searched its sprint field lists, in the search's
+    // order; every sprint keeps its entry, an empty one included. A failed page
+    // keeps the pages read (logged, recorded in `gaps`). An issue whose field
+    // lists none of them means the field is not read right (`sprint in` matches
+    // only issues listing one): the field is dropped until a restart (logged)
+    // and the answer is null, for the caller to search sprint by sprint
+    async function fetchSprintIssuesGrouped(sprints, jiraProjects, field, gaps) {
+        const sprintIssues = {};
+        for (const sprint of sprints) sprintIssues[sprint.id] = [];
+        const ids = sprints.map(sprint => sprint.id).join(',');
+        const jql = `sprint in (${ids}) AND project in (${jiraProjects.join(',')})`;
+
+        try {
+            let startTime = Date.now();
+            let total = 0;
+            for await (const page of searchIssuePages(jql, `key,${field}`)) {
+                for (const issue of page.issues) {
+                    const values = issue.fields?.[field];
+                    const listed = new Set((Array.isArray(values) ? values : []).map(value => Number(value?.id)));
+                    const into = sprints.filter(sprint => listed.has(Number(sprint.id)));
+                    if (into.length === 0) {
+                        sprintFieldId = null;
+                        log.error(`The sprint field ${field} lists none of the sprints searched for ${issue.key}: one search per sprint until a restart`);
+                        return null;
+                    }
+                    for (const sprint of into) sprintIssues[sprint.id].push(issue.key);
+                }
+                total += page.issues.length;
+                log.performance(`Fetched ${page.issues.length} issues of sprints ${ids} (${total} so far${page.last ? '' : ', more to come'}) - Duration: ${Date.now() - startTime}ms`);
+                startTime = Date.now();
+            }
+        } catch (error) {
+            rethrowRateLimit(error);
+            log.error(`Error fetching the issues of sprints ${ids}: ${error.message}`);
+            gaps.add('sprints');
+        }
+
+        for (const sprint of sprints) log.access(`Retrieved a total of ${sprintIssues[sprint.id].length} issues for sprint ${sprint.id}`);
+        return sprintIssues;
+    }
+
+    // The issue keys of each active sprint: none without a sprint (no lookup, no
+    // search), one search of them all when the sprint field is known, one search
+    // per sprint otherwise
+    async function fetchSprintIssues(sprints, jiraProjects, gaps = new Set()) {
+        if (sprints.length === 0) return {};
+        const field = await sprintField();
+        const grouped = field ? await fetchSprintIssuesGrouped(sprints, jiraProjects, field, gaps) : null;
+        return grouped ?? fetchSprintIssuesOneByOne(sprints, jiraProjects, gaps);
     }
 
     // The counts known for a destination repository, created on first use
@@ -446,8 +538,8 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     }
 
     // The active sprints of the Jira projects and their issues
-    async function fetchSprintsWithIssues(projectName, jiraProjects, gaps) {
-        const sprints = await fetchJiraSprints(jiraProjects, gaps);
+    async function fetchSprintsWithIssues(projectName, jiraProjects, gaps, entries) {
+        const sprints = await fetchJiraSprints(jiraProjects, gaps, entries);
         log.access(`Retrieved ${sprints.length} sprints for project: ${projectName}`);
         const sprintIssues = await fetchSprintIssues(sprints, jiraProjects, gaps);
         log.access(`Retrieved issues for ${Object.keys(sprintIssues).length} sprints`);
@@ -461,7 +553,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
      * commits moved since the last build that showed it, whichever project that
      * build was for. The repositories are read through `entries`: the cache's,
      * shared by every project listing them (cache.mjs), or each read afresh
-     * when none are given. The hash covers the counts, so a count that changes
+     * when none are given; so are the boards of the Jira projects. The hash covers the counts, so a count that changes
      * (a failed one fetched again) is rendered.
      * The parts left out by a tolerated Jira failure are named in `incomplete`
      * (cache.mjs keeps such a response for a short time only); the hash covers
@@ -476,7 +568,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         const gaps = new Set();
         const [{ pullRequests, jiraIssuesMap, orphanedIssues, jiraIssuesDetails, parents }, { sprints, sprintIssues }] = await Promise.all([
             fetchPullRequestsWithIssues(projectName, projectConfig, gaps, entries),
-            fetchSprintsWithIssues(projectName, projectConfig.jiraProjects, gaps)
+            fetchSprintsWithIssues(projectName, projectConfig.jiraProjects, gaps, entries)
         ]);
 
         const incomplete = gapParts.filter(part => gaps.has(part));
