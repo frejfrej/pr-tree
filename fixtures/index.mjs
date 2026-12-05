@@ -13,7 +13,6 @@
  * the real SECOLLAB project).
  */
 
-import { createRequire } from 'module';
 import { generateSelectionData, generateSyncStatuses, fixtureWorld, fixtureMappings, trackedRepositories, trackedJiraProjects, workspace, jiraSiteName, deepChain } from './generate.mjs';
 
 export function parseFixtureOptions(argv = process.argv, env = process.env) {
@@ -30,13 +29,11 @@ export function parseFixtureOptions(argv = process.argv, env = process.env) {
     };
 }
 
-/** A config.js replacement for fixture mode: real project definitions, placeholder credentials. */
+/** A config.js replacement for fixture mode: placeholder credentials, no project. */
 export function fixtureConfig() {
-    const require = createRequire(import.meta.url);
     return {
         bitbucket: { username: 'fixtures', password: 'fixtures', workspace },
-        jira: { siteName: jiraSiteName, username: 'fixtures', apiKey: 'fixtures' },
-        projects: require('../projects.js')
+        jira: { siteName: jiraSiteName, username: 'fixtures', apiKey: 'fixtures' }
     };
 }
 

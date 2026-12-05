@@ -1,11 +1,11 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCachedProjects, getCachedProjectData, getCachedSelectionData, getCachedRepository, getCachedSyncStatuses, syncStatusesKeep, raiseAllCacheTtls, getCacheStats } from '../cache.mjs';
+import { getCachedSelectionData, getCachedRepository, getCachedSyncStatuses, syncStatusesKeep, raiseAllCacheTtls, getCacheStats } from '../cache.mjs';
 import { RateLimitError } from '../atlassian-fetch.mjs';
 
-// The cache belongs to the module: every test uses project names of its own
+// The cache belongs to the module: every test uses key names of its own
 
-test('two concurrent loads of one project compute once and both get the data', async () => {
+test('two concurrent loads of one selection compute once and both get the data', async () => {
     let computations = 0;
     let finish;
     const finished = new Promise(resolve => { finish = resolve; });
@@ -52,7 +52,7 @@ test('a failed computation is not cached: the loads sharing it fail, the next lo
     assert.equal(await getCachedSyncStatuses('FAILING', async () => ({ data, ttl: 60 })), data);
 });
 
-test('two concurrent project-data requests share one build: a second tab or the SYNC load during a page load', async () => {
+test('two concurrent selection-data requests share one build: a second tab or the SYNC load during a page load', async () => {
     let builds = 0;
     let finish;
     const finished = new Promise(resolve => { finish = resolve; });
@@ -61,55 +61,52 @@ test('two concurrent project-data requests share one build: a second tab or the 
         await finished;
         return { pullRequests: [] };
     };
-    const first = getCachedProjectData('SHARED', build);
-    const second = getCachedProjectData('SHARED', build);
+    const first = getCachedSelectionData('SHARED', build);
+    const second = getCachedSelectionData('SHARED', build);
     finish();
     const [firstData, secondData] = await Promise.all([first, second]);
     assert.equal(builds, 1);
     assert.equal(secondData, firstData);
-    assert.equal(await getCachedProjectData('SHARED', build), firstData); // then cached
+    assert.equal(await getCachedSelectionData('SHARED', build), firstData); // then cached
     assert.equal(builds, 1);
 });
 
-test('a rate-limit pause in a shared project build reaches every request sharing it and is not cached', async () => {
+test('a rate-limit pause in a shared selection build reaches every request sharing it and is not cached', async () => {
     let builds = 0;
     const paused = async () => {
         builds++;
         throw new RateLimitError();
     };
-    const results = await Promise.allSettled([getCachedProjectData('PAUSED', paused), getCachedProjectData('PAUSED', paused)]);
+    const results = await Promise.allSettled([getCachedSelectionData('PAUSED', paused), getCachedSelectionData('PAUSED', paused)]);
     assert.equal(builds, 1);
     assert.ok(results.every(result => result.status === 'rejected' && result.reason instanceof RateLimitError));
     const data = { pullRequests: [] };
-    assert.equal(await getCachedProjectData('PAUSED', async () => data), data);
+    assert.equal(await getCachedSelectionData('PAUSED', async () => data), data);
 });
 
-test('the project data is kept 120 seconds, the projects list 300', async () => {
+test('the selection data is kept 120 seconds', async () => {
     mock.timers.enable({ apis: ['Date'], now: Date.now() });
     try {
-        // The projects list has one key for the module: this is the only test that sets it
-        await getCachedProjects(async () => ['first']);
-        await getCachedProjectData('TTL', async () => 'first');
-        mock.timers.tick(150 * 1000);
-        assert.deepEqual(await getCachedProjects(async () => ['again']), ['first']);
-        assert.equal(await getCachedProjectData('TTL', async () => 'again'), 'again');
-        mock.timers.tick(200 * 1000);
-        assert.deepEqual(await getCachedProjects(async () => ['again']), ['again']);
+        await getCachedSelectionData('TTL', async () => 'first');
+        mock.timers.tick(100 * 1000);
+        assert.equal(await getCachedSelectionData('TTL', async () => 'again'), 'first');
+        mock.timers.tick(30 * 1000);
+        assert.equal(await getCachedSelectionData('TTL', async () => 'again'), 'again');
     } finally {
         mock.timers.reset();
     }
 });
 
-test('project data with gaps is kept 30 seconds, so the next request after that retries the failed part', async () => {
+test('selection data with gaps is kept 30 seconds, so the next request after that retries the failed part', async () => {
     mock.timers.enable({ apis: ['Date'], now: Date.now() });
     try {
-        await getCachedProjectData('PARTIAL', async () => ({ incomplete: ['parents'] }));
-        await getCachedProjectData('COMPLETE', async () => ({ incomplete: [] }));
+        await getCachedSelectionData('PARTIAL', async () => ({ incomplete: ['parents'] }));
+        await getCachedSelectionData('COMPLETE', async () => ({ incomplete: [] }));
         mock.timers.tick(20 * 1000);
-        assert.deepEqual(await getCachedProjectData('PARTIAL', async () => ({ incomplete: [] })), { incomplete: ['parents'] });
+        assert.deepEqual(await getCachedSelectionData('PARTIAL', async () => ({ incomplete: [] })), { incomplete: ['parents'] });
         mock.timers.tick(20 * 1000);
-        assert.deepEqual(await getCachedProjectData('PARTIAL', async () => ({ incomplete: [] })), { incomplete: [] }); // built again at 40 s
-        assert.deepEqual(await getCachedProjectData('COMPLETE', async () => ({ incomplete: ['sprints'] })), { incomplete: [] });
+        assert.deepEqual(await getCachedSelectionData('PARTIAL', async () => ({ incomplete: [] })), { incomplete: [] }); // built again at 40 s
+        assert.deepEqual(await getCachedSelectionData('COMPLETE', async () => ({ incomplete: ['sprints'] })), { incomplete: [] });
     } finally {
         mock.timers.reset();
     }
@@ -184,12 +181,12 @@ test('a SYNC response is kept until the end of the pause it was built in, and no
     assert.equal(computations, 3);
 });
 
-test('a repository entry is shared: two projects reading one repository within its 120 s list it once, two at once too', async () => {
+test('a repository entry is shared: two selections reading one repository within its 120 s list it once, two at once too', async () => {
     mock.timers.enable({ apis: ['Date'], now: Date.now() });
     try {
         let listings = 0;
         const list = async () => { listings++; return [{ id: listings }]; };
-        const build = name => getCachedProjectData(name, async entries => ({ pullRequests: await entries.repository('SHARED_REPO', list) }));
+        const build = name => getCachedSelectionData(name, async entries => ({ pullRequests: await entries.repository('SHARED_REPO', list) }));
         const first = await build('READS_A');
         const second = await build('READS_B');
         assert.equal(listings, 1);
@@ -197,52 +194,6 @@ test('a repository entry is shared: two projects reading one repository within i
         mock.timers.tick(121 * 1000);
         await Promise.all([build('READS_C'), build('READS_D')]);
         assert.equal(listings, 2);
-    } finally {
-        mock.timers.reset();
-    }
-});
-
-test('a project entry expires with the first of the repository entries it read to expire, never under 30 s, even when that entry expired during the build', async () => {
-    mock.timers.enable({ apis: ['Date'], now: Date.now() });
-    try {
-        let builds = 0;
-        const reading = (...repositories) => async entries => {
-            builds++;
-            for (const repository of repositories) await entries.repository(repository, async () => []);
-            return { incomplete: [] };
-        };
-        await getCachedProjectData('CAP_FIRST', reading('CAP_R1')); // t=0: CAP_R1 until 120 s
-        mock.timers.tick(50 * 1000);
-        await getCachedProjectData('CAP_SECOND', reading('CAP_R2', 'CAP_R1')); // t=50: kept until CAP_R1 expires, 70 s
-        mock.timers.tick(50 * 1000);
-        await getCachedProjectData('CAP_FLOOR', reading('CAP_R1')); // t=100: CAP_R1 has 20 s left, kept 30 s
-        assert.equal(builds, 3);
-        mock.timers.tick(19 * 1000); // t=119
-        await getCachedProjectData('CAP_SECOND', reading());
-        assert.equal(builds, 3);
-        mock.timers.tick(2 * 1000); // t=121
-        await getCachedProjectData('CAP_SECOND', reading());
-        assert.equal(builds, 4);
-        mock.timers.tick(8 * 1000); // t=129
-        await getCachedProjectData('CAP_FLOOR', reading());
-        assert.equal(builds, 4);
-        mock.timers.tick(2 * 1000); // t=131
-        await getCachedProjectData('CAP_FLOOR', reading());
-        assert.equal(builds, 5);
-
-        // A build longer than its repository entry (the first SECOLLAB build): kept 30 s all the same
-        await getCachedProjectData('CAP_DURING', async entries => {
-            builds++;
-            await entries.repository('CAP_R3', async () => []);
-            mock.timers.tick(125 * 1000);
-            return { incomplete: [] };
-        });
-        mock.timers.tick(29 * 1000);
-        await getCachedProjectData('CAP_DURING', reading());
-        assert.equal(builds, 6);
-        mock.timers.tick(2 * 1000);
-        await getCachedProjectData('CAP_DURING', reading());
-        assert.equal(builds, 7);
     } finally {
         mock.timers.reset();
     }
@@ -306,12 +257,12 @@ test('a failed repository listing fails every build sharing it and is not kept: 
         await finished;
         throw new Error('Request failed with status code 500');
     };
-    const build = name => getCachedProjectData(name, async entries => ({ pullRequests: await entries.repository('FAILING_REPO', failing) }));
+    const build = name => getCachedSelectionData(name, async entries => ({ pullRequests: await entries.repository('FAILING_REPO', failing) }));
     const results = Promise.allSettled([build('FAILS_A'), build('FAILS_B')]);
     finish();
     assert.deepEqual((await results).map(result => result.status), ['rejected', 'rejected']);
     assert.equal(listings, 1);
-    const listed = await getCachedProjectData('FAILS_C', async entries => ({
+    const listed = await getCachedSelectionData('FAILS_C', async entries => ({
         pullRequests: await entries.repository('FAILING_REPO', async () => { listings++; return []; })
     }));
     assert.deepEqual(listed, { pullRequests: [] });
@@ -323,7 +274,7 @@ test('the boards of a Jira project are kept one hour; a failed boards request is
     try {
         let requests = 0;
         const boards = async () => { requests++; return [{ id: 1, name: 'Board 1' }]; };
-        const build = name => getCachedProjectData(name, entries => entries.boards('BOARDS_JP', boards));
+        const build = name => getCachedSelectionData(name, entries => entries.boards('BOARDS_JP', boards));
         assert.deepEqual(await build('BOARDS_A'), [{ id: 1, name: 'Board 1' }]);
         mock.timers.tick(3599 * 1000);
         await build('BOARDS_B');
@@ -332,8 +283,8 @@ test('the boards of a Jira project are kept one hour; a failed boards request is
         await build('BOARDS_C');
         assert.equal(requests, 2);
         const failing = async () => { requests++; throw new Error('Jira unreachable'); };
-        await assert.rejects(getCachedProjectData('BOARDS_D', entries => entries.boards('BOARDS_FAILING', failing)), /Jira unreachable/);
-        await assert.rejects(getCachedProjectData('BOARDS_E', entries => entries.boards('BOARDS_FAILING', failing)), /Jira unreachable/);
+        await assert.rejects(getCachedSelectionData('BOARDS_D', entries => entries.boards('BOARDS_FAILING', failing)), /Jira unreachable/);
+        await assert.rejects(getCachedSelectionData('BOARDS_E', entries => entries.boards('BOARDS_FAILING', failing)), /Jira unreachable/);
         assert.equal(requests, 4);
     } finally {
         mock.timers.reset();

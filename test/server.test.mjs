@@ -5,7 +5,7 @@ import { request } from 'node:http';
 import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { multiSelectMarkup } from '../public/multi-select.js';
 import { multiSelectFilters } from '../public/filter-registry.js';
@@ -27,12 +27,17 @@ import { pageBuildHeader, pageBuildOf } from '../page-build.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 // The project files that must never be served (config.js holds the credentials)
 const privateFiles = ['config.js', 'config.js.default', 'index.mjs', 'cache.mjs', 'package.json',
-    'access.log', 'CLAUDE.md', 'fixtures/generate.mjs', 'sync-cache.json'];
+    'access.log', 'CLAUDE.md', 'fixtures/generate.mjs', 'sync-cache.json', 'tracked.json', 'projects.js'];
+const secollab = 'repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN';
+const oslc = 'repository=products.oslc&repository=products.web.common&repository=products.web.oslc&jira=PRDOSLC&jira=WEBCMN';
 let workingDirectory;
 let server;
 let baseUrl;
+let trackedBefore;
 
 before(async () => {
+    const trackedFile = path.join(root, 'tracked.json');
+    trackedBefore = existsSync(trackedFile) && statSync(trackedFile).mtimeMs;
     workingDirectory = mkdtempSync(path.join(tmpdir(), 'pr-tree-cwd-'));
     for (const file of ['public/index.html', ...privateFiles]) {
         mkdirSync(path.join(workingDirectory, path.dirname(file)), { recursive: true });
@@ -178,7 +183,7 @@ test('every select and multi-select of the app has an accessible name (#62)', as
 
     // A select is named by a <label for> with text, or by an aria-label when nothing visible names it
     const selects = openingTags(html, 'select');
-    assert.ok(selects.length >= 3, 'the project, Work and SYNC selects');
+    assert.ok(selects.length >= 2, 'the Work and SYNC selects');
     const labelled = new Set(openingTags(html, 'label').map(label => attribute(label, 'for')));
     for (const select of selects) {
         const id = attribute(select, 'id');
@@ -261,7 +266,7 @@ test('the help is a dialog the browser makes modal: focus moved in, page behind 
 
 test('every /api answer names the build of the page served, a 404 included; the page files do not (#125)', async () => {
     const build = pageBuildOf(path.join(root, 'public'));
-    for (const route of ['version', 'projects', 'cache/stats', 'pull-requests/SECOLLAB', 'sync-statuses/SECOLLAB', 'pull-requests/NO_SUCH_PROJECT']) {
+    for (const route of ['version', 'tracked', 'cache/stats', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
         const response = await fetch(`${baseUrl}/api/${route}`);
         await response.arrayBuffer();
         assert.equal(response.headers.get(pageBuildHeader), build, route);
@@ -276,10 +281,7 @@ test('every /api answer names the build of the page served, a 404 included; the 
 test('the per-pull-request conflicts endpoint is gone, the sync statuses endpoint stays', async () => {
     const conflicts = await fetch(`${baseUrl}/api/pull-request-conflicts/some-repository/abc..def`);
     assert.equal(conflicts.status, 404);
-    // The projects come from projects.js, which users replace with their own
-    const [project] = await (await fetch(`${baseUrl}/api/projects`)).json();
-    assert.ok(project, 'no project configured');
-    const statuses = await fetch(`${baseUrl}/api/sync-statuses/${encodeURIComponent(project)}`);
+    const statuses = await fetch(`${baseUrl}/api/sync-statuses?${oslc}`);
     assert.equal(statuses.status, 200);
     const body = await statuses.json();
     assert.equal(typeof body.statuses, 'object');
@@ -287,20 +289,17 @@ test('the per-pull-request conflicts endpoint is gone, the sync statuses endpoin
 });
 
 test('each SYNC load computes again: the response is not cached outside a rate-limit pause (#49)', async () => {
-    const [project] = await (await fetch(`${baseUrl}/api/projects`)).json();
-    const load = async () => (await (await fetch(`${baseUrl}/api/sync-statuses/${encodeURIComponent(project)}`)).json()).lastRefreshTime;
+    const load = async () => (await (await fetch(`${baseUrl}/api/sync-statuses?${oslc}`)).json()).lastRefreshTime;
     const first = await load();
     await new Promise(resolve => setTimeout(resolve, 5));
     assert.notEqual(await load(), first);
 });
 
 test('the sync statuses of the fixtures have the documented shapes', async () => {
-    const projectNames = await (await fetch(`${baseUrl}/api/projects`)).json();
-    assert.ok(projectNames.length > 0);
-    for (const project of projectNames) {
-        const { statuses } = await (await fetch(`${baseUrl}/api/sync-statuses/${encodeURIComponent(project)}`)).json();
+    for (const selection of [oslc, secollab]) {
+        const { statuses } = await (await fetch(`${baseUrl}/api/sync-statuses?${selection}`)).json();
         const values = Object.values(statuses);
-        assert.ok(values.length > 0, project);
+        assert.ok(values.length > 0, selection);
         for (const status of values) {
             if (status.error) {
                 assert.equal(typeof status.reason, 'string');
@@ -314,13 +313,12 @@ test('the sync statuses of the fixtures have the documented shapes', async () =>
     }
 });
 
-test('the pull requests of a project have the documented shape, and the same dataHash on a second call', async () => {
-    const [project] = await (await fetch(`${baseUrl}/api/projects`)).json();
-    const response = await fetch(`${baseUrl}/api/pull-requests/${encodeURIComponent(project)}`);
+test('the pull requests of a selection have the documented shape, the mappings of /api/tracked, and the same dataHash on a second call', async () => {
+    const response = await fetch(`${baseUrl}/api/pull-requests?${secollab}`);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /^application\/json/);
     const data = await response.json();
-    assert.deepEqual(Object.keys(data).sort(), ['dataHash', 'incomplete', 'jiraIssuesDetails', 'jiraIssuesMap', 'jiraSiteName', 'lastRefreshTime', 'orphanedIssues', 'pullRequests', 'rateLimitedUntil', 'sprintIssues', 'sprints']);
+    assert.deepEqual(Object.keys(data).sort(), ['dataHash', 'incomplete', 'jiraIssuesDetails', 'jiraIssuesMap', 'jiraSiteName', 'lastRefreshTime', 'mappings', 'orphanedIssues', 'pullRequests', 'rateLimitedUntil', 'sprintIssues', 'sprints']);
     assert.ok(!Number.isNaN(Date.parse(data.lastRefreshTime)), 'lastRefreshTime is a date');
     assert.equal(data.rateLimitedUntil, null, 'no pause in fixture mode');
     assert.deepEqual(data.incomplete, [], 'the fixtures have no gap');
@@ -335,34 +333,54 @@ test('the pull requests of a project have the documented shape, and the same dat
     for (const sprint of data.sprints) assert.ok(Array.isArray(data.sprintIssues[sprint.id]), `issues of sprint ${sprint.id}`);
     assert.match(data.dataHash, /^[0-9a-f]{32}$/);
     // Cached for two minutes: the second call is the same data
-    const again = await (await fetch(`${baseUrl}/api/pull-requests/${encodeURIComponent(project)}`)).json();
+    const again = await (await fetch(`${baseUrl}/api/pull-requests?${secollab}`)).json();
     assert.equal(again.dataHash, data.dataHash);
+    assert.deepEqual(data.mappings, (await (await fetch(`${baseUrl}/api/tracked`)).json()).repositories);
 });
 
 test('the fixture server serves the issue links of the SECOLLAB issues', async () => {
-    const body = await (await fetch(`${baseUrl}/api/pull-requests/SECOLLAB`)).json();
+    const body = await (await fetch(`${baseUrl}/api/pull-requests?${secollab}`)).json();
     assert.ok(body.jiraIssuesDetails.some(issue => issue.fields.issueLinks?.length > 0));
     assert.ok(body.orphanedIssues.every(issue => Array.isArray(issue.fields.issueLinks)));
 });
 
-test('an unknown project: 404 from both routes (#105)', async () => {
-    const pullRequests = await fetch(`${baseUrl}/api/pull-requests/NO_SUCH_PROJECT`);
-    assert.equal(pullRequests.status, 404);
-    assert.deepEqual(await pullRequests.json(), { error: 'Project not found' });
-    const statuses = await fetch(`${baseUrl}/api/sync-statuses/NO_SUCH_PROJECT`);
-    assert.equal(statuses.status, 404);
-    assert.deepEqual(await statuses.json(), { error: 'Project not found' });
-});
-
-test('a project name inherited from Object.prototype is an unknown project too (#105)', async () => {
-    // Before, the check found Object.prototype.constructor and the like, and the build failed further on (a 500)
-    for (const name of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
-        for (const route of ['sync-statuses', 'pull-requests']) {
-            const response = await fetch(`${baseUrl}/api/${route}/${name}`);
-            assert.equal(response.status, 404, `${route}/${name}`);
-            assert.deepEqual(await response.json(), { error: 'Project not found' }, `${route}/${name}`);
+test('a selection names tracked repositories and Jira projects only: 404 for any other name, 400 for none (#105, #159)', async () => {
+    for (const name of ['NO_SUCH_REPOSITORY', 'constructor', '__proto__', 'toString', '../products.oslc']) {
+        for (const route of ['pull-requests', 'sync-statuses']) {
+            const response = await fetch(`${baseUrl}/api/${route}?repository=${encodeURIComponent(name)}`);
+            assert.equal(response.status, 404, `${route} ${name}`);
+            assert.deepEqual(await response.json(), { error: 'Not tracked', name }, `${route} ${name}`);
         }
     }
+    const jira = await fetch(`${baseUrl}/api/pull-requests?jira=constructor`);
+    assert.deepEqual([jira.status, await jira.json()], [404, { error: 'Not tracked', name: 'constructor' }]);
+    for (const [route, error] of [['pull-requests?repository=', 'No repository or Jira project'], ['sync-statuses?jira=SECOLLAB', 'No repository']]) {
+        const response = await fetch(`${baseUrl}/api/${route}`);
+        assert.deepEqual([response.status, await response.json()], [400, { error }], route);
+    }
+});
+
+test('/api/tracked answers the tracked repositories with the Jira projects their pull requests mention, and the tracked Jira projects', async () => {
+    const body = await (await fetch(`${baseUrl}/api/tracked`)).json();
+    assert.deepEqual(body.jiraProjects, ['PRDOSLC', 'SECOLLAB', 'WEBCMN']);
+    assert.deepEqual(body.repositories.map(repository => repository.name), ['products.oslc', 'products.secollab', 'products.secollab.client', 'products.secollab.packaging', 'products.web.common', 'products.web.oslc']);
+    assert.deepEqual(body.repositories.find(repository => repository.name === 'products.web.oslc').jiraProjects, ['PRDOSLC', 'WEBCMN']);
+});
+
+test('a selection of Jira projects only answers their sprints and orphaned issues; the project routes are gone', async () => {
+    const data = await (await fetch(`${baseUrl}/api/pull-requests?jira=SECOLLAB`)).json();
+    assert.deepEqual(data.pullRequests, []);
+    assert.equal(data.orphanedIssues.length, 13);
+    for (const route of ['projects', 'pull-requests/SECOLLAB', 'sync-statuses/SECOLLAB']) {
+        const response = await fetch(`${baseUrl}/api/${route}`);
+        await response.arrayBuffer();
+        assert.equal(response.status, 404, route);
+    }
+});
+
+test('fixture mode neither reads nor writes tracked.json', () => {
+    const file = path.join(root, 'tracked.json');
+    assert.equal(existsSync(file) && statSync(file).mtimeMs, trackedBefore);
 });
 
 test('the cache statistics answer the five counters of node-cache and each entry with its expiry', async () => {
@@ -371,13 +389,13 @@ test('the cache statistics answer the five counters of node-cache and each entry
     const stats = await response.json();
     assert.deepEqual(Object.keys(stats).sort(), ['entries', 'hits', 'keys', 'ksize', 'misses', 'vsize']);
     for (const [key, value] of Object.entries(stats)) if (key !== 'entries') assert.equal(typeof value, 'number', key);
-    // The tests above filled the cache: the projects list and project data at least
+    // The tests above filled the cache: selection data at least
     // (sync statuses are kept during a rate-limit pause only, #49)
     assert.ok(stats.keys >= 2, `${stats.keys} keys`);
     assert.ok(stats.hits > 0 && stats.misses > 0);
     assert.equal(stats.entries.length, stats.keys);
     const keys = stats.entries.map(entry => entry.key);
-    assert.ok(keys.includes('project_SECOLLAB') && keys.includes('projects_list'), keys.join(', '));
+    assert.ok(keys.some(key => key.startsWith('selection_')), keys.join(', '));
     for (const entry of stats.entries) assert.ok(entry.expiresAt === null || !Number.isNaN(Date.parse(entry.expiresAt)), entry.key);
 });
 
@@ -396,7 +414,7 @@ function rawGet(urlPath, headers) {
 
 test('a request addressed to another host name gets a 403 on every route: a DNS-rebinding page reads nothing (#98)', async () => {
     const port = new URL(baseUrl).port;
-    for (const urlPath of ['/api/pull-requests/SECOLLAB', '/api/version', '/', '/README.md']) {
+    for (const urlPath of [`/api/pull-requests?${secollab}`, '/api/version', '/', '/README.md']) {
         const response = await rawGet(urlPath, { Host: `evil.example:${port}` });
         assert.equal(response.status, 403, urlPath);
         assert.match(JSON.parse(response.body).error, /PR_TREE_ALLOWED_HOSTS/);
@@ -408,7 +426,7 @@ test('a request addressed to another host name gets a 403 on every route: a DNS-
 
 test('an /api request a browser sends from another site gets a 403, a link from another site still opens the page (#98)', async () => {
     const crossSite = { 'Sec-Fetch-Site': 'cross-site' };
-    const sync = await fetch(`${baseUrl}/api/sync-statuses/SECOLLAB`, { headers: crossSite });
+    const sync = await fetch(`${baseUrl}/api/sync-statuses?${oslc}`, { headers: crossSite });
     assert.equal(sync.status, 403);
     assert.deepEqual(await sync.json(), { error: 'Cross-site request refused' });
     assert.equal((await fetch(`${baseUrl}/api/version`, { headers: { 'Sec-Fetch-Site': 'same-site' } })).status, 403);
@@ -445,7 +463,7 @@ test('every answer of the app carries the Content-Security-Policy and the securi
     const port = new URL(baseUrl).port;
     const responses = [
         await fetch(`${baseUrl}/`), await fetch(`${baseUrl}/app.js`), await fetch(`${baseUrl}/README.md`),
-        await fetch(`${baseUrl}/api/version`), await fetch(`${baseUrl}/api/pull-requests/NO_SUCH_PROJECT`)
+        await fetch(`${baseUrl}/api/version`), await fetch(`${baseUrl}/api/pull-requests?repository=NO_SUCH_REPOSITORY`)
     ].map(response => name => response.headers.get(name));
     const refused = await rawGet('/', { Host: `evil.example:${port}` });
     assert.equal(refused.status, 403);

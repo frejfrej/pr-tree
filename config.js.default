@@ -1,5 +1,3 @@
-const projects = require('./projects');
-
 module.exports = {
     bitbucket: {
         username: 'xxx', // the e-mail of your Atlassian account (the Bitbucket username is rejected with an API token)
@@ -16,5 +14,4 @@ module.exports = {
         // approversField: 'customfield_xxxxx',
         // approvedByField: 'customfield_xxxxx',
     },
-    projects: projects,
 };

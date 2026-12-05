@@ -62,6 +62,8 @@ Bitbucket-pr-tree*.gif
 
 # Conflict results kept across restarts (and the temporary file of a write)
 sync-cache.json*
+# The tracked repositories and Jira projects (tracked.mjs)
+tracked.json*
 config.js.test
 .claude/
 docs/superpowers/prompts/

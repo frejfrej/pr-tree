@@ -3,20 +3,22 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import os from 'os';
+import { createRequire } from 'module';
 
 import {
-    getCachedProjects,
-    getCachedProjectData,
+    getCachedSelectionData,
+    getCachedRepository,
     getCachedSyncStatuses,
     syncStatusesKeep,
     getCacheStats,
     raiseAllCacheTtls
 } from './cache.mjs';
 import { parseFixtureOptions, fixtureConfig, createFixtureSource } from './fixtures/index.mjs';
-import { fixtureSelections } from './fixtures/generate.mjs';
 import { RateLimitError, createAtlassianFetch } from './atlassian-fetch.mjs';
 import { createSyncStatuses } from './sync-statuses.mjs';
 import { createProjectData } from './project-data.mjs';
+import { issueKeyRegex, jiraProjectsByRepository } from './project-assembly.mjs';
+import { openTrackedStore, selectionFromRequest, TrackedFileError } from './tracked.mjs';
 import { openSyncCache } from './sync-cache.mjs';
 import { conflictRuleVersion } from './conflicts.mjs';
 import { createLogFile } from './log-file.mjs';
@@ -27,9 +29,6 @@ import { pageBuildHeader, pageBuildOf } from './page-build.mjs';
 // Fixture mode (--fixtures): generated data instead of Atlassian, no config.js needed
 const fixtureOptions = parseFixtureOptions();
 const config = fixtureOptions.enabled ? fixtureConfig() : (await import('./config.js')).default;
-// Project names come from URLs: the projects go in an object without a prototype, so a name
-// inherited from Object.prototype (constructor, __proto__) is no project at any lookup (#105)
-config.projects = Object.assign(Object.create(null), config.projects);
 const fixtureSource = fixtureOptions.enabled ? createFixtureSource({ scale: fixtureOptions.scale, chainDepth: fixtureOptions.chainDepth }) : null;
 
 const app = express();
@@ -167,7 +166,7 @@ const { computeSyncStatuses } = createSyncStatuses({
     syncCache
 });
 
-// The project data (project-data.mjs): the Bitbucket and Jira fetchers and the response of /api/pull-requests/:project
+// The selection data (project-data.mjs): the Bitbucket and Jira fetchers and the response of /api/pull-requests
 const projectData = createProjectData({
     fetch: atlassianFetch,
     workspace: config.bitbucket.workspace,
@@ -182,54 +181,71 @@ const projectData = createProjectData({
     }
 });
 
+// The tracked repositories and Jira projects (tracked.mjs): tracked.json, written from projects.js
+// when it is missing; fixture mode has its own and never touches the file. A name from a URL
+// reaches an Atlassian URL only after an exact match against these sets (#105, #159)
+let tracked;
+if (fixtureSource) {
+    tracked = fixtureSource.tracked;
+} else {
+    try {
+        tracked = await openTrackedStore({
+            filePath: path.join(__dirname, 'tracked.json'),
+            readProjects: () => createRequire(import.meta.url)('./projects.js'),
+            log: { access: message => log(message, accessLogStream), error: message => log(message, errorLogStream) }
+        });
+    } catch (error) {
+        if (!(error instanceof TrackedFileError)) throw error;
+        const remedy = error.message.startsWith('projects.js') ? 'fix projects.js, then start again' : 'fix the file or remove it (projects.js is read when it is missing), then start again';
+        log(`${error.message}: ${remedy}`, errorLogStream);
+        process.exit(1);
+    }
+}
+const trackedJiraProjects = [...tracked.jiraProjects].sort();
+const trackedIssueKeys = issueKeyRegex(trackedJiraProjects);
+
 app.get('/api/cache/stats', (req, res) => {
     const stats = getCacheStats();
     res.json(stats);
 });
 
-app.get('/api/projects', async (req, res) => {
-    try {
-        const projects = await getCachedProjects(() => {
-            const projects = Object.keys(config.projects).sort();
-            log(`Retrieved ${projects.length} projects`, performanceLogStream);
-            return projects;
-        });
-        res.json(projects);
-    } catch (error) {
-        log(`Error retrieving projects: ${error.message}`, errorLogStream);
-        res.status(500).send('Internal Server Error');
-    }
+app.get('/api/tracked', (req, res) => {
+    res.json(tracked.body());
 });
 
-async function buildProjectData(projectName, entries) {
-    const projectConfig = config.projects[projectName];
-    if (!projectConfig) {
-        throw new Error('Project not found');
-    }
+async function buildSelection(selection, entries) {
     if (fixtureSource) {
-        return fixtureSource.buildSelectionData(fixtureSelections[projectName]);
+        return fixtureSource.buildSelectionData(selection);
     }
-    return projectData.buildSelectionData(projectName, projectConfig, entries);
+    const data = await projectData.buildSelectionData(
+        selection.key,
+        { repositories: selection.repositories, jiraProjects: selection.jiraProjects, jiraRegex: trackedIssueKeys, trackedJiraProjects },
+        entries
+    );
+    // Not awaited: it never rejects and logs its own failures
+    tracked.addMappings(jiraProjectsByRepository(new Map(Object.entries(data.jiraIssuesMap))));
+    return data;
 }
 
-app.get('/api/pull-requests/:project', async (req, res) => {
+app.get('/api/pull-requests', async (req, res) => {
     const startTime = Date.now();
-    const projectName = req.params.project;
+    const parsed = selectionFromRequest(new URL(req.originalUrl, 'http://localhost').search, tracked);
 
-    // A mistyped or stale link: no build, no error.log line
-    if (!config.projects[projectName]) {
-        res.status(404).json({ error: 'Project not found' });
+    // A mistyped or stale link, or no name: no build, no error.log line
+    if (!parsed.selection) {
+        res.status(parsed.status).json(parsed.body);
         return;
     }
+    const { selection } = parsed;
 
     try {
-        const projectData = await getCachedProjectData(projectName, entries => buildProjectData(projectName, entries));
+        const data = await getCachedSelectionData(selection.key, entries => buildSelection(selection, entries));
 
         // The end of a pause in progress, read at each answer: the cached data may predate it
-        res.json({ ...projectData, rateLimitedUntil: atlassian.pause().rateLimitedUntil });
+        res.json({ ...data, rateLimitedUntil: atlassian.pause().rateLimitedUntil, mappings: tracked.body().repositories });
 
         const duration = Date.now() - startTime;
-        log(`Completed processing for project ${projectName} - Duration: ${duration}ms`, performanceLogStream);
+        log(`Completed processing for selection ${selection.key} - Duration: ${duration}ms`, performanceLogStream);
     } catch (error) {
         log(`Error processing pull requests: ${error.message}`, errorLogStream);
         if (error instanceof RateLimitError) {
@@ -241,24 +257,25 @@ app.get('/api/pull-requests/:project', async (req, res) => {
     }
 });
 
-// Computes the sync (conflicts) status of every pull request of a project in a
+// Computes the sync (conflicts) status of every pull request of a selection in a
 // single response, so the frontend makes one call when the user asks for it.
-app.get('/api/sync-statuses/:project', async (req, res) => {
+app.get('/api/sync-statuses', async (req, res) => {
     const startTime = Date.now();
-    const projectName = req.params.project;
+    const parsed = selectionFromRequest(new URL(req.originalUrl, 'http://localhost').search, tracked, { jira: false });
 
-    if (!config.projects[projectName]) {
-        res.status(404).json({ error: 'Project not found' });
+    if (!parsed.selection) {
+        res.status(parsed.status).json(parsed.body);
         return;
     }
+    const { selection } = parsed;
 
     try {
-        const syncStatuses = await getCachedSyncStatuses(projectName, async () => {
+        const syncStatuses = await getCachedSyncStatuses(selection.key, async () => {
             if (fixtureSource) {
-                return { data: await fixtureSource.buildSyncStatuses(fixtureSelections[projectName].repositories), ...syncStatusesKeep(atlassian.pause()) };
+                return { data: await fixtureSource.buildSyncStatuses(selection.repositories), ...syncStatusesKeep(atlassian.pause()) };
             }
-            const projectData = await getCachedProjectData(projectName, entries => buildProjectData(projectName, entries));
-            const { statuses, stopped } = await computeSyncStatuses(projectName, projectData.pullRequests);
+            const pullRequests = (await Promise.all(selection.repositories.map(name => getCachedRepository(name, () => projectData.listRepositoryPullRequests(name))))).flat();
+            const { statuses, stopped } = await computeSyncStatuses(selection.key, pullRequests);
 
             // Kept only until the end of a rate-limit pause (syncStatusesKeep, #49):
             // sync-cache.json already spares the pull requests whose commits did
@@ -277,10 +294,10 @@ app.get('/api/sync-statuses/:project', async (req, res) => {
         res.json(syncStatuses);
 
         const duration = Date.now() - startTime;
-        log(`Completed sync statuses for project ${projectName} - ${Object.keys(syncStatuses.statuses).length} pull requests - Duration: ${duration}ms`, performanceLogStream);
+        log(`Completed sync statuses for selection ${selection.key} - ${Object.keys(syncStatuses.statuses).length} pull requests - Duration: ${duration}ms`, performanceLogStream);
     } catch (error) {
         if (error instanceof RateLimitError) {
-            // no cached project data to enumerate pull requests from, just report the pause
+            // no cached pull requests to enumerate, just report the pause
             res.json({
                 lastRefreshTime: new Date().toISOString(),
                 rateLimited: true,
@@ -290,7 +307,7 @@ app.get('/api/sync-statuses/:project', async (req, res) => {
             });
             return;
         }
-        log(`Error fetching sync statuses for project ${projectName}: ${error.message}`, errorLogStream);
+        log(`Error fetching sync statuses for selection ${selection.key}: ${error.message}`, errorLogStream);
         res.status(500).json({ error: 'Internal Server Error' });
     }
 });
@@ -307,7 +324,7 @@ const server = app.listen(port, host, () => {
         app.listen(boundPort, '::1').on('error', error => log(`Not listening on ::1: ${error.message}`, errorLogStream));
     }
     if (fixtureSource) {
-        log(`Fixture mode: serving generated data for ${Object.keys(config.projects).join(', ')} (scale ${fixtureSource.scale}, deepest stack ${fixtureSource.chainDepth}), no Atlassian request will be made`, accessLogStream);
+        log(`Fixture mode: serving generated data for ${tracked.repositories.size} repositories and ${tracked.jiraProjects.size} Jira projects (scale ${fixtureSource.scale}, deepest stack ${fixtureSource.chainDepth}), no Atlassian request will be made`, accessLogStream);
     }
 });
 
