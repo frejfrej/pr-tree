@@ -142,23 +142,32 @@ Anti-goals (any of these makes it a failure, even if it works):
   of one repository, every page, as `fetchPullRequests` reads them today.
   It has the default TTL (120 s), raised during a pause like every
   entry, and concurrent builds share it through `getOrBuild`.
-- **A build never outlives the repository entries it read** (*changed
-  on 2026-12-05, spec review*): its entry (the project's in PR 1, the
-  selection's in PR 2) expires when the first repository entry it read
-  expires, and never under 30 s, the partial-data TTL, so the SYNC load
-  after a page load still shares it. Otherwise a build reading an entry
+- **A build does not outlive the repository entries it read** (*changed
+  on 2026-12-05, spec review*). Otherwise a build reading an entry
   about to expire would keep its Bitbucket data 2 minutes more: with
-  the page's 2-minute check, up to 6 minutes old instead of 4. During a
-  pause the raised TTLs apply, as today.
+  the page's 2-minute check, up to 6 minutes old instead of 4.
+  - The selection entry (PR 2) expires when the first repository entry
+    it read expires. If that entry expired during the build, the
+    response is not kept (`keep: false`); the calls sharing the build
+    still get it.
+  - The project entry (PR 1) does the same, but keeps at least 30 s:
+    the SYNC route of PR 1 reads it (`getCachedProjectData` in
+    index.mjs), and the SYNC load after a page load must still share
+    it. In PR 2 the SYNC route reads the repository entries (§6.4), so
+    the selection entry needs no floor.
+  - The 30 s TTL of a partial response still applies when it is
+    shorter, and during a pause the raised TTLs apply, as today.
 - The entries are shared objects (`useClones: false`): nothing mutates
   them, and the commit counts go on copies, as `addCommitCounts` does
   today.
 - The commit counts stay out of the entry. *My call*: the counts of a
   build are fetched alongside its Jira requests, as today, instead of
   delaying them. What changes is the memory of known counts:
-  `commitCountsByProject` becomes per repository, the repository of the
-  entry (the destination one, as in `pullRequestKey`), and inside it
-  the key stays `repo/destHash..sourceHash`. It is replaced, per
+  `commitCountsByProject` becomes a map per repository, the repository
+  of the entry (the destination one, as in `pullRequestKey`). Inside it
+  the key is unchanged, `repo/destHash..sourceHash`, where `repo` is the
+  source repository (`pr.source.repository.name`, as today and as
+  sync-cache.json). It is replaced, per
   repository, by the counts of that repository's pull requests in the
   build, so a merged pull request's counts go. Two selections showing a
   repository share its counts.
@@ -168,7 +177,11 @@ Anti-goals (any of these makes it a failure, even if it works):
   PR 2 each tick of a repository is a build. Ticking one during the
   first build of `products.secollab` (100 pull requests, about 200
   count requests) would otherwise send them twice, against the first
-  anti-goal.
+  anti-goal. The unit shared is a key's pair of requests (ahead and
+  behind). A pull request without both commit hashes has no key and
+  shares nothing. A failed count (null) or a `RateLimitError` reaches
+  every build awaiting it, and none of them sends the request again;
+  `rethrowRateLimit` applies as today.
 - A failed page of a repository fails the build that asked for it, as
   today; a `RateLimitError` is rethrown.
 - The project build of PR 1 (`buildProjectData`) takes each of its
@@ -310,8 +323,11 @@ Anti-goals (any of these makes it a failure, even if it works):
     `/api/tracked` gives it, outside the hash (*changed on 2026-12-05,
     spec review*). The mappings start empty and grow with the builds
     (§6.3), and the page reads `/api/tracked` once. Without this field
-    the linked lists would tick nothing until a reload. The page keeps
-    the latest mappings for the next tick. A repository ticked before
+    the linked lists would tick nothing until a reload. The field is
+    added to a copy of the answer when it is sent, never stored in the
+    cached entry, so it is never older than the server's mappings. The
+    page takes it from every answer, a check whose hash did not change
+    included, and keeps the latest for the next tick. A repository ticked before
     its mapping was known does not get its Jira projects ticked later
     on its own: only the user changes the selection (pitfall 10).
 - **During a pause** (*changed on 2026-12-05, spec review*), a
@@ -391,7 +407,8 @@ Anti-goals (any of these makes it a failure, even if it works):
   - the catch-up after the render replaces the entry without the values
     the new data does not offer, as after any load. Ticking the
     repository again does not bring them back;
-  - the SYNC statuses reset;
+  - the SYNC statuses reset, and a ticked SYNC filter goes with them
+    (its `requires`, `applyFilterRequirements`; pitfall 8);
   - a late response is dropped by the load generation, as today
     (`loadGeneration`, pitfall 9). Comparing selection keys would
     accept the first answer of A → B → A.
@@ -404,7 +421,8 @@ Anti-goals (any of these makes it a failure, even if it works):
   selected** that are not rendered any more: a repository unticked
   keeps its folds. "Selected", not "rendered": a selected repository
   with no open pull request has no block (*changed on 2026-12-05, spec
-  review*).
+  review*). The keys of a repository no longer tracked are dropped by
+  the same pruning.
 - **Title and messages:** the repository's name when one is selected,
   "N repositories" otherwise ("Loading 4 repositories…"). The tab
   title follows the same rule (*My call*; text only, never markup).
@@ -457,9 +475,12 @@ Anti-goals (any of these makes it a failure, even if it works):
   - the admin's writes go through `apiFetch` (pitfall 9), which then
     takes request options: it sends `GET` only today;
   - a write route answers 409, and writes nothing, when the page that
-    sends it was built from other files than the server's (the page
-    build sent in a header). A stale admin tab's write would otherwise
-    run before the page sees that it is stale.
+    sends it was built from other files than the server's. The page
+    sends, in a request header, the build it last read from an
+    `X-Page-Build` answer, and the server compares it with its own; a
+    write with none goes ahead. Today the header is only on answers. A
+    stale admin tab's write would otherwise run before the page sees
+    that it is stale.
 - A dashboard tab that asks for a repository no longer tracked gets a
   404, fetches `/api/tracked` again, and drops the name as in §6.5.
 - **`projects.js` removed:** from the fixture config, README's setup
@@ -516,7 +537,9 @@ Anti-goals (any of these makes it a failure, even if it works):
   caveat, the pause per selection, the issue-key rule's consequences,
   the upgrade note on `config.js`), PRD F1 (F1.1 to F1.4 replaced),
   section 7.5 (routes), CLAUDE.md ("Where things are", the routes,
-  pitfall 9: the loads compare the load generation, not the project).
+  pitfall 9: the loads compare the load generation, not the project;
+  pitfall 10: a selection change keeps `selected=`, where a manual
+  project switch dropped it).
 - **PR 3:** README setup without `projects.js`, the admin page, PRD,
   CLAUDE.md.
 
@@ -638,3 +661,19 @@ ledger, and changed the spec as follows. None reopens §7.
 - §6.5: a selection with no repository; the URL write after a 404
   during a check; the multi-selects' labels and empty text (minor).
 - §6.4: a selection not cached answers 503 during a pause (minor).
+
+The scoped re-review of these changes found 2 important and 4 minor
+points, all in the passages above. They were applied without another
+review:
+- §6.1: the 30 s floor is the project entry's only (PR 1's SYNC route
+  reads it); a selection entry whose first repository entry expired
+  during the build is not kept (important).
+- §6.4: `mappings` is added when the answer is sent, never cached, and
+  read from every answer (important).
+- §6.1: the shared unit of the counts in flight; failures reach every
+  awaiter; the key's `repo` is the source repository (minor).
+- §6.5, §6.9: the SYNC filter goes with the statuses reset; CLAUDE.md
+  pitfall 10 on `selected=` (minor).
+- §6.6: how the page sends its build for the 409 (minor).
+- §6.5: the folds of a repository no longer tracked are pruned
+  (minor).
