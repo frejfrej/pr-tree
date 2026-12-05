@@ -279,7 +279,7 @@ The application integrates with a Jira workflow where:
 - F8.2: Identify issues assigned to each sprint
 - F8.3: Associate PRs with sprints via linked issues
 - F8.4: Provide sprint filter dropdown
-- F8.5: Sprints are fetched and cached with the project data (no separate cache)
+- F8.5: Sprints are fetched with the project data; a Jira project's boards are kept one hour, the active sprints read at each build, and their issues fetched in one search (one search per sprint when the sprint field cannot be read)
 
 **Acceptance Criteria:**
 - Sprint filter populated with all active sprints
@@ -464,7 +464,9 @@ The application integrates with a Jira workflow where:
 ### 7.4 Caching Strategy
 
 **Cache TTLs:**
-- Project data: 120 seconds
+- Project data: 120 seconds (30 with `incomplete`), never past the first expiry of the repository entries it read, never under 30 seconds
+- A repository's open pull requests: 120 seconds, one entry shared by every project listing the repository
+- A Jira project's scrum boards: 1 hour
 - Projects list: 300 seconds
 - Conflicts: kept on disk (`sync-cache.json`) across restarts; a result older than 90 days, or computed under another version of the conflict rule, is dropped the next time the file is written
 - SYNC statuses: the response is kept only when built during a rate-limit pause, until the pause ends; otherwise each load computes again (a load asked for while one runs shares it), each pull request's result read from `sync-cache.json` first
@@ -472,11 +474,11 @@ The application integrates with a Jira workflow where:
 - Everything else is in memory and lost on restart
 
 **Shared Builds:**
-- Concurrent requests for an entry being built (project data, SYNC statuses, projects list) share the build in flight; a failure is not cached
+- Concurrent requests for an entry being built (project data, a repository's open pull requests, a Jira project's boards, SYNC statuses, projects list) share the build in flight; a failure is not cached; a commit count being fetched is awaited by the other builds that need it, never fetched twice
 
 **Hash-Based Change Detection:**
 - Compute MD5 hash of PR (with their commit counts) + Jira data; the page re-renders only when it changes
-- The commit counts of a pull request are fetched only when its source or destination commit moves (remembered per project from its last build), at most 10 requests at once
+- The commit counts of a pull request are fetched only when its source or destination commit moves (remembered per repository from the last build that showed the pull request), at most 10 requests at once
 - Prevents Bitbucket API rate limiting (HTTP 429)
 
 **Rate-Limit Pause:**
@@ -492,7 +494,7 @@ The application integrates with a Jira workflow where:
 | `/api/projects` | GET | 300s | List of configured projects |
 | `/api/pull-requests/:project` | GET | 120s (30s with `incomplete`) | Comprehensive project data; `incomplete` names the parts a tolerated Jira failure left out (`parents`, `sprints`) |
 | `/api/sync-statuses/:project` | GET | none (until the end of a rate-limit pause) | SYNC (conflict) status of every open pull request, loaded on demand; `stopped` is the reason the load was stopped after Bitbucket failed for 8 pull requests in a row (timeouts, network failures, unreadable answers, 5xx, 401, 403), `null` otherwise |
-| `/api/cache/stats` | GET | None | Cache performance statistics |
+| `/api/cache/stats` | GET | None | Cache statistics: node-cache's counters and `entries`, each key with its expiry (`expiresAt`, `null` when it never expires) |
 
 During a rate-limit pause, `/api/pull-requests/:project` answers 503 with `rateLimitedUntil` when nothing is cached (`null` when the pause ended while the build waited), and its cached data with `rateLimitedUntil` otherwise (`null` outside a pause), and `/api/sync-statuses/:project` answers with `rateLimited: true` and `rateLimitedUntil`. An unknown project gets a 404 with `{ error: 'Project not found' }` from both.
 

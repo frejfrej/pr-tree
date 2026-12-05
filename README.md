@@ -65,10 +65,10 @@
     * Displays an icon when it's checking for updates
     * Preserves toggle states across reloads (collapsed/expanded repositories, branches, and pull requests)
     * After the server is upgraded, a tab left open shows "Reload: dashboard updated" in the banner instead of updating: its page may misread the new data. The reload keeps the project and the filters
-* Pseudo-cache
-    * Bitbucket PR and Jira issues data are retrieved server-side
-    * A hash is computed based on that data
-    * Ahead and Behind commit counts are only retrieved when the hash is updated to avoid issues with the Bitbucket API
+* Fewer Atlassian requests: the server keeps what it fetched
+    * The open pull requests of a repository are kept 2 minutes and shared by every project that lists it: with SECOLLAB and OSLC open, `products.web.oslc` is listed once; a project's data is never kept longer than the pull requests it was built from
+    * The commit counts of a pull request (ahead and behind) are fetched only when its source or destination commit moves, whichever project showed it last; two projects loading at once fetch them once
+    * A Jira project's scrum boards are kept an hour; the issues of all the active sprints come from one search
 * SYNC badges: once the SYNC status is loaded (the load button next to the SYNC filter, never automatically), each pull request shows a green OK, a red SYNC when it conflicts with its destination branch (the conflicting files in the tooltip) or a grey `?` with the reason when it could not be checked
     * Conflicts are decided from Bitbucket's diffs of both sides since the merge base with git's rule, usually two to four requests per pull request; a result never changes for a pair of commits, so it is kept in `sync-cache.json` next to the server and reused across reloads and restarts
     * A single server request retrieves the status of all pull requests, cached server-side

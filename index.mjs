@@ -200,7 +200,7 @@ app.get('/api/projects', async (req, res) => {
     }
 });
 
-async function buildProjectData(projectName) {
+async function buildProjectData(projectName, entries) {
     const projectConfig = config.projects[projectName];
     if (!projectConfig) {
         throw new Error('Project not found');
@@ -208,7 +208,7 @@ async function buildProjectData(projectName) {
     if (fixtureSource) {
         return fixtureSource.buildProjectData(projectName);
     }
-    return projectData.buildProjectData(projectName, projectConfig);
+    return projectData.buildProjectData(projectName, projectConfig, entries);
 }
 
 app.get('/api/pull-requests/:project', async (req, res) => {
@@ -222,7 +222,7 @@ app.get('/api/pull-requests/:project', async (req, res) => {
     }
 
     try {
-        const projectData = await getCachedProjectData(projectName, () => buildProjectData(projectName));
+        const projectData = await getCachedProjectData(projectName, entries => buildProjectData(projectName, entries));
 
         // The end of a pause in progress, read at each answer: the cached data may predate it
         res.json({ ...projectData, rateLimitedUntil: atlassian.pause().rateLimitedUntil });
@@ -256,7 +256,7 @@ app.get('/api/sync-statuses/:project', async (req, res) => {
             if (fixtureSource) {
                 return { data: await fixtureSource.buildSyncStatuses(projectName), ...syncStatusesKeep(atlassian.pause()) };
             }
-            const projectData = await getCachedProjectData(projectName, () => buildProjectData(projectName));
+            const projectData = await getCachedProjectData(projectName, entries => buildProjectData(projectName, entries));
             const { statuses, stopped } = await computeSyncStatuses(projectName, projectData.pullRequests);
 
             // Kept only until the end of a rate-limit pause (syncStatusesKeep, #49):

@@ -375,6 +375,10 @@ test('the cache statistics answer the five counters of node-cache', async () => 
     // (sync statuses are kept during a rate-limit pause only, #49)
     assert.ok(stats.keys >= 2, `${stats.keys} keys`);
     assert.ok(stats.hits > 0 && stats.misses > 0);
+    assert.equal(stats.entries.length, stats.keys);
+    const keys = stats.entries.map(entry => entry.key);
+    assert.ok(keys.includes('project_SECOLLAB') && keys.includes('projects_list'), keys.join(', '));
+    for (const entry of stats.entries) assert.ok(entry.expiresAt === null || !Number.isNaN(Date.parse(entry.expiresAt)), entry.key);
 });
 
 // fetch cannot set the Host header: a raw request to 127.0.0.1 with the given headers

@@ -25,7 +25,7 @@ project-assembly.mjs   Pure post-processing of a project's data, shared with the
 sync-statuses.mjs      SYNC computation of a project (diffstats, patches, limiter, sync-cache.json)
 conflicts.mjs          Pure conflict rule from the patches of both sides; conflictRuleVersion
 sync-cache.mjs         Conflict results on disk (sync-cache.json), keyed by rule version
-cache.mjs              node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause
+cache.mjs              node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause, the repository and boards entries a build reads, the project entry capped by them
 limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts)
 config.js.default      Template of config.js (git-ignored, credentials); its comments say which token goes where
 projects.js            Projects: repositories, Jira projects, regex of the issue keys in pull-request titles
@@ -99,7 +99,7 @@ Bump `version` and `releaseDate` in package.json (the UI shows them through `/ap
 
 **Update a vendored library**: `npm pack <package>@<version>` (npm checks the tarball against the registry's hash), copy the same files over the ones in `public/vendor/` (the version is in each file's header; Font Awesome: `css/all.min.css` and the three `webfonts/*.woff2`, the only format a current browser fetches), check the help modal and the icons in the browser, then a changelog entry.
 
-**Debug performance**: performance.log, `/api/cache/stats`, the Network tab for repeated calls, whether `dataHash` stays stable (the page re-renders only when it changes; a pull request's commit counts are fetched again only when one of its commits moves).
+**Debug performance**: performance.log (a line per repository listed, one per build for its commit counts), `/api/cache/stats` (its entries: each key and its expiry), the Network tab for repeated calls, whether `dataHash` stays stable (the page re-renders only when it changes; a pull request's commit counts are fetched again only when one of its commits moves).
 
 ## Conventions
 

@@ -83,7 +83,7 @@ Numbered for the plan review; each has its recommendation, taken unless the revi
   - Internal, for PR 2: `buildEntries(): { entries: Entries, firstRepositoryExpiry: () => number }` (epoch ms; `Infinity` when no repository entry was read).
   - `getCacheStats(): { hits, misses, keys, ksize, vsize: number, entries: { key: string, expiresAt: string | null }[] }`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `test/cache.test.mjs`, the test `getCacheStats counts the keys, the hits and the misses` reads the key list `['entries', 'hits', 'keys', 'ksize', 'misses', 'vsize']`. In `test/server.test.mjs`, the `/api/cache/stats` test reads the same key list, and its loop over the values checks every value but `entries` is a number (Task 4 adds the rest of that test). Then add to `test/cache.test.mjs` (repository and Jira project names of their own: the cache is the module's):
 
@@ -216,12 +216,12 @@ test('getCacheStats lists each entry with its expiry, sorted by key, an expired 
 });
 ```
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/cache.test.mjs`
 Expected: FAIL: `entries.repository is not a function` (or `Cannot read properties of undefined`) in the four new entry tests, the key list and `stats.entries` in the two stats tests.
 
-- [ ] **Step 3: Implement in `cache.mjs`**
+- [x] **Step 3: Implement in `cache.mjs`**
 
 - `CACHE_KEYS` gains `REPOSITORY: name => \`repository_${name}\`` and `BOARDS: jiraProject => \`boards_${jiraProject}\``.
 - `buildEntries()` (not exported; JSDoc saying PR 2's selection entry reuses it): `repository` is `getOrBuild(repositoryKey, async () => ({ data: await listPullRequests() }))` (default TTL), then records `cache.getTtl(key)` into the first expiry: `undefined` (gone already) counts as `Date.now()`, `0` (never) as `Infinity`; `boards` is `getOrBuild(boardsKey, async () => ({ data: await fetchBoards(), ttl: 3600 }))`.
@@ -230,14 +230,14 @@ Expected: FAIL: `entries.repository is not a function` (or `Cannot read properti
 - `getCacheStats()` returns `{ ...cache.getStats(), entries }`, `entries` computed **first** (its `getTtl` calls purge the expired keys, so `keys` then counts the same entries): `cache.keys()` sorted, each `getTtl` → skipped when `undefined`, `expiresAt: null` when `0`, else `new Date(expiry).toISOString()`.
 - A short comment above each new function (cache.mjs comments per function, CLAUDE.md "Conventions").
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/cache.test.mjs`
 Expected: PASS, every test.
 Run: `grep -c $'\r$' cache.mjs; wc -l < cache.mjs`
 Expected: the two numbers equal.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS.
@@ -262,7 +262,7 @@ git commit -m "feat: repository and boards entries in the cache, the project ent
   - `fetchPullRequests(url, pullRequests): Promise<number>`, the pages read.
   - Factory state PR 2 reuses: the commit-count memory per destination repository and the counts in flight (both internal).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `test/project-data.test.mjs`: import `mock` from `node:test` and `getCachedProjectData` from `../cache.mjs`; in the header comment, "the commit counts remembered per pull request" becomes "the commit counts remembered per repository and shared in flight, the entries of the cache". At the end of the first test (`the pull requests of each repository are fetched 50 per page…`), add:
 
@@ -451,12 +451,12 @@ test('§10 figures, Bitbucket: with SECOLLAB and OSLC open, a refresh lists 7 pa
 });
 ```
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/project-data.test.mjs`
 Expected: FAIL in the new and changed tests: the two log lines, `commitsUrls(...).length` 8 instead of 6 (per project), 12 instead of 10 (no sharing), the entries not read (`read` empty), the figure test's 8 instead of 7. Two pass already and pin the rules through the change: `a repository's known counts are replaced…` (per project today, the same outcome) and `a rate-limit pause in a count in flight…` (today each build fails on its own request).
 
-- [ ] **Step 3: Implement in `project-data.mjs`**
+- [x] **Step 3: Implement in `project-data.mjs`**
 
 - `fetchPullRequests(url, pullRequests)` returns the number of pages it read.
 - `listRepositoryPullRequests(repoName)` (internal): today's listing URL (`fetchPullRequestsWithIssues`), every page, then `log.access('Retrieved <n> pull requests for repository: <repo>')` (moved from the loop) and `log.performance('Repository <repo>: <n> pull requests, <pages> pages - Duration: <ms>ms')`; returns the array.
@@ -474,12 +474,12 @@ Expected: FAIL in the new and changed tests: the two log lines, `commitsUrls(...
 - `buildProjectData(projectName, projectConfig, entries = uncachedEntries)` passes `entries` to `fetchPullRequestsWithIssues` (Task 3 passes it to the sprints too). Its JSDoc names `entries` and the rule (counts fetched only when a commit moved, whichever project showed the pull request last).
 - Header comment: the build reads a repository's pull requests and a Jira project's boards through the entries the cache passes, shared by every project that lists them; the commit counts are remembered per repository.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/project-data.test.mjs`
 Expected: PASS, every test (the earlier commit-count tests unchanged: `a failed count is fetched again…`, `a build ended by a rate-limit pause keeps the counts…`, `no more commit requests at once than the limit`).
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS.
@@ -503,7 +503,7 @@ git commit -m "feat: the build reads each repository through its entry, commit c
   - `fetchJiraSprints(jiraProjects, gaps = new Set(), entries = uncachedEntries)`: the boards of each Jira project through `entries.boards(project, fetchBoards)`, where `fetchBoards` answers `{ id, name }[]` (Decision 9); the active sprints of each board at each call, as today.
   - `fetchSprintIssues(sprints, jiraProjects, gaps = new Set())`: same signature and result; one grouped search when the sprint field is known, one search per sprint otherwise.
 
-- [ ] **Step 1: Update the fake and write the failing tests**
+- [x] **Step 1: Update the fake and write the failing tests**
 
 In `fakeAtlassian` (`test/project-data.test.mjs`): a new option `fields = [sprintFieldDefinition]` (documented in the fake's comment: the answer of `/rest/api/3/field`), where, next to the fake:
 
@@ -680,12 +680,12 @@ test('§10 figures, Jira: a SECOLLAB build sends 4 grouped searches for 367 spri
 });
 ```
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/project-data.test.mjs`
 Expected: FAIL in the grouped-search, lookup, fallback, boards-entry and figure tests (searches `sprint = …`, no `/rest/api/3/field` request, `stored` empty, 21 sprint searches instead of 8), and in the three changed tests.
 
-- [ ] **Step 3: Implement in `project-data.mjs`**
+- [x] **Step 3: Implement in `project-data.mjs`**
 
 - `fetchJiraSprints(jiraProjects, gaps, entries)`: the boards request moves into a `fetchBoards(project)` passed to `entries.boards(project, …)`, which keeps today's performance line and answers `(boardsData.values || []).map(({ id, name }) => ({ id, name }))`; a failure is caught around `entries.boards(…)` exactly as today (rethrow a pause, error line, `sprints` gap, next project). `fetchSprintsWithIssues` and `buildProjectData` pass `entries` down.
 - The sprint field, factory state: its id once known (`undefined` not known yet or the last lookup failed; `null` none usable until a restart) and the lookup in flight. `sprintField()`:
@@ -698,12 +698,12 @@ Expected: FAIL in the grouped-search, lookup, fallback, boards-entry and figure 
 - The grouped search: `sprintIssues` starts with every sprint's id → `[]`, in the sprints' order. JQL `sprint in (<ids, the sprints' order>) AND project in (<jiraProjects>)`, `searchIssuePages(jql, \`key,${field}\`)` (100 a page). Each issue goes, once, to each sprint of `sprints` whose id its field lists (`Number(value.id)` against `Number(sprint.id)`; a value that is not an array counts as none). An issue that lists none of them: `sprintField` becomes `null` until a restart, `log.error('The sprint field <id> lists none of the sprints searched for <key>: one search per sprint until a restart')`, answer `null`. A failed page: `rethrowRateLimit`, `log.error('Error fetching the issues of sprints <ids, comma-separated>: <message>')`, the `sprints` gap, the pages read kept. One performance line per page, `Fetched <n> issues of sprints <ids> (<total> so far[, more to come]) - Duration: <ms>ms`, and at the end today's access line per sprint, `Retrieved a total of <n> issues for sprint <id>`.
 - Header comment: a Jira project's boards are read through their entry (kept one hour by the cache), the active sprints at each build, their issues in one search when the sprint field is known.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/project-data.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS.
@@ -723,7 +723,7 @@ git commit -m "feat: boards kept an hour, the issues of the active sprints in on
 **Interfaces:**
 - Consumes: `getCachedProjectData(name, entries => …)`, `getCacheStats()` (Task 1); `projectData.buildProjectData(projectName, projectConfig, entries)` (Task 2).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `test/server.test.mjs`, the test reading `/api/cache/stats` (the key list already has `entries`, Task 1) gains:
 
@@ -734,12 +734,12 @@ In `test/server.test.mjs`, the test reading `/api/cache/stats` (the key list alr
     for (const entry of stats.entries) assert.ok(entry.expiresAt === null || !Number.isNaN(Date.parse(entry.expiresAt)), entry.key);
 ```
 
-- [ ] **Step 2: Run it**
+- [x] **Step 2: Run it**
 
 Run: `node --test test/server.test.mjs`
 Expected: PASS already (Task 1 made the route list the entries; fixture mode has project entries only, Decision 1). The test pins the route; nothing to see fail.
 
-- [ ] **Step 3: Wire `index.mjs`**
+- [x] **Step 3: Wire `index.mjs`**
 
 - The local `buildProjectData(projectName, entries)` passes `entries` to `projectData.buildProjectData(projectName, projectConfig, entries)`; the fixture branch ignores them.
 - Both `getCachedProjectData` calls (the pull-requests route and the SYNC route) pass `entries => buildProjectData(projectName, entries)`.
@@ -747,7 +747,7 @@ Expected: PASS already (Task 1 made the route list the entries; fixture mode has
 Run: `grep -c $'\r$' index.mjs; wc -l < index.mjs; git diff --stat index.mjs`
 Expected: the two numbers equal; about 4 lines changed.
 
-- [ ] **Step 4: Write the documents**
+- [x] **Step 4: Write the documents**
 
 - README.md, Features: the "Pseudo-cache" bullet and its three sub-bullets become
 
@@ -766,7 +766,7 @@ Expected: the two numbers equal; about 4 lines changed.
 - CLAUDE.md, "Where things are": the `cache.mjs` line's description becomes `node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause, the repository and boards entries a build reads, the project entry capped by them`. "Debug performance": after `/api/cache/stats` add `(its entries: each key and its expiry)`, and after `performance.log` add `(a line per repository listed, one per build for its commit counts)`.
 - No changelog entry, no version (Decision 8).
 
-- [ ] **Step 5: Run the suite, measure, commit**
+- [x] **Step 5: Run the suite, measure, commit**
 
 Run: `npm test`
 Expected: PASS, 496 tests (479 + 17: 5 in Task 1, 6 in Task 2, 6 in Task 3), 2 of them skipped where a shell is missing; record the figures in the Status.
@@ -864,7 +864,7 @@ What it prints: the sprint field's id, one sprint field value (a list of objects
 
 ## Status
 
-Updated 2026-12-05 (stage 4: plan reviewed).
+Updated 2026-12-05 (stage 5: built).
 
 **Done**
 - Plan written; baseline measured on 903ccc5 (see "Baseline").
@@ -873,9 +873,16 @@ Updated 2026-12-05 (stage 4: plan reviewed).
 - Plan review (stage 4, a fresh session): Tasks 1 to 4 carried out from this plan's words in a throwaway clone of 1858586 (tests first, the code written from the Steps' prose): each Step 2 failed as written (6 failures in Task 1, 6 in Task 2 with the two said to pass, 9 in Task 3), then `npm test` 496 tests, 494 pass, 2 skipped, 0 fail; `cache.mjs` 171 lines and `index.mjs` 316, CRLF kept, `index.mjs` 4 lines changed; the new tests stable over six runs; the unhandled-rejection test fails when the in-flight entry is dropped with `promise.finally(...)` (checked by that mutation); Task 4's document anchors all present (README "Pseudo-cache", PRD §7.4, F8.5, §7.5, CLAUDE.md). Three minor findings, all wording, fixed: the TTL cap is the earliest expiry among the entries read (Architecture, Global Constraints), the counts stored in the memory inside the fetching function (Task 2), the repositories whose memory a build replaces (Task 2). Decision 3 kept, Decision 4 kept for PR 1, no split. The clone is deleted.
 - Build method named for stage 5 by the plan review (stage 5 carries it out): native (superpowers:executing-plans), because the four tasks run in sequence, each consuming the previous one's interface, and the review carried all four out in one context with every expectation met.
 - Scoped re-review of these changes (a fresh Sonnet subagent): no important finding, three minor ones, all fixed: the Task 1 test's title now says "the first of the repository entries it read to expire", the build method is stated as named for stage 5, and a repository left with no open pull request keeps its counts until a restart.
+- Build (stage 5, native, executing-plans), tests copied from this plan, each Step 2 failing as written before its Step 3:
+  - Task 1 (fe196d5): repository and boards entries, the project entry's cap and floor, `/api/cache/stats` `entries`. 6 failures first; `cache.mjs` 180 lines, CRLF, no final newline (171 in the review's run: more comments, and a named `defaultTtl` the constructor uses).
+  - Task 2 (5b06050): the repositories read through their entries, the counts per destination repository, the counts in flight shared. 6 failures first, the two named tests passing before.
+  - Task 3 (2e14d62): the boards through their entry, the sprint field looked up lazily, one grouped search, the fallbacks. 9 failures first.
+  - Task 4 (the commit carrying this Status): `index.mjs` passes the entries (316 lines, CRLF, 4 lines changed), the stats route test, README, PRD §7.4, F8.5, §7.5, CLAUDE.md; the spec's "Changed on 2026-12-05 (plan)" passages checked present (§6.2, §6.9, §12).
+- Figures against the baseline: `npm test` 496 tests, 494 pass, 2 skipped, 0 fail (baseline 479, 477, 2, 0; +17 as planned). Filter pass (fixture server on 3101, SECOLLAB, 112 rows, headless Chrome over CDP, 40 clicks, three runs): participants median 0.80, 0.80, 0.70 ms (baseline 0.80), sprint 0.60 ×3 (0.70), fix version 0.60 ×3 (0.70): within ±0.2 ms. `/api/cache/stats` on the fixture server lists `project_SECOLLAB` and `projects_list` with their expiries.
+- Departures from this plan (ledger `Ruling:` lines): a fetched count enters the memory through the repository's current map, looked up when the count lands (a build replacing that memory meanwhile would otherwise lose it); a build without pull requests logs `Commit counts for project <name> - no pull request` (the format had no case for it); no final whole-branch reviewer in the build, the PR review (stage 6) being the independent read.
 
 **Remains**
-- Tasks 1 to 4 (stage 5).
+- The PR review (stage 6).
 - The owner's Jira check (above), before PR 1 merges.
 - The changelog line and the version, at the release that ships PR 1 (Decision 8).
 
