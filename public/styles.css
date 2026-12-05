@@ -51,8 +51,8 @@
     /* Warning icon and text on the banner, 4.5:1 or more against --header-bg */
     --header-warning: #FFE380;
     /* The items of the selection panel a tick changed besides the one clicked;
-       --neutral-strong keeps 4.5:1 on it, --text-muted does not */
-    --selection-changed-bg: #E9F2FF;
+       --neutral-strong keeps 4.51:1 on it, --text-muted does not (4.02:1) */
+    --selection-changed-bg: #EAF2FF;
 
     --header-height: 48px;
     --sidebar-width: 280px;
@@ -382,7 +382,7 @@ input {
     text-overflow: ellipsis;
 }
 
-/* --text-muted on the highlighted row is 4.01:1 in the light theme, --neutral-strong 4.50:1 */
+/* --text-muted on the highlighted row is 4.02:1 in the light theme, --neutral-strong 4.51:1 (4.5061) */
 .selection-option-hint {
     margin-left: auto;
     padding-left: 10px;
