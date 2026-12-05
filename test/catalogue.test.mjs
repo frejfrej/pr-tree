@@ -86,6 +86,14 @@ test('a failed page fails the catalogue; a rate-limit pause passes through', asy
     await assert.rejects(paused.readCatalogue(), RateLimitError);
 });
 
+test('a Jira that never says its last page stops the read after 50 pages (#160)', async () => {
+    const { readCatalogue, requests } = setUp(fakeAtlassian({
+        intercept: url => (url.includes('/project/search') ? json({ isLast: false, values: [{ key: 'SAME', name: 'Same' }] }) : undefined)
+    }));
+    await assert.rejects(readCatalogue(), { message: 'Catalogue: more than 50 pages of Jira projects' });
+    assert.equal(requests.filter(request => request.url.includes('/project/search')).length, 50);
+});
+
 test('the answer of /api/catalogue: each name with its tracked state and its mapping, and the tracked names the catalogue lacks (#160)', () => {
     const catalogue = {
         readAt: '2026-12-05T13:00:00.000Z',

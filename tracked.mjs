@@ -5,11 +5,13 @@ import { writeFileDurably, removeTemporaryFilesOfStoppedProcesses } from './dura
 /**
  * The tracked repositories and Jira projects of the dashboard: read from
  * tracked.json at start (written from projects.js at a first start, changed by
- * the admin page's Save, never by a hand edit while the server runs: that one
- * is read at the next start), their mappings (the Jira projects the pull
- * requests of each repository mention, grown by the builds, replaced and dated
- * by the scans, written durably), and the names a request may carry
- * (selectionFromRequest). The file is the store's document; fixture mode's
+ * the admin page's Save), their mappings (the Jira projects the pull requests
+ * of each repository mention, grown by the builds, replaced and dated by the
+ * scans, written durably), and the names a request may carry
+ * (selectionFromRequest). A hand edit made while the server runs is read at
+ * the next start; a Save made before then overwrites the hand-edited tracked
+ * sets, while hand-edited mappings and unknown fields are kept, since each
+ * write reads the file first. The file is the store's document; fixture mode's
  * document is memory. It does not fetch anything.
  */
 
@@ -95,7 +97,7 @@ function memoryDocument(name, initial) {
  * @param {() => object | null} options.readProjects - projects.js, read at a first start only; null: nothing tracked
  * @param {{ access: Function, error: Function }} options.log
  * @param {object} [options.fileSystem] - fs/promises, for the tests
- * @returns {Promise<object>} the store (see createStore)
+ * @returns {Promise<object>} the store: the repositories and jiraProjects sets, body(), allMappings(), addMappings, replaceMappings, save, revision (see createStore)
  */
 export async function openTrackedStore({ filePath, readProjects, log, fileSystem = fsPromises }) {
     removeTemporaryFilesOfStoppedProcesses(filePath);
@@ -138,6 +140,8 @@ export function createMemoryTrackedStore(content, { log = { access() {}, error()
     return createStore({ document: memoryDocument(source, serialize(tracked)), tracked, log });
 }
 
+// The store: the tracked sets, each repository's mapping in memory, and the
+// queued writes of the document that keep them in step
 function createStore({ document, tracked, log }) {
     const repositories = new Set(tracked.repositories);
     const jiraProjects = new Set(tracked.jiraProjects);
@@ -151,7 +155,7 @@ function createStore({ document, tracked, log }) {
     let revision = 0;
     let writing = Promise.resolve();
 
-    // One write: the pending mappings, then the change; resolves whether it wrote
+    // One write: the pending mappings, then the change; resolves whether it wrote (with strict it rejects on a failure instead)
     async function writeDocument(change, strict) {
         if (pending.size === 0 && replacements.size === 0 && !change) return false;
         const taken = new Map(pending);
@@ -205,6 +209,7 @@ function createStore({ document, tracked, log }) {
     return {
         repositories,
         jiraProjects,
+        // the count of the Saves that changed the tracked Jira projects (index.mjs keys the selection entries by it)
         get revision() {
             return revision;
         },

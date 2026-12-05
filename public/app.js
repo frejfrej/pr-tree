@@ -532,6 +532,7 @@ function showStateMessage(iconClass, text, modifier = '', action = null) {
     message.className = `state-message ${modifier}`.trim();
     const icon = document.createElement('i');
     icon.className = iconClass;
+    icon.setAttribute('aria-hidden', 'true');
     const label = document.createElement('span');
     label.textContent = text;
     message.append(icon, label);

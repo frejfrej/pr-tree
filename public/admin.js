@@ -115,8 +115,11 @@ function hideMessage() {
     messageKind = null;
 }
 
-function pauseText(rateLimitedUntil, then) {
-    return `Atlassian paused the dashboard's requests until ${formatPauseEnd(parsePauseEnd(rateLimitedUntil))}: ${then}`;
+function pauseText(rateLimitedUntil, then, thenWithoutEnd = then) {
+    const end = parsePauseEnd(rateLimitedUntil);
+    // no end: the pause ended between the answer and its reading
+    if (end === 0) return `Atlassian paused the dashboard's requests: ${thenWithoutEnd}`;
+    return `Atlassian paused the dashboard's requests until ${formatPauseEnd(end)}: ${then}`;
 }
 
 // The JSON of an answer, or {} when it has none
@@ -237,6 +240,7 @@ function groupNode(group) {
         const scanButton = textNode('button', 'button admin-scan-button', groupScanText(group.scan.length));
         scanButton.type = 'button';
         scanButton.dataset.scanGroup = group.key;
+        scanButton.setAttribute('aria-label', `${groupScanText(group.scan.length)} in ${group.key || group.name}`);
         scanButton.disabled = scan !== null;
         head.append(scanButton);
     }
@@ -346,7 +350,7 @@ async function loadCatalogue({ refresh = false } = {}) {
         if (!response) {
             failure = staleText;
         } else if (response.status === 503) {
-            failure = pauseText((await readBody(response)).rateLimitedUntil, 'the catalogue can be read after that.');
+            failure = pauseText((await readBody(response)).rateLimitedUntil, 'the catalogue can be read after that.', 'the catalogue can be read again in a few minutes.');
         } else if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
         } else {
@@ -521,7 +525,7 @@ async function save() {
             } else if (response.status === 400 && body.name) {
                 showMessage(`${body.name} is not in the catalogue any more: refresh the catalogue, then save again.`, 'error');
             } else if (response.status === 503) {
-                showMessage(pauseText(body.rateLimitedUntil, 'save again after that.'), 'error');
+                showMessage(pauseText(body.rateLimitedUntil, 'save again after that.', 'save again in a few minutes.'), 'error');
             } else {
                 showMessage(`Could not save: ${body.error ?? `HTTP ${response.status}`}`, 'error');
             }

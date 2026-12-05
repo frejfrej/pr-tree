@@ -452,6 +452,8 @@ test('a scan reads the Jira projects of each repository given and dates its mapp
     assert.ok(!Number.isNaN(Date.parse(scanned['products.oslc.samples'].updatedAt)));
     const catalogue = await (await fetch(`${baseUrl}/api/catalogue`)).json();
     assert.deepEqual(catalogue.repositories.find(repository => repository.name === 'products.oslc.samples').mapping, scanned['products.oslc.samples']);
+    const mappingsOf = async () => (await (await fetch(`${baseUrl}/api/catalogue`)).json()).repositories.map(repository => [repository.name, repository.mapping]);
+    const mappingsBefore = await mappingsOf();
     for (const [body, error] of [
         [{ repositories: ['products.gone'] }, { error: 'Not in the catalogue', name: 'products.gone' }],
         [{ repositories: ['constructor'] }, { error: 'Not in the catalogue', name: 'constructor' }],
@@ -461,11 +463,13 @@ test('a scan reads the Jira projects of each repository given and dates its mapp
         [{ repositories: [] }, { error: 'From 1 to 100 repository names' }],
         [{ repositories: Array.from({ length: 101 }, () => 'products.oslc') }, { error: 'From 1 to 100 repository names' }],
         [{ repositories: 'products.oslc' }, { error: 'From 1 to 100 repository names' }],
+        [{ repositories: [7] }, { error: 'From 1 to 100 repository names' }],
         [[], { error: 'From 1 to 100 repository names' }]
     ]) {
         const refused = await writeJson('POST', 'scan', body);
         assert.deepEqual([refused.status, await refused.json()], [400, error], JSON.stringify(body).slice(0, 60));
     }
+    assert.deepEqual(await mappingsOf(), mappingsBefore);
 });
 
 test('the write routes take JSON only, from a page of the build served, 100 kB at most, names of the catalogue only; each refusal is JSON and writes nothing (#160)', async () => {
@@ -489,6 +493,8 @@ test('the write routes take JSON only, from a page of the build served, 100 kB a
     for (const [body, error] of [
         [{ repositories: 'products.oslc', jiraProjects: [] }, { error: 'repositories and jiraProjects must be lists of names' }],
         [{ repositories: ['products.oslc', 7], jiraProjects: [] }, { error: 'repositories and jiraProjects must be lists of names' }],
+        [[], { error: 'repositories and jiraProjects must be lists of names' }],
+        [{ repositories: ['constructor'], jiraProjects: [] }, { error: 'Not in the catalogue', name: 'constructor' }],
         [{ repositories: ['products.gone'], jiraProjects: [] }, { error: 'Not in the catalogue', name: 'products.gone' }],
         [{ repositories: ['toString'], jiraProjects: [] }, { error: 'Not in the catalogue', name: 'toString' }],
         [{ repositories: [], jiraProjects: ['__proto__'] }, { error: 'Not in the catalogue', name: '__proto__' }]

@@ -11,6 +11,11 @@ import { RateLimitError } from './atlassian-fetch.mjs';
  * config.js. Nothing is written but the mappings scanRepositories hands to the store.
  */
 
+// The most pages of Jira projects one read takes (100 each): an endpoint that
+// ignored startAt would answer the same page until a 429 paused the dashboard
+// for 10 minutes (CLAUDE.md pitfall 4)
+const maxJiraProjectPages = 50;
+
 /**
  * @param {object} options
  * @param {typeof fetch} options.fetch - sends a request to Atlassian (the server passes atlassianFetch)
@@ -58,7 +63,8 @@ export function createCatalogue({ fetch, workspace, bbAuth, jiraSiteName, jiraAu
     async function readJiraProjects() {
         const projects = [];
         let startAt = 0;
-        for (;;) {
+        for (let pages = 0; ; pages++) {
+            if (pages === maxJiraProjectPages) throw new Error(`Catalogue: more than ${maxJiraProjectPages} pages of Jira projects`);
             const page = await getJson(`https://${jiraSiteName}.atlassian.net/rest/api/3/project/search?maxResults=100&startAt=${startAt}`, jiraAuth);
             const values = page.values ?? [];
             for (const value of values) projects.push({ key: value.key, name: value.name });

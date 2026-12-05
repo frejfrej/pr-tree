@@ -319,6 +319,20 @@ test('a growth found again after a scan replaced its mapping during a write reac
     assert.deepEqual(readJson(filePath).mappings['repo-a'], expected);
 });
 
+test('two scans of the same repository around a write in flight: the second scan\'s keys and date reach the file, the write in flight clears only the replacement it took (#160)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['K', 'L'], mappings: {} });
+    const holding = holdingFirstRename();
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log, fileSystem: holding.fileSystem });
+    const first = store.replaceMappings(new Map([['repo-a', ['K']]]), '2026-12-05T14:00:00.000Z');
+    await holding.renameReached;
+    const second = store.replaceMappings(new Map([['repo-a', ['L']]]), '2026-12-05T15:00:00.000Z');
+    holding.release();
+    assert.deepEqual(await Promise.all([first, second]), [true, true]);
+    const expected = { jiraProjects: ['L'], updatedAt: '2026-12-05T15:00:00.000Z' };
+    assert.deepEqual(readJson(filePath).mappings['repo-a'], expected);
+    assert.deepEqual(store.allMappings().get('repo-a'), expected);
+});
+
 test('the in-memory store of fixture mode keeps the same rules and writes no file (#160)', async () => {
     const store = createMemoryTrackedStore({ version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: { 'repo-a': { jiraProjects: ['PROJ'] } } });
     assert.deepEqual(store.body(), { repositories: [{ name: 'repo-a', jiraProjects: ['PROJ'] }], jiraProjects: ['PROJ'] });

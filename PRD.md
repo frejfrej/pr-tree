@@ -103,7 +103,7 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 - F1.3: Persist the selection in the URL (bare: everything tracked).
 - F1.4: Read the issue keys of the tracked Jira projects (`tracked.json`) in titles and branches.
 - F1.5: Choose the tracked repositories and Jira projects in an admin page, among the catalogue of the tokens (repositories grouped by Bitbucket project, Jira projects), with the linked ticks both ways.
-- F1.6: Scan a repository's open pull requests for the Jira projects they mention, on demand, the request count shown first, 100 repositories at most a scan.
+- F1.6: Scan a repository's open pull requests for the Jira projects they mention, on demand, the request count shown first; a request names 1 to 100 repositories, a group's scan sends every never-scanned repository of the group (no cap), the 90-day scan sends 100 at most.
 - F1.7: Save the tracked set to `tracked.json` while the server runs, the open tabs following at their next check.
 - F1.8: With nothing tracked, point to the admin page.
 
