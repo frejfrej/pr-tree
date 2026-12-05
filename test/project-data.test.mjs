@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createProjectData, normalizeIssueLinks } from '../project-data.mjs';
 import { RateLimitError } from '../atlassian-fetch.mjs';
 import { getCachedSelectionData } from '../cache.mjs';
+import { issueKeyRegex } from '../project-assembly.mjs';
 
 /**
  * The project data against a fake Atlassian: the documented rules of
@@ -1034,6 +1035,37 @@ test('a selection reads its repositories 4 at a time, joined in the selection\'s
     const data = await build;
     assert.equal(holding.mostAtOnce, 4);
     assert.deepEqual(data.pullRequests.map(pr => pr.destination.repository.name), names);
+});
+
+test('a scan sends one request, the first 50 open pull requests of a repository, titles and branches only, and answers the Jira projects of their keys, the title first (#160)', async () => {
+    const { scanRepository, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[
+        { title: 'PROJ-1 fix', source: { branch: { name: 'feature/OTHER-2' } } },
+        { title: 'no key', source: { branch: { name: 'FR_251205_OTHER-3_Slug' } } },
+        { title: 'release-3 and xSE-4', source: { branch: { name: 'main' } } }
+    ], [{ title: 'SE-9 on the second page', source: { branch: { name: 'x' } } }]] } }));
+    assert.deepEqual(await scanRepository('repo-a', issueKeyRegex(['OTHER', 'PROJ', 'SE'])), ['OTHER', 'PROJ']);
+    assert.deepEqual(requests.map(request => request.url), [`${bitbucket('repo-a')}/pullrequests?state=OPEN&pagelen=50&fields=values.title,values.source.branch.name`]);
+    assert.equal(requests[0].options.headers.Authorization, `Basic ${bbAuth}`);
+});
+
+test('scans share the 4 slots of the listings; a failed scan rejects, a rate-limit pause passes through (#160)', async () => {
+    const names = ['repo-1', 'repo-2', 'repo-3', 'repo-4', 'repo-5'];
+    const holding = holdingListings(fakeAtlassian({ pullRequests: Object.fromEntries(names.map(name => [name, [[{ title: 'PROJ-1', source: { branch: { name: 'x' } } }]]])) }));
+    const { scanRepository, listRepositoryPullRequests } = setUp(holding);
+    const regex = issueKeyRegex(['PROJ']);
+    const scans = [scanRepository('repo-1', regex), scanRepository('repo-2', regex), listRepositoryPullRequests('repo-3'), scanRepository('repo-4', regex), scanRepository('repo-5', regex)];
+    for (let turn = 0; holding.held < 4 && turn < 1000; turn++) await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(holding.held, 4);
+    holding.release();
+    const answers = await Promise.all(scans);
+    assert.deepEqual([answers[0], answers[1], answers[3], answers[4]], [['PROJ'], ['PROJ'], ['PROJ'], ['PROJ']]);
+    assert.equal(holding.mostAtOnce, 4);
+
+    const failing = setUp(fakeAtlassian({ intercept: url => (url.includes('/repo-x/') ? new Response('', { status: 500 }) : undefined) }));
+    await assert.rejects(failing.scanRepository('repo-x', regex), /Request failed with status code 500/);
+    const paused = setUp({ requests: [], fetch: async () => { throw new RateLimitError(); } });
+    await assert.rejects(paused.scanRepository('repo-a', regex), RateLimitError);
 });
 
 test('a selection without a Jira project sends no orphaned-issue search and no sprint request; the issues of its pull requests are searched in every tracked Jira project', async () => {

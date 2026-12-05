@@ -510,6 +510,39 @@ Anti-goals (any of these makes it a failure, even if it works):
 
   Its layout is decided on **mockups at PR 3's plan stage, the owner's
   stop**.
+
+  *Changed on 2026-12-05 (owner, mockups)*: the owner chose, on one
+  batch of six questions, every recommendation:
+  - **Layout (1A):** one page, both lists side by side, one search box
+    over both (the view's panel, made a page). The repositories are
+    grouped by Bitbucket project; a group is folded unless it holds a
+    ticked or changed repository, and a search opens every group with a
+    match. Each repository shows its mapping and where it comes from
+    ("from the dashboard's loads", "scanned 3 days ago", "not
+    scanned"), each Jira project its name and how many repositories
+    mention it. A "Tracked only" checkbox shows the tracked set. The
+    items a tick changed are highlighted, a folded group saying "1
+    changed". A footer says what is unsaved, with Discard and Save.
+  - **Scan (2A):** scan buttons where the repositories are, each with
+    its request count: the 90-day scan at the top, one per Bitbucket
+    project (its repositories never scanned), one per row (on hover or
+    focus, always when never scanned). A running scan shows its
+    progress and Stop; the other scan buttons wait; ticking still works.
+  - **Save (3A):** the browser asks before leaving with unsaved changes;
+    after a Save the page says what is tracked and that the open
+    dashboard tabs follow at their next check.
+  - **Link (4A):** a gear icon among the banner's icons, before the
+    theme toggle.
+  - **Nothing tracked (5A):** the dashboard says so, with a "Choose what
+    to track" button to the admin page; the banner button reads
+    "Nothing tracked".
+  - **Catalogue (6A):** "Catalogue read 12 minutes ago · Refresh"
+    beside the search box.
+
+  The page is `.superpowers/brainstorm/19557-1796475176/content/admin-page.html`
+  in PR 3's worktree; PR 3's plan,
+  `docs/superpowers/plans/2026-12-05-repository-admin.md`, details it
+  ("Chosen design") and §14 lists what the plan changed.
 - **Write routes:** the first state-changing routes. They take
   `express.json` (limit 100 kB) on these routes only and require
   `Content-Type: application/json`; `request-guard.mjs` already refuses
@@ -800,3 +833,60 @@ open Decisions:
 - §6.5: a selection with nothing open (no pull request, no issue in
   review without one: `?jira=PRDOSLC` in the fixtures) says so in the
   main pane, which was blank.
+
+## 14. Changed on 2026-12-05 (PR 3's mockups and plan)
+
+The owner chose PR 3's admin page on one batch of mockups (stage 3 of
+PR 3), every recommendation; §6.6 carries it ("Changed on 2026-12-05
+(owner, mockups)").
+
+PR 3's plan (`docs/superpowers/plans/2026-12-05-repository-admin.md`)
+settled, in its Decisions:
+- §6.6, what a Save changes while the server runs (Decision 5): the
+  store's sets, changed in place after the write; the tracked Jira
+  projects and their key regex computed per build instead of at start;
+  a selection entry keyed by the store's revision, which counts the
+  Saves that changed the tracked Jira projects, so the next request
+  builds with them. During a pause such a Save leaves the open tabs on
+  a 503 until its end (§6.4's rule for a selection not cached);
+- §6.4, `mappings` (Decision 6): every answer of `/api/pull-requests`
+  carries `tracked`, the whole body of `/api/tracked`, instead, and an
+  open tab adopts it: when the tracked names changed, it reads its URL
+  again and loads the selection the URL now gives (PR 2's final review,
+  Minor 2: the Jira projects never reached an open tab);
+- §6.6, the catalogue's answer joins each name's tracked state and
+  mapping, and `missing`, the tracked names the catalogue lacks
+  (Decision 7). The page unticks those in its draft, so the next Save
+  stops tracking them (Decision 16);
+- §6.6, the write routes refuse in a fixed order, each as JSON, nothing
+  written: the guard's 403, 415 (not JSON), 409 (another page build),
+  400 and 413 (the body), 400 (the shape), 400 (a name not in the
+  catalogue) (Decision 9);
+- §6.3, a first start with neither `tracked.json` nor `projects.js`
+  writes the empty `tracked.json`, and a `projects.js` kept from an
+  older version is still read once when `tracked.json` is missing
+  (Decision 10); the `config.js` message goes to the console, the log
+  files not being open yet (Decision 11);
+- §6.7, the fixture catalogue (nine repositories in two Bitbucket
+  projects, five Jira projects), the fixture scan, and fixture mode's
+  tracked set kept in memory through the same store, so a fixture Save
+  holds until the server stops (Decisions 2 and 12);
+- §6.6, "unscanned" (Decision 14): a repository whose mapping has no
+  date is offered for a scan; ticking one whose mapping is unknown
+  scans it, then ticks its Jira projects. The page scans 5 repositories
+  a request (Decision 15).
+
+*Changed on 2026-12-05 (plan review of PR 3)*: the plan review (stage 4,
+unattended) carried out the plan in a throwaway copy and ruled its open
+Decisions:
+- Decision 1 kept: PR 3 is not split;
+- Decision 23 kept: index.mjs's glue outside fixture mode is read and run
+  against a fake Atlassian by the reviews, not tested (a test would write
+  `config.js` into the project directory);
+- Decision 16 kept: the tracked names the catalogue lacks are unticked in
+  the page's draft, so one Save stops tracking them;
+- §6.6, the admin page: its "← Dashboard" returns to the dashboard view the
+  gear was clicked from through the tab's sessionStorage, the server keeping
+  `Referrer-Policy: no-referrer` (NFR-SEC8); a group toggle acts during a
+  search too; a dashboard tab showing "nothing tracked" reads the tracked
+  set again when it is shown, so a Save made elsewhere reaches it.

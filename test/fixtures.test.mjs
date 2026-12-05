@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateSelectionData, fixtureSelections, trackedJiraProjects, generateSyncStatuses, repositoryVolumes, shareIssueKeys } from '../fixtures/generate.mjs';
+import { generateSelectionData, fixtureCatalogue, fixtureScan, fixtureWorld, trackedRepositories, fixtureSelections, trackedJiraProjects, generateSyncStatuses, repositoryVolumes, shareIssueKeys } from '../fixtures/generate.mjs';
 import { parseFixtureOptions, createFixtureSource } from '../fixtures/index.mjs';
-import { extractJiraIssues, issueKeyRegex } from '../project-assembly.mjs';
+import { extractJiraIssues, issueKeyRegex, createJiraIssuesMap, jiraProjectsByRepository } from '../project-assembly.mjs';
 import { pullRequestKey } from '../public/pull-request-key.mjs';
 
 function countByRepository(data) {
@@ -201,7 +201,39 @@ test('fixture options come from the command line or the environment', () => {
     assert.deepEqual(parseFixtureOptions(['--fixtures', '--fixture-scale=abc'], {}), { enabled: true, scale: 1, chainDepth: 24 });
 });
 
-test('the fixture source tracks the six repositories and three Jira projects with the mappings of the generator, writes nothing, and serves selections', async () => {
+test('the fixture catalogue: the six tracked repositories and three more in two Bitbucket projects, five Jira projects; a scan reads the first 50 pull requests of a repository, or the fixed titles of one the fixtures do not track (#160)', () => {
+    const now = Date.parse('2026-12-05T12:00:00Z');
+    const catalogue = fixtureCatalogue(now);
+    assert.deepEqual(catalogue.repositories.map(repository => [repository.name, repository.project.key]), [
+        ['products.oslc', 'SEC_EILD_OSLC'], ['products.oslc.samples', 'SEC_EILD_OSLC'], ['products.secollab', 'SEC_CORE'],
+        ['products.secollab.client', 'SEC_CORE'], ['products.secollab.docs', 'SEC_CORE'], ['products.secollab.packaging', 'SEC_CORE'],
+        ['products.secollab.server', 'SEC_CORE'], ['products.web.common', 'SEC_EILD_OSLC'], ['products.web.oslc', 'SEC_EILD_OSLC']
+    ]);
+    assert.ok(trackedRepositories.every(name => catalogue.repositories.some(repository => repository.name === name)));
+    const daysOld = name => (now - Date.parse(catalogue.repositories.find(repository => repository.name === name).updatedOn)) / 86400000;
+    assert.deepEqual(['products.secollab.docs', 'products.secollab.server', 'products.oslc.samples'].map(daysOld), [20, 200, 60]);
+    assert.deepEqual(catalogue.jiraProjects.map(project => project.key), ['DOCS', 'PRDOSLC', 'SECOLLAB', 'WEBCMN', 'WEBOSLC']);
+    assert.ok(catalogue.jiraProjects.every(project => project.name.length > 0));
+
+    const regex = issueKeyRegex(catalogue.jiraProjects.map(project => project.key));
+    assert.deepEqual(fixtureScan('products.oslc.samples', regex), ['PRDOSLC', 'WEBOSLC']);
+    assert.deepEqual(fixtureScan('products.secollab.server', regex), ['SECOLLAB']);
+    assert.deepEqual(fixtureScan('products.secollab.docs', regex), []);
+    const world = fixtureWorld().pullRequestsByRepository;
+    const readFrom = (name, pullRequests) => [...(jiraProjectsByRepository(createJiraIssuesMap(pullRequests, regex)).get(name) ?? [])].sort();
+    assert.deepEqual(fixtureScan('products.web.oslc', regex), readFrom('products.web.oslc', world.get('products.web.oslc')));
+    assert.deepEqual(fixtureScan('products.secollab', regex), readFrom('products.secollab', world.get('products.secollab').slice(0, 50)));
+});
+
+test('a fixture build reads the keys of the Jira projects tracked now: an untracked WEBCMN is read nowhere (#160)', () => {
+    const selection = { repositories: ['products.web.common'], jiraProjects: [] };
+    assert.ok(Object.values(generateSelectionData(selection).jiraIssuesMap).flat().some(key => key.startsWith('WEBCMN-')));
+    const untracked = generateSelectionData(selection, { trackedJiraProjects: ['PRDOSLC', 'SECOLLAB'] });
+    assert.deepEqual(Object.values(untracked.jiraIssuesMap).flat().filter(key => key.startsWith('WEBCMN-')), []);
+    assert.ok(untracked.jiraIssuesDetails.every(issue => !issue.key.startsWith('WEBCMN-')));
+});
+
+test('the fixture source tracks the six repositories and three Jira projects with the mappings of the generator, in memory, each source its own, and serves selections', async () => {
     const source = createFixtureSource();
     assert.deepEqual(source.tracked.body(), {
         repositories: [
@@ -214,7 +246,11 @@ test('the fixture source tracks the six repositories and three Jira projects wit
         ],
         jiraProjects: ['PRDOSLC', 'SECOLLAB', 'WEBCMN']
     });
-    assert.equal(await source.tracked.addMappings(new Map([['products.oslc', ['WEBCMN']]])), false);
+    await source.tracked.save({ repositories: ['products.oslc'], jiraProjects: ['PRDOSLC'] });
+    assert.deepEqual(source.tracked.body(), { repositories: [{ name: 'products.oslc', jiraProjects: ['PRDOSLC'] }], jiraProjects: ['PRDOSLC'] });
+    assert.deepEqual(createFixtureSource().tracked.body().jiraProjects, ['PRDOSLC', 'SECOLLAB', 'WEBCMN'], 'each source its own');
+    assert.deepEqual(source.readCatalogue().jiraProjects.length, 5);
+    assert.deepEqual(await source.scanRepository('products.secollab.server', issueKeyRegex(['SECOLLAB'])), ['SECOLLAB']);
     const first = await source.buildSelectionData(fixtureSelections.SECOLLAB);
     const second = await source.buildSelectionData(fixtureSelections.SECOLLAB);
     assert.equal(first.dataHash, second.dataHash);

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tracked repositories and Jira projects · Bitbucket Pull-Requests Tree</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script src="theme-bootstrap.js"></script>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+</head>
+<body class="admin-page">
+<header class="app-header">
+  <a href="./" id="dashboardLink" class="admin-back"><i class="fas fa-arrow-left" aria-hidden="true"></i> Dashboard</a>
+  <h1 class="app-brand"><span class="app-name">Tracked repositories and Jira projects</span></h1>
+  <div class="header-spacer"></div>
+  <span id="pageUpdated" class="page-updated" role="status" hidden>
+    <button type="button" class="page-updated-button">
+      <i class="fas fa-redo" aria-hidden="true"></i>
+      <span class="page-updated-text">Reload: dashboard updated</span>
+    </button>
+  </span>
+  <button type="button" id="themeToggle" class="icon-button" aria-label="Switch to dark theme" title="Switch to dark theme">
+    <i class="fas fa-moon" aria-hidden="true"></i>
+  </button>
+  <button type="button" id="helpButton" class="icon-button" aria-label="Help" title="Help">
+    <i class="fas fa-question-circle" aria-hidden="true"></i>
+  </button>
+</header>
+<main class="admin">
+  <div class="admin-toolbar">
+    <input type="search" id="adminSearch" class="admin-search" placeholder="Search repositories and Jira projects..." aria-label="Search repositories and Jira projects" autocomplete="off" spellcheck="false">
+    <label class="admin-tracked-only"><input type="checkbox" id="trackedOnly"> Tracked only</label>
+    <span class="admin-catalogue"><span id="catalogueAge" class="admin-age">Reading the catalogue…</span> · <button type="button" id="catalogueRefresh" class="link-button"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</button></span>
+  </div>
+  <div class="admin-scan-bar">
+    <button type="button" id="recentScan" class="button admin-scan-button" hidden>Scan</button>
+    <div id="scanProgress" class="admin-scan-progress" hidden>
+      <span id="scanProgressText" role="status"></span>
+      <progress id="scanProgressBar" aria-label="Scan progress" max="1" value="0"></progress>
+      <button type="button" id="scanStop" class="link-button">Stop</button>
+    </div>
+  </div>
+  <div id="adminMessage" class="admin-message" role="status" hidden></div>
+  <div id="missingNote" class="admin-note" hidden></div>
+  <div class="admin-columns">
+    <section class="admin-column" aria-labelledby="repositoriesHeading">
+      <div class="admin-column-head"><h2 id="repositoriesHeading">Repositories</h2><span id="repositoriesCount" class="admin-count"></span></div>
+      <div id="repositoryGroups" class="admin-list"></div>
+    </section>
+    <section class="admin-column" aria-labelledby="jiraProjectsHeading">
+      <div class="admin-column-head"><h2 id="jiraProjectsHeading">Jira projects</h2><span id="jiraProjectsCount" class="admin-count"></span></div>
+      <div id="jiraProjectOptions" class="admin-list"></div>
+    </section>
+  </div>
+  <div class="admin-footer">
+    <span id="unsavedSummary" class="admin-unsaved" aria-live="polite">No unsaved change</span>
+    <span class="admin-footer-spacer"></span>
+    <button type="button" id="discardButton" class="button" disabled>Discard</button>
+    <button type="button" id="saveButton" class="button button-primary" disabled>Save</button>
+  </div>
+</main>
+
+<dialog id="helpModal" class="modal" aria-label="Help">
+  <div class="modal-content">
+    <button type="button" id="helpClose" class="icon-button modal-close" aria-label="Close help">
+      <i class="fas fa-times" aria-hidden="true"></i>
+    </button>
+    <!-- The closing tag must absolutely remain immediately next to the open tag -->
+    <div id="helpContent" class="help-content"></div>
+  </div>
+</dialog>
+
+<script type="module" src="admin.js"></script>
+</body>
+</html>

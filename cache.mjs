@@ -16,7 +16,8 @@ const CACHE_KEYS = {
     SYNC_STATUSES: (selectionKey) => `sync_statuses_${selectionKey}`,
     SELECTION_DATA: (selectionKey) => `selection_${selectionKey}`,
     REPOSITORY: (repositoryName) => `repository_${repositoryName}`,
-    BOARDS: (jiraProject) => `boards_${jiraProject}`
+    BOARDS: (jiraProject) => `boards_${jiraProject}`,
+    CATALOGUE: 'catalogue'
 };
 
 // The builds in flight, by cache key
@@ -30,10 +31,11 @@ const pendingBuilds = new Map();
  * and is not cached: the next call builds again.
  * @param {string} key - Cache key
  * @param {() => Promise<{ data: any, ttl?: number, keep?: boolean }>} build - the value and its TTL in seconds (the default TTL when undefined); `keep: false` caches nothing, the calls sharing the build still get the value
+ * @param {{ fresh?: boolean }} [options] - `fresh` skips the cached value (a build in flight is still shared)
  * @returns {Promise<any>} Cached or freshly built data
  */
-async function getOrBuild(key, build) {
-    const cachedData = cache.get(key);
+async function getOrBuild(key, build, { fresh = false } = {}) {
+    const cachedData = fresh ? undefined : cache.get(key);
     if (cachedData !== undefined) {
         return cachedData;
     }
@@ -58,6 +60,9 @@ const partialSelectionDataTtl = 30;
 // How long the scrum boards of a Jira project are kept: boards rarely change,
 // and a new one shows within the hour
 const boardsTtl = 3600;
+
+// How long the catalogue of the admin page is kept: the workspace and the site change rarely, and the page's refresh reads it again
+const catalogueTtl = 3600;
 
 /**
  * The entries one build reads, and the earliest expiry among the repository
@@ -175,4 +180,16 @@ export function getCacheStats() {
         return [{ key, expiresAt: expiry === 0 ? null : new Date(expiry).toISOString() }];
     });
     return { ...cache.getStats(), entries };
+}
+
+/**
+ * The catalogue of the admin page (catalogue.mjs), kept an hour, raised during a
+ * rate-limit pause like every entry. A refresh reads it again at once, shared
+ * with a read in flight, and replaces the entry only when the read succeeds.
+ * @param {() => Promise<object>} readCatalogue
+ * @param {{ refresh?: boolean }} [options]
+ * @returns {Promise<object>}
+ */
+export async function getCachedCatalogue(readCatalogue, { refresh = false } = {}) {
+    return getOrBuild(CACHE_KEYS.CATALOGUE, async () => ({ data: await readCatalogue(), ttl: catalogueTtl }), { fresh: refresh });
 }

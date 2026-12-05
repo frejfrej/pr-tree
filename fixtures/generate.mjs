@@ -22,7 +22,7 @@
  */
 
 import crypto from 'crypto';
-import { createJiraIssuesMap, missingParentKeys, assembleProjectData, issueKeyRegex } from '../project-assembly.mjs';
+import { createJiraIssuesMap, missingParentKeys, assembleProjectData, issueKeyRegex, issueKeysOf, jiraProjectOf } from '../project-assembly.mjs';
 
 export const workspace = 'sodius';
 export const jiraSiteName = 'sodiuswillert';
@@ -55,6 +55,68 @@ export const trackedJiraProjects = ['PRDOSLC', 'SECOLLAB', 'WEBCMN'];
 /** The Jira projects each tracked repository's pull requests refer to, sorted, by repository */
 export function fixtureMappings() {
     return Object.fromEntries(trackedRepositories.map(name => [name, repositoryJiraProjects[name].map(([key]) => key).sort()]));
+}
+
+// The catalogue of fixture mode: everything the fixture tokens "see", names
+// invented. The tracked repositories are in it, with three more.
+const bitbucketProjects = { SEC_CORE: 'SECollab Core', SEC_EILD_OSLC: 'OSLC Connectors' };
+
+// Bitbucket project, days since the last update
+const catalogueRepositories = {
+    'products.secollab': ['SEC_CORE', 1],
+    'products.secollab.client': ['SEC_CORE', 3],
+    'products.secollab.packaging': ['SEC_CORE', 40],
+    'products.secollab.docs': ['SEC_CORE', 20],
+    'products.secollab.server': ['SEC_CORE', 200],
+    'products.oslc': ['SEC_EILD_OSLC', 2],
+    'products.web.common': ['SEC_EILD_OSLC', 10],
+    'products.web.oslc': ['SEC_EILD_OSLC', 1],
+    'products.oslc.samples': ['SEC_EILD_OSLC', 60]
+};
+
+const catalogueJiraProjects = [['DOCS', 'Documentation'], ['PRDOSLC', 'OSLC Connect'], ['SECOLLAB', 'SECollab'], ['WEBCMN', 'Web Common'], ['WEBOSLC', 'Web OSLC']];
+
+// The pull request titles of the catalogue's repositories the fixtures do not track
+const untrackedRepositoryTitles = {
+    'products.secollab.docs': [],
+    'products.secollab.server': ['SECOLLAB-5120 Server start-up time', 'Bump the base image'],
+    'products.oslc.samples': ['WEBOSLC-241 Sample link picker', 'PRDOSLC-1401 Sample for Jira']
+};
+
+/**
+ * The catalogue of fixture mode, in the shape of readCatalogue: the
+ * repositories sorted by name, the Jira projects.
+ * @param {number} [now]
+ */
+export function fixtureCatalogue(now = Date.now()) {
+    return {
+        repositories: Object.keys(catalogueRepositories).sort().map(name => {
+            const [key, days] = catalogueRepositories[name];
+            return { name, project: { key, name: bitbucketProjects[key] }, updatedOn: new Date(now - days * 86400000).toISOString() };
+        }),
+        jiraProjects: catalogueJiraProjects.map(([key, name]) => ({ key, name }))
+    };
+}
+
+/**
+ * The Jira projects a scan of a repository finds: the keys of its first 50
+ * pull requests (Bitbucket's first page), or of the fixed titles of a
+ * repository the fixtures do not track. Sorted.
+ * @param {string} repoName
+ * @param {RegExp} jiraRegex
+ * @param {{ scale?: number, chainDepth?: number }} [options]
+ */
+export function fixtureScan(repoName, jiraRegex, options) {
+    const pullRequests = Object.hasOwn(untrackedRepositoryTitles, repoName)
+        ? untrackedRepositoryTitles[repoName].map(title => ({ title, source: { branch: { name: 'develop' } } }))
+        : (fixtureWorld(options).pullRequestsByRepository.get(repoName) ?? []).slice(0, 50);
+    const projects = new Set();
+    for (const pullRequest of pullRequests) {
+        for (const key of issueKeysOf(pullRequest, jiraRegex)) {
+            projects.add(jiraProjectOf(key));
+        }
+    }
+    return [...projects].sort();
 }
 
 // The selections of the two former projects of projects.js, and everything tracked
@@ -930,15 +992,15 @@ function generateWorld({ scale, chainDepth }) {
  * project-data.mjs, through the same assembleProjectData: a slice of the
  * world (fixtureWorld), copied, so the same parts in every selection.
  * @param {{ repositories: string[], jiraProjects: string[] }} selection
- * @param {{ scale?: number, chainDepth?: number }} [options]
+ * @param {{ scale?: number, chainDepth?: number, trackedJiraProjects?: string[] }} [options]
  */
-export function generateSelectionData(selection, { scale = 1, chainDepth = deepChain.depth } = {}) {
+export function generateSelectionData(selection, { scale = 1, chainDepth = deepChain.depth, trackedJiraProjects: trackedKeys = trackedJiraProjects } = {}) {
     const world = fixtureWorld({ scale, chainDepth });
     const pullRequests = selection.repositories.flatMap(name => world.pullRequestsByRepository.get(name) ?? []);
 
     // Same extraction as the server: the keys of the tracked Jira projects,
     // the details of those the world knows
-    const jiraIssuesMap = createJiraIssuesMap(pullRequests, trackedIssueKeys);
+    const jiraIssuesMap = createJiraIssuesMap(pullRequests, issueKeyRegex(trackedKeys));
     const namedKeys = new Set([...jiraIssuesMap.values()].flat());
     const jiraIssuesDetails = [...namedKeys].filter(key => world.issueDetails.has(key)).map(key => structuredClone(world.issueDetails.get(key)));
 

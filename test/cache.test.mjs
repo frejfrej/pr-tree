@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCachedSelectionData, getCachedRepository, getCachedSyncStatuses, syncStatusesKeep, raiseAllCacheTtls, getCacheStats } from '../cache.mjs';
+import { getCachedSelectionData, getCachedCatalogue, getCachedRepository, getCachedSyncStatuses, syncStatusesKeep, raiseAllCacheTtls, getCacheStats } from '../cache.mjs';
 import { RateLimitError } from '../atlassian-fetch.mjs';
 
 // The cache belongs to the module: every test uses key names of its own
@@ -319,6 +319,28 @@ test('getCacheStats lists each entry with its expiry, sorted by key, an expired 
         const keys = stats.entries.map(entry => entry.key);
         assert.deepEqual(keys, [...keys].sort());
         assert.equal(stats.keys, stats.entries.length);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+test('the catalogue is kept one hour; a refresh reads it again at once, shared with a read in flight, and replaces it only when the read succeeds (#160)', async () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    try {
+        let reads = 0;
+        const reading = value => async () => { reads++; return value; };
+        assert.equal(await getCachedCatalogue(reading('first')), 'first');
+        mock.timers.tick(3599 * 1000);
+        assert.equal(await getCachedCatalogue(reading('again')), 'first');
+        assert.equal(await getCachedCatalogue(reading('refreshed'), { refresh: true }), 'refreshed');
+        assert.equal(await getCachedCatalogue(reading('again')), 'refreshed');
+        await assert.rejects(getCachedCatalogue(async () => { reads++; throw new Error('Bitbucket down'); }, { refresh: true }), /Bitbucket down/);
+        assert.equal(await getCachedCatalogue(reading('again')), 'refreshed', 'a failed refresh keeps the entry');
+        const [one, other] = await Promise.all([getCachedCatalogue(reading('shared'), { refresh: true }), getCachedCatalogue(reading('not read'), { refresh: true })]);
+        assert.deepEqual([one, other], ['shared', 'shared']);
+        mock.timers.tick(3601 * 1000);
+        assert.equal(await getCachedCatalogue(reading('later')), 'later');
+        assert.equal(reads, 5);
     } finally {
         mock.timers.reset();
     }

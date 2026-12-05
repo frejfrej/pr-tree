@@ -44,9 +44,26 @@ export function jiraProjectsByRepository(jiraIssuesMap) {
     for (const [pullRequestKeyValue, keys] of jiraIssuesMap) {
         const repository = pullRequestKeyValue.slice(0, pullRequestKeyValue.indexOf('/'));
         if (!byRepository.has(repository)) byRepository.set(repository, new Set());
-        for (const key of keys) byRepository.get(repository).add(key.slice(0, key.lastIndexOf('-')));
+        for (const key of keys) byRepository.get(repository).add(jiraProjectOf(key));
     }
     return byRepository;
+}
+
+/**
+ * The issue keys of a pull request: those of its title, or, when the title
+ * names none, those of its source branch (INITIALS_YYMMDD_KEY_Slug), upper-cased.
+ * Shared by the builds and the scan of the admin page, which reads no
+ * repository and no id.
+ * @returns {string[]}
+ */
+export function issueKeysOf(pullRequest, jiraRegex) {
+    const titleKeys = extractJiraIssues(pullRequest.title ?? '', jiraRegex);
+    return titleKeys.length > 0 ? titleKeys : extractJiraIssues(pullRequest.source?.branch?.name ?? '', jiraRegex);
+}
+
+/** The Jira project of an issue key: the part before its last "-" */
+export function jiraProjectOf(key) {
+    return key.slice(0, key.lastIndexOf('-'));
 }
 
 /**
@@ -58,9 +75,7 @@ export function jiraProjectsByRepository(jiraIssuesMap) {
 export function createJiraIssuesMap(pullRequests, jiraRegex) {
     const jiraIssuesMap = new Map();
     for (const pullRequest of pullRequests) {
-        const titleKeys = extractJiraIssues(pullRequest.title, jiraRegex);
-        const keys = titleKeys.length > 0 ? titleKeys : extractJiraIssues(pullRequest.source?.branch?.name ?? '', jiraRegex);
-        jiraIssuesMap.set(pullRequestKey(pullRequest), keys);
+        jiraIssuesMap.set(pullRequestKey(pullRequest), issueKeysOf(pullRequest, jiraRegex));
     }
     return jiraIssuesMap;
 }

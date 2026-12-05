@@ -57,13 +57,19 @@ function checkPageBuild(response) {
  * Every /api request of the page: the answer, or null when the page is stale
  * (the answer names another build, or an earlier one did and nothing is
  * sent). A null answer is not to be read: the banner already offers the reload.
+ * A read sends the URL alone. A write (any other method) names the build last
+ * read in its X-Page-Build header, so a server serving another page refuses it
+ * (409) and writes nothing; the 409's own header then makes the page stale.
+ * Before any answer it names none.
  * @param {string} url
- * @param {{ fetch?: typeof fetch }} [options]
+ * @param {{ fetch?: typeof fetch, method?: string, headers?: Object<string, string>, body?: string }} [options]
  * @returns {Promise<Response|null>} rejects as fetch does on a network failure
  */
-export async function apiFetch(url, { fetch: send = (...args) => fetch(...args) } = {}) {
+export async function apiFetch(url, { fetch: send = (...args) => fetch(...args), method = 'GET', headers = {}, body } = {}) {
     if (pageBuild.stale) return null;
-    const response = await send(url);
+    const response = method === 'GET'
+        ? await send(url)
+        : await send(url, { method, headers: pageBuild.loaded ? { ...headers, [pageBuildHeader]: pageBuild.loaded } : headers, body });
     return checkPageBuild(response) ? null : response;
 }
 
@@ -74,20 +80,30 @@ export function pageUpdatedStateText(view) {
 
 export const pageUpdatedTitle = 'The dashboard was updated on the server since this page was loaded, and this page may misread its data: reload the page. The selection and the filters are kept; the SYNC statuses need loading again.';
 
+// The tooltip of the reload button: the page's own (initializePageUpdatedButton)
+let reloadTitle = pageUpdatedTitle;
+
 /** Shows the banner button that reloads the page */
 export function showPageUpdatedIndicator() {
     const indicator = document.getElementById('pageUpdated');
     if (!indicator) return;
     indicator.hidden = false;
     const button = indicator.querySelector('button');
-    if (button) button.title = pageUpdatedTitle;
+    if (button) button.title = reloadTitle;
     // The text is in the markup too (the button's name); written again so the status region announces it
     const text = indicator.querySelector('.page-updated-text');
     if (text) text.textContent = 'Reload: dashboard updated';
 }
 
-/** Wires the banner button: a click reloads the page, which keeps the selection and the filters of the URL */
-export function initializePageUpdatedButton({ reload = () => window.location.reload() } = {}) {
+/**
+ * Wires the banner button: a click reloads the page, which keeps the selection
+ * and the filters of the URL. `title` is the button's tooltip once shown: the
+ * dashboard's by default, the admin page gives its own (the changes not saved
+ * are lost).
+ * @param {{ reload?: () => void, title?: string }} [options]
+ */
+export function initializePageUpdatedButton({ reload = () => window.location.reload(), title = pageUpdatedTitle } = {}) {
+    reloadTitle = title;
     const button = document.querySelector('#pageUpdated button');
     if (button) button.addEventListener('click', () => reload());
 }

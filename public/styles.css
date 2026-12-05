@@ -3,7 +3,7 @@
    1. Tokens          2. Base             3. App shell
    4. Controls        5. Multi-select     6. Tree
    7. Orphaned issues 8. Popovers         9. Modal and help
-   10. State messages 11. Responsive
+   10. State messages 11. Admin page      12. Responsive
    ========================================================================== */
 
 /* 1. Tokens --------------------------------------------------------------- */
@@ -1765,7 +1765,378 @@ select:disabled {
     color: var(--error-strong);
 }
 
-/* 11. Responsive: below 900px the sidebar is a drawer over the tree -------- */
+/* The way forward of a message (nothing tracked: the admin page), a link styled
+   as the primary button under the text; without the reset it is underlined */
+.state-message-action {
+    margin-top: 8px;
+    text-decoration: none;
+}
+
+/* 11. Admin page (admin.html, #160) --------------------------------------- */
+/* The banner, then the page: no sidebar column; the page scrolls under the banner */
+body.admin-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+        "header"
+        "main";
+}
+
+.admin {
+    grid-area: main;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    padding: 12px 16px 0;
+    overflow-y: auto;
+}
+
+.admin-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    padding: 4px 10px;
+    border: 1px solid var(--header-control-border);
+    border-radius: 4px;
+    background-color: var(--header-control-bg);
+    color: var(--header-text);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.admin-back:hover {
+    border-color: var(--header-text);
+}
+
+.admin-toolbar,
+.admin-scan-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.admin-search {
+    flex: 1;
+    min-width: 220px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    font-size: 14px;
+    line-height: inherit;
+}
+
+.admin-search::placeholder {
+    color: var(--text-muted);
+}
+
+.admin-search:focus {
+    border-color: var(--primary-color);
+}
+
+.admin-tracked-only {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.admin-tracked-only input,
+.admin-option input {
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+}
+
+.admin-catalogue {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+/* On the page's background: --text-muted is 4.15:1 there in the light theme, --neutral-strong 4.65:1 */
+.admin-age {
+    color: var(--neutral-strong);
+    font-size: 12px;
+}
+
+/* The scan buttons: the size of the mockup's, smaller than a footer button;
+   the 90-day one wraps on a narrow window */
+.admin-scan-button {
+    padding: 3px 10px;
+    font-size: 12px;
+    white-space: normal;
+    text-align: left;
+}
+
+/* .button does not shrink: the 90-day scan's long text would pass the window's edge */
+.admin-scan-bar .admin-scan-button {
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.admin-scan-progress {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.admin-scan-progress progress {
+    flex: 1;
+    min-width: 80px;
+    accent-color: var(--primary-color);
+}
+
+.admin-message,
+.admin-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    font-size: 13px;
+}
+
+.admin-message.success {
+    border-color: var(--success-border);
+}
+
+.admin-message.success > i {
+    color: var(--success-strong);
+}
+
+.admin-message.error {
+    border-color: var(--error-strong);
+}
+
+.admin-message.error > i {
+    color: var(--error-strong);
+}
+
+.admin-message-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--primary-color);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.admin-message-link:hover {
+    text-decoration: underline;
+}
+
+.admin-note {
+    border-color: var(--warning-border);
+}
+
+.admin-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 12px;
+    align-items: start;
+}
+
+.admin-column {
+    min-width: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--surface-color);
+    overflow: hidden;
+}
+
+/* The panel's legend look, the count at the right */
+.admin-column-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px 6px;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-muted);
+}
+
+.admin-column-head h2 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.admin-count {
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+/* On --background-color: the muted texts in --neutral-strong reach 4.65:1
+   (--text-muted on --surface-muted is 3.83:1 in the light theme) */
+.admin-group-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border-color);
+    background-color: var(--background-color);
+    font-size: 13px;
+}
+
+.admin-group-toggle {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.admin-group-toggle i {
+    width: 10px;
+    color: var(--neutral-strong);
+}
+
+.admin-group-name,
+.admin-group-count {
+    color: var(--neutral-strong);
+    font-weight: 400;
+}
+
+.admin-group-count {
+    margin-left: auto;
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.admin-group-changed {
+    color: var(--primary-color);
+    font-weight: 700;
+}
+
+/* The hint and the Scan button go to a line of their own when the name leaves them no room */
+.admin-option {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 6px;
+    padding: 4px 12px 4px 30px;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* The Jira projects' rows, a label each */
+label.admin-option {
+    padding-left: 12px;
+    cursor: pointer;
+}
+
+/* A repository's checkbox and name: the name gives way first on a narrow window */
+.admin-option > label {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.admin-option-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.admin-option.changed {
+    background-color: var(--selection-changed-bg);
+}
+
+/* --neutral-strong: 4.51:1 on the highlight, where --text-muted is 4.02:1 (PR 2's finding) */
+.admin-option-hint {
+    margin-left: auto;
+    padding-left: 10px;
+    color: var(--neutral-strong);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.admin-option-key {
+    min-width: 76px;
+    font-weight: 700;
+}
+
+.admin-option-jira-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--neutral-strong);
+    text-overflow: ellipsis;
+}
+
+/* Out of sight (and of the Tab order) until the row is hovered or holds the focus; always for a row never scanned */
+.admin-row-scan {
+    visibility: hidden;
+    padding: 0 6px;
+    font-size: 12px;
+}
+
+.admin-option:hover .admin-row-scan,
+.admin-option:focus-within .admin-row-scan,
+.admin-option.unscanned .admin-row-scan {
+    visibility: visible;
+}
+
+.admin-no-results {
+    padding: 6px 12px;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+/* At the bottom of the window, over the lists while they scroll */
+.admin-footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: auto -16px 0;
+    padding: 10px 16px;
+    border-top: 1px solid var(--border-color);
+    background-color: var(--surface-color);
+    font-size: 13px;
+}
+
+.admin-footer-spacer {
+    flex: 1;
+}
+
+.admin-unsaved {
+    color: var(--text-color);
+}
+
+.admin-footer .button {
+    padding: 4px 14px;
+    font-size: 13px;
+}
+
+/* 12. Responsive: below 900px the sidebar is a drawer over the tree -------- */
 @media (max-width: 899.98px) {
     /* The pause indicator fits next to the selection button at 400px wide */
     .app-header {
@@ -1787,6 +2158,22 @@ select:disabled {
     .app-name,
     .last-refresh {
         display: none;
+    }
+
+    /* The admin page's title is its only heading in the banner: it shrinks instead */
+    .admin-page .app-brand {
+        min-width: 0;
+    }
+
+    .admin-page .app-name {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* The two lists of the admin page stack */
+    .admin-columns {
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .sidebar {

@@ -13,9 +13,11 @@
  * It is not a filter, so Clear filters and the badge ignore it. app.js owns
  * the applied selection and the tracked set, and gives them with setApplied
  * and setTracked; the panel calls onApply with a draft that differs from the
- * selection applied. The names are text: the options are DOM nodes, their name
- * and hint written through textContent, and the markup written at
- * construction holds no name. Nothing here touches the DOM at import time.
+ * selection applied. With nothing tracked the button is disabled, an open
+ * panel closed first: the admin page is then the only way forward. The names
+ * are text: the options are DOM nodes, their name and hint written through
+ * textContent, and the markup written at construction holds no name. Nothing
+ * here touches the DOM at import time.
  */
 
 import { selectionKey, tickRepository, untickRepository, tickJiraProject, untickJiraProject, selectionButtonText, panelColumns } from './selection.js';
@@ -87,7 +89,8 @@ const isPageTarget = target => target === document.body || target === document.d
  * @param {{ onApply: (selection: { repositories: string[], jiraProjects: string[] }) => void }} options -
  *   called by Apply with the draft, when it differs from the selection applied
  * @returns {{ setTracked: (tracked: object) => void, setApplied: (selection: object | null) => void, close: () => void }}
- *   setTracked takes the body of /api/tracked (or its update), setApplied the selection shown (null: nothing)
+ *   setTracked takes the body of /api/tracked (or its update), and disables the button when it is empty;
+ *   setApplied the selection shown (null: nothing)
  */
 export function createSelectionPanel(element, { onApply }) {
     element.innerHTML = panelMarkup;
@@ -220,7 +223,11 @@ export function createSelectionPanel(element, { onApply }) {
             const known = { repositories: new Set(next.repositories.map(repository => repository.name)), jiraProjects: new Set(next.jiraProjects) };
             draft = Object.fromEntries(kinds.map(kind => [kind, draft[kind].filter(name => known[kind].has(name))]));
             changed = Object.fromEntries(kinds.map(kind => [kind, new Set([...changed[kind]].filter(name => known[kind].has(name)))]));
-            button.disabled = false;
+            // Nothing tracked: nothing to choose. An open panel is closed first:
+            // left open over a disabled button, its close would give the focus back to it
+            const nothingTracked = next.repositories.length === 0 && next.jiraProjects.length === 0;
+            if (nothingTracked) close();
+            button.disabled = nothingTracked;
             updateButton();
             if (isOpen()) renderOptions();
         },

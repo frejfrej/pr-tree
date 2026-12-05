@@ -21,6 +21,10 @@
     * The URL carries the selection: no parameter means everything tracked (the link follows `tracked.json`), `?repository=…&jira=…` lists it, and `?repository=` alone means nothing. A name no longer tracked is dropped from the address. An old `?project=` link opens everything.
     * A change of the selection keeps the filters and the selected row; Back and Forward go through the selections.
     * During the 10-minute Atlassian pause, a selection that was not loaded before the pause cannot load (its Jira part is built per selection), even when its repositories were.
+    * The admin page (the gear icon of the banner) chooses the tracked repositories and Jira projects among everything the Atlassian tokens see: the repositories of the workspace, grouped by Bitbucket project, and the Jira projects of the site, kept for an hour and read again at the next visit after that, or on Refresh (nothing polls). One search box filters both lists; "Tracked only" shows the tracked set. Each repository shows the Jira projects its pull requests mention (its mapping) and where that comes from: the dashboard's loads of a tracked repository, or a scan. The ticks link as in the view's panel, both ways.
+    * A scan reads a repository's mapping: one Bitbucket request (the titles and branches of its first 50 open pull requests), the keys matched against every Jira project of the site. Each scan button says how many requests it sends (Bitbucket allows 1,000 an hour, shared with the dashboard's loads); "Scan the repositories updated in the last 90 days and never scanned" sends 100 at most; Stop ends a scan after the five repositories in flight. Ticking a repository whose mapping is unknown scans it.
+    * Save writes `tracked.json` while the server runs; the open dashboard tabs follow at their next check, a name no longer tracked dropped from their address. Leaving the page with unsaved changes asks first. A tracked repository or Jira project the catalogue no longer has is unticked, and saved away at the next Save.
+    * With nothing tracked, the dashboard says so and links to the admin page.
 * Displays a link to related issues with the corresponding status
     * The issues are read from the title of the pull request, or, when the title names none, from its source branch (the `INITIALS_YYMMDD_KEY_Slug` branches)
     * The Jira keys read are those of the tracked Jira projects, whatever their case, at the start of a title or branch or after a character that is neither a letter nor a digit: `feature/secollab-123-fix` links SECOLLAB-123, `xSECOLLAB-1` links nothing. A key of a Jira project that is not tracked is not read, so a branch name is read when the title names only such keys.
@@ -89,8 +93,9 @@
 * Copy config.js.default to config.js
 * Fill in the configuration values in config.js: the comments say which Atlassian tokens to create and where
 * Optionally, name the Jira custom fields of the approvers of an issue and of those who approved (`approversField` and `approvedByField` in the `jira` block, user pickers, for instance `customfield_11101` and `customfield_11785`): the issues in review without a pull request are then kept for their approvers. The ids are listed by `https://<siteName>.atlassian.net/rest/api/3/field`
-* At the first start, the dashboard writes `tracked.json` (git-ignored) from `projects.js`: the repositories and Jira projects it tracks. Until the admin page comes, add or remove one by editing `tracked.json` and restarting; the mappings it holds grow by themselves. An invalid `tracked.json` stops the start with the reason.
-* Upgrading from 3.x: remove `const projects = require('./projects');` and `projects: projects,` from your `config.js` (they are ignored).
+* At the first start, the dashboard writes `tracked.json` (git-ignored), with nothing tracked: choose the repositories and Jira projects in the admin page (the gear icon). A `projects.js` kept from an older version is read once, when `tracked.json` is missing. An invalid `tracked.json` stops the start with the reason.
+* Upgrading from 3.x: remove `const projects = require('./projects');` and `projects: projects,` from your `config.js`: `projects.js` is gone, and the start stops with a message naming the two lines until they are removed.
+* Upgrading from a version before `tracked.json` (3.x): a `projects.js` you edited is removed by `git pull` (or stops it): copy it aside first and put it back before the first start, which reads it once to write `tracked.json`.
 * Open a terminal (Node.js 20.11 or later and `npm` are assumed to be installed; the server uses the `fetch` built into Node)
 * Run `npm ci`
 * Run `npm start`
@@ -101,11 +106,13 @@
 * To open it from other machines, start it with `PR_TREE_HOST=0.0.0.0 npm start`: it then listens on every interface and answers to the machine's addresses (including those it gets later, on another Wi-Fi or a VPN) and its name (`Mac`, `Mac.local`); `PR_TREE_HOST=192.168.1.20` listens on that address only; anyone who can reach the port can read the pull requests and Jira issues it shows, and start SYNC loads on your Bitbucket token
 * It answers only to the names it knows: a request for another name gets a 403 (this stops a web page whose domain is redirected to your machine from reading the dashboard). List other names, comma separated, in `PR_TREE_ALLOWED_HOSTS` (for instance `PR_TREE_ALLOWED_HOSTS=dashboard.example.com`)
 * A web page of another site open in your browser cannot call the dashboard's API: the browser marks such requests (`Sec-Fetch-Site`) and the server refuses them, so a page cannot start SYNC loads behind your back. Links to the dashboard from other sites still open it
+* The two routes that change the server's state (Save, scan) take JSON only, from a page of the build the server serves (a tab left open across an upgrade gets the reload button and saves nothing), 100 kB at most, and names of the catalogue only; a page of another site cannot send them
 
 ## Running without Atlassian access (fixture mode)
 * Run `npm run start:fixtures` (or `node index.mjs --fixtures`), no `config.js` needed
 * The fixture data tracks six repositories and three Jira projects, generated from the real SECOLLAB and OSLC projects: same repositories, Jira projects, volumes, branch naming, sprints, fix versions and the 24-deep stack of pull requests; the people are fictional; nothing reads or writes `tracked.json`; the SECOLLAB selection, `http://localhost:3000/?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN`, shows the 24-deep stack
 * The SYNC load button answers from the fixtures too; no request is ever sent to Atlassian
+* The admin page works on the fixtures' catalogue: nine repositories in two Bitbucket projects and five Jira projects; a scan answers from the generated data; a Save holds in memory until the server stops (nothing reads or writes `tracked.json`); a repository the fixtures do not track at start has no pull request
 * `--fixture-scale=3` multiplies the volumes, `--fixture-chain-depth=8` shortens the deepest stack (environment variables `PR_TREE_FIXTURES`, `PR_TREE_FIXTURE_SCALE` and `PR_TREE_FIXTURE_CHAIN_DEPTH` work too)
 
 ## Changelog:

@@ -1,7 +1,8 @@
 /**
  * The tracked set and its file: tracked.json read at start (or written from
  * projects.js at a first start), the mappings the builds grow, and the names
- * a request may carry.
+ * a request may carry, the Saves of the admin page and the mappings its scans
+ * date.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,8 @@ import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { openTrackedStore, selectionFromRequest, TrackedFileError } from '../tracked.mjs';
+import { openTrackedStore, createMemoryTrackedStore, selectionFromRequest, configRequiresProjects, TrackedFileError } from '../tracked.mjs';
+import { pathToFileURL } from 'node:url';
 
 const projects = {
     SECOLLAB: { repositories: ['products.secollab', 'products.web.oslc'], jiraProjects: ['SECOLLAB', 'PRDOSLC', 'WEBCMN'], jiraRegex: /x/gi },
@@ -28,6 +30,29 @@ function logs() {
 }
 const notRead = () => { throw new Error('projects.js read'); };
 const readJson = filePath => JSON.parse(readFileSync(filePath, 'utf8'));
+
+// Holds the first rename of a write until released: the writes queued meanwhile must wait for it
+function holdingFirstRename() {
+    let reads = 0;
+    let reachRename;
+    const renameReached = new Promise(resolve => { reachRename = resolve; });
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    let renames = 0;
+    const fileSystem = {
+        ...fsPromises,
+        readFile: async (...args) => { reads++; return fsPromises.readFile(...args); },
+        rename: async (...args) => {
+            if (++renames === 1) {
+                reachRename();
+                await released;
+            }
+            return fsPromises.rename(...args);
+        }
+    };
+    return { fileSystem, renameReached, release, reads: () => reads, resetReads: () => { reads = 0; } };
+}
+const turns = async count => { for (let turn = 0; turn < count; turn++) await new Promise(resolve => setImmediate(resolve)); };
 
 test('a first start without tracked.json tracks the union of projects.js and writes the file at once, the mappings empty', async t => {
     const filePath = trackedFile(t);
@@ -182,4 +207,161 @@ test('selectionFromRequest: tracked names only, matched exactly, each once and s
     }
     assert.deepEqual(selectionFromRequest('repository=repo-a&jira=NOPE', store, { jira: false }), { selection: { repositories: ['repo-a'], jiraProjects: [], key: 'repo-a' } });
     assert.deepEqual(selectionFromRequest('jira=PROJ', store, { jira: false }), { status: 400, body: { error: 'No repository' } });
+});
+
+test('a save replaces the tracked sets in the file and in place in memory, keeps the mappings, their dates and the fields not known, and counts the changes of the Jira projects (#160)', async t => {
+    const filePath = trackedFile(t, {
+        version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'],
+        mappings: { 'repo-a': { jiraProjects: ['PROJ'], updatedAt: '2026-12-01T10:00:00Z' }, 'repo-x': { jiraProjects: ['OTHER'] } },
+        note: 'kept'
+    });
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log });
+    const { repositories, jiraProjects } = store;
+    assert.equal(store.revision, 0);
+    await store.save({ repositories: ['repo-x', 'repo-a', 'repo-x'], jiraProjects: ['PROJ'] });
+    assert.equal(store.revision, 0, 'the same Jira projects');
+    assert.equal(store.repositories, repositories, 'the same Set, changed in place: index.mjs holds it');
+    assert.deepEqual([...store.repositories].sort(), ['repo-a', 'repo-x']);
+    await store.save({ repositories: ['repo-x'], jiraProjects: ['OTHER', 'PROJ'] });
+    assert.equal(store.revision, 1);
+    assert.equal(store.jiraProjects, jiraProjects);
+    assert.deepEqual(readJson(filePath), {
+        version: 1, repositories: ['repo-x'], jiraProjects: ['OTHER', 'PROJ'],
+        mappings: { 'repo-a': { jiraProjects: ['PROJ'], updatedAt: '2026-12-01T10:00:00Z' }, 'repo-x': { jiraProjects: ['OTHER'] } },
+        note: 'kept'
+    });
+    assert.deepEqual(store.body(), { repositories: [{ name: 'repo-x', jiraProjects: ['OTHER'] }], jiraProjects: ['OTHER', 'PROJ'] });
+});
+
+test('a save over an invalid tracked.json, one that cannot be written, or one naming what a tracked set cannot hold is refused: the file and the sets stay as they were, and the next save goes through (#160)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: {} });
+    let failRename = false;
+    const fileSystem = { ...fsPromises, rename: async (...args) => { if (failRename) throw new Error('disk full'); return fsPromises.rename(...args); } };
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log, fileSystem });
+    writeFileSync(filePath, '{ "version": 1, "repositories": ['); // a hand edit half saved
+    await assert.rejects(store.save({ repositories: ['repo-b'], jiraProjects: ['PROJ'] }),
+        error => error instanceof TrackedFileError && /^tracked\.json: not JSON/.test(error.message));
+    assert.equal(readFileSync(filePath, 'utf8'), '{ "version": 1, "repositories": [');
+    writeFileSync(filePath, JSON.stringify({ version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: {} }));
+    failRename = true;
+    await assert.rejects(store.save({ repositories: ['repo-b'], jiraProjects: ['OTHER'] }), /disk full/);
+    failRename = false;
+    await assert.rejects(store.save({ repositories: ['../repo'], jiraProjects: [] }), /"\.\.\/repo" is not a repository name/);
+    await assert.rejects(store.save({ repositories: [], jiraProjects: ['proj'] }), /"proj" is not a Jira project key/);
+    assert.deepEqual([[...store.repositories], [...store.jiraProjects], store.revision], [['repo-a'], ['PROJ'], 0]);
+    assert.deepEqual(readJson(filePath).repositories, ['repo-a']);
+    await store.save({ repositories: ['repo-b'], jiraProjects: ['PROJ'] });
+    assert.deepEqual(readJson(filePath).repositories, ['repo-b']);
+});
+
+test('a save waits for a mapping write in flight, and both reach the file (#160)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: {} });
+    const holding = holdingFirstRename();
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log, fileSystem: holding.fileSystem });
+    holding.resetReads();
+    const grown = store.addMappings(new Map([['repo-a', ['PROJ']]]));
+    await holding.renameReached;
+    const saved = store.save({ repositories: ['repo-a', 'repo-b'], jiraProjects: ['OTHER', 'PROJ'] });
+    await turns(20);
+    assert.equal(holding.reads(), 1, 'the save waits for the write in flight');
+    assert.deepEqual([...store.repositories], ['repo-a'], 'nothing changed before its write');
+    holding.release();
+    assert.deepEqual(await Promise.all([grown, saved]), [true, undefined]);
+    assert.deepEqual(readJson(filePath), { version: 1, repositories: ['repo-a', 'repo-b'], jiraProjects: ['OTHER', 'PROJ'], mappings: { 'repo-a': { jiraProjects: ['PROJ'] } } });
+});
+
+test('a scan replaces and dates the mapping of each repository it read, tracked or not, untracked Jira projects kept; memory first; a later growth adds to it, keeping the date (#160)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: { 'repo-a': { jiraProjects: ['OLD', 'PROJ'] } } });
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log });
+    const date = '2026-12-05T14:00:00.000Z';
+    const written = store.replaceMappings(new Map([['repo-a', ['WEB', 'PROJ']], ['repo-z', []], ['bad name', ['PROJ']], ['repo-b', ['proj', 'WEB']]]), date);
+    // Before any await: the answer of the scan reads them
+    assert.deepEqual(store.body().repositories, [{ name: 'repo-a', jiraProjects: ['PROJ'] }]);
+    const scanned = {
+        'repo-a': { jiraProjects: ['PROJ', 'WEB'], updatedAt: date },
+        'repo-b': { jiraProjects: ['WEB'], updatedAt: date },
+        'repo-z': { jiraProjects: [], updatedAt: date }
+    };
+    assert.deepEqual(Object.fromEntries(store.allMappings()), scanned);
+    assert.equal(await written, true);
+    assert.deepEqual(readJson(filePath).mappings, scanned);
+    assert.equal(await store.addMappings(new Map([['repo-a', ['OTHER']]])), true);
+    assert.deepEqual(readJson(filePath).mappings['repo-a'], { jiraProjects: ['OTHER', 'PROJ', 'WEB'], updatedAt: date });
+    assert.deepEqual(store.allMappings().get('repo-a'), { jiraProjects: ['OTHER', 'PROJ', 'WEB'], updatedAt: date });
+});
+
+test('a scan during a mapping write in flight: the write ends cleanly, the scan\'s mapping replaces what it wrote (#160)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: {} });
+    const holding = holdingFirstRename();
+    const { lines, log } = logs();
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log, fileSystem: holding.fileSystem });
+    const grown = store.addMappings(new Map([['repo-a', ['GROWN']]]));
+    await holding.renameReached;
+    const replaced = store.replaceMappings(new Map([['repo-a', ['SCANNED']]]), '2026-12-05T14:00:00.000Z');
+    holding.release();
+    assert.deepEqual(await Promise.all([grown, replaced]), [true, true]);
+    assert.deepEqual(lines.error, []);
+    assert.deepEqual(readJson(filePath).mappings['repo-a'], { jiraProjects: ['SCANNED'], updatedAt: '2026-12-05T14:00:00.000Z' });
+});
+
+test('a growth found again after a scan replaced its mapping during a write reaches the file: the write in flight clears only the pending entry it took (#160)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['K', 'L'], mappings: {} });
+    const holding = holdingFirstRename();
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log, fileSystem: holding.fileSystem });
+    const grown = store.addMappings(new Map([['repo-a', ['K']]]));
+    await holding.renameReached;
+    const replaced = store.replaceMappings(new Map([['repo-a', ['L']]]), '2026-12-05T14:00:00.000Z');
+    const grownAgain = store.addMappings(new Map([['repo-a', ['K']]]));
+    holding.release();
+    await Promise.all([grown, replaced, grownAgain]);
+    const expected = { jiraProjects: ['K', 'L'], updatedAt: '2026-12-05T14:00:00.000Z' };
+    assert.deepEqual(store.allMappings().get('repo-a'), expected);
+    assert.deepEqual(readJson(filePath).mappings['repo-a'], expected);
+});
+
+test('two scans of the same repository around a write in flight: the second scan\'s keys and date reach the file, the write in flight clears only the replacement it took (#160)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['K', 'L'], mappings: {} });
+    const holding = holdingFirstRename();
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log, fileSystem: holding.fileSystem });
+    const first = store.replaceMappings(new Map([['repo-a', ['K']]]), '2026-12-05T14:00:00.000Z');
+    await holding.renameReached;
+    const second = store.replaceMappings(new Map([['repo-a', ['L']]]), '2026-12-05T15:00:00.000Z');
+    holding.release();
+    assert.deepEqual(await Promise.all([first, second]), [true, true]);
+    const expected = { jiraProjects: ['L'], updatedAt: '2026-12-05T15:00:00.000Z' };
+    assert.deepEqual(readJson(filePath).mappings['repo-a'], expected);
+    assert.deepEqual(store.allMappings().get('repo-a'), expected);
+});
+
+test('the in-memory store of fixture mode keeps the same rules and writes no file (#160)', async () => {
+    const store = createMemoryTrackedStore({ version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: { 'repo-a': { jiraProjects: ['PROJ'] } } });
+    assert.deepEqual(store.body(), { repositories: [{ name: 'repo-a', jiraProjects: ['PROJ'] }], jiraProjects: ['PROJ'] });
+    assert.equal(await store.addMappings(new Map([['repo-a', ['OTHER']]])), true);
+    await store.save({ repositories: ['repo-a', 'repo-b'], jiraProjects: ['OTHER', 'PROJ'] });
+    assert.equal(store.revision, 1);
+    assert.deepEqual(store.body().repositories, [{ name: 'repo-a', jiraProjects: ['OTHER', 'PROJ'] }, { name: 'repo-b', jiraProjects: [] }]);
+    assert.throws(() => createMemoryTrackedStore({ version: 1, repositories: ['../x'], jiraProjects: [] }),
+        error => error instanceof TrackedFileError && /^the fixture tracked set: "\.\.\/x" is not a repository name/.test(error.message));
+});
+
+test('a first start with neither tracked.json nor projects.js tracks nothing and writes the empty file (#160)', async t => {
+    const filePath = trackedFile(t);
+    const { lines, log } = logs();
+    const store = await openTrackedStore({ filePath, readProjects: () => null, log });
+    assert.deepEqual(store.body(), { repositories: [], jiraProjects: [] });
+    assert.deepEqual(readJson(filePath), { version: 1, repositories: [], jiraProjects: [], mappings: {} });
+    assert.match(lines.access.at(-1), /^tracked\.json written: nothing tracked \(no projects\.js\), choose the repositories in the admin page/);
+});
+
+test('a config.js still requiring ./projects is recognised, with the two lines to remove; any other failure is not (#160)', async t => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'pr-tree-config-'));
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    writeFileSync(path.join(directory, 'config.js'), "const projects = require('./projects');\nmodule.exports = { projects: projects };\n");
+    writeFileSync(path.join(directory, 'other.js'), "require('./no-such-module');\nmodule.exports = {};\n");
+    const failureOf = file => import(pathToFileURL(path.join(directory, file)).href).then(() => null, error => error);
+    assert.equal(configRequiresProjects(await failureOf('config.js')),
+        "config.js requires ./projects, which is gone: remove the lines `const projects = require('./projects');` and `projects: projects,` from config.js, then start again");
+    assert.equal(configRequiresProjects(await failureOf('other.js')), null);
+    assert.equal(configRequiresProjects(new SyntaxError('Unexpected token')), null);
+    assert.equal(configRequiresProjects(undefined), null);
 });

@@ -11,14 +11,16 @@ import {
     getCachedSyncStatuses,
     syncStatusesKeep,
     getCacheStats,
-    raiseAllCacheTtls
+    raiseAllCacheTtls,
+    getCachedCatalogue
 } from './cache.mjs';
 import { parseFixtureOptions, fixtureConfig, createFixtureSource } from './fixtures/index.mjs';
 import { RateLimitError, createAtlassianFetch } from './atlassian-fetch.mjs';
 import { createSyncStatuses } from './sync-statuses.mjs';
 import { createProjectData } from './project-data.mjs';
+import { createCatalogue, joinCatalogue, scanRepositories } from './catalogue.mjs';
 import { issueKeyRegex, jiraProjectsByRepository } from './project-assembly.mjs';
-import { openTrackedStore, selectionFromRequest, TrackedFileError } from './tracked.mjs';
+import { openTrackedStore, selectionFromRequest, TrackedFileError, configRequiresProjects } from './tracked.mjs';
 import { openSyncCache } from './sync-cache.mjs';
 import { conflictRuleVersion } from './conflicts.mjs';
 import { createLogFile } from './log-file.mjs';
@@ -26,9 +28,22 @@ import { securityHeaders } from './security-headers.mjs';
 import { hostnameMatcher, createRequestGuard, canonicalHostname, isWildcardHost, loopbackHostnames } from './request-guard.mjs';
 import { pageBuildHeader, pageBuildOf } from './page-build.mjs';
 
+// config.js, outside fixture mode. One still requiring projects.js, which is gone, ends the start
+// with the two lines to remove from it (Decision 11); any other failure is thrown as it is
+async function readConfig() {
+    try {
+        return (await import('./config.js')).default;
+    } catch (error) {
+        const message = configRequiresProjects(error);
+        if (!message) throw error;
+        console.error(`${new Date().toISOString()} - ${message}`);
+        process.exit(1);
+    }
+}
+
 // Fixture mode (--fixtures): generated data instead of Atlassian, no config.js needed
 const fixtureOptions = parseFixtureOptions();
-const config = fixtureOptions.enabled ? fixtureConfig() : (await import('./config.js')).default;
+const config = fixtureOptions.enabled ? fixtureConfig() : await readConfig();
 const fixtureSource = fixtureOptions.enabled ? createFixtureSource({ scale: fixtureOptions.scale, chainDepth: fixtureOptions.chainDepth }) : null;
 
 const app = express();
@@ -181,9 +196,30 @@ const projectData = createProjectData({
     }
 });
 
-// The tracked repositories and Jira projects (tracked.mjs): tracked.json, written from projects.js
-// when it is missing; fixture mode has its own and never touches the file. A name from a URL
-// reaches an Atlassian URL only after an exact match against these sets (#105, #159)
+// The catalogue of the admin page (catalogue.mjs): every repository of the workspace and every Jira
+// project of the site, read through atlassianFetch, kept an hour (cache.mjs), dated by readAt;
+// fixture mode reads the generator's
+const catalogue = createCatalogue({
+    fetch: atlassianFetch,
+    workspace: config.bitbucket.workspace,
+    bbAuth,
+    jiraSiteName: config.jira.siteName,
+    jiraAuth,
+    log: {
+        access: message => log(message, accessLogStream),
+        error: message => log(message, errorLogStream),
+        performance: message => log(message, performanceLogStream)
+    }
+});
+const readCachedCatalogue = ({ refresh = false } = {}) => getCachedCatalogue(async () => ({
+    readAt: new Date().toISOString(),
+    ...(fixtureSource ? fixtureSource.readCatalogue() : await catalogue.readCatalogue())
+}), { refresh });
+
+// The tracked repositories and Jira projects (tracked.mjs): tracked.json, written when it is missing
+// (from projects.js when the user kept one, empty otherwise), changed by the admin page's Save;
+// fixture mode has its own and never touches the file. A name from a URL reaches an Atlassian URL
+// only after an exact match against these sets (#105, #159)
 let tracked;
 if (fixtureSource) {
     tracked = fixtureSource.tracked;
@@ -191,18 +227,16 @@ if (fixtureSource) {
     try {
         tracked = await openTrackedStore({
             filePath: path.join(__dirname, 'tracked.json'),
-            readProjects: () => createRequire(import.meta.url)('./projects.js'),
+            readProjects: () => (fs.existsSync(path.join(__dirname, 'projects.js')) ? createRequire(import.meta.url)('./projects.js') : null),
             log: { access: message => log(message, accessLogStream), error: message => log(message, errorLogStream) }
         });
     } catch (error) {
         if (!(error instanceof TrackedFileError)) throw error;
-        const remedy = error.message.startsWith('projects.js') ? 'fix projects.js, then start again' : 'fix the file or remove it (projects.js is read when it is missing), then start again';
+        const remedy = error.message.startsWith('projects.js') ? 'fix projects.js, then start again' : 'fix the file or remove it (a start without it tracks nothing, or reads projects.js when there is one), then start again';
         log(`${error.message}: ${remedy}`, errorLogStream);
         process.exit(1);
     }
 }
-const trackedJiraProjects = [...tracked.jiraProjects].sort();
-const trackedIssueKeys = issueKeyRegex(trackedJiraProjects);
 
 app.get('/api/cache/stats', (req, res) => {
     const stats = getCacheStats();
@@ -213,13 +247,123 @@ app.get('/api/tracked', (req, res) => {
     res.json(tracked.body());
 });
 
+// A failure of the catalogue, a scan or a Save, logged: a 503 naming the end of the pause after a
+// 429, a 500 with the given body otherwise
+function answerFailure(res, logLine, error, otherwise) {
+    log(logLine, errorLogStream);
+    if (error instanceof RateLimitError) {
+        res.status(503).json({ error: error.message, rateLimitedUntil: atlassian.pause().rateLimitedUntil });
+    } else {
+        res.status(500).json(otherwise);
+    }
+}
+
+// The admin page's list: the catalogue joined with the tracked set at each answer; ?refresh=1
+// reads it again (during a pause the read fails and the entry kept serves the next plain request)
+app.get('/api/catalogue', async (req, res) => {
+    const refresh = new URL(req.originalUrl, 'http://localhost').searchParams.get('refresh') === '1';
+    try {
+        res.json(joinCatalogue(await readCachedCatalogue({ refresh }), tracked));
+    } catch (error) {
+        answerFailure(res, `Error reading the catalogue: ${error.message}`, error, { error: 'Internal Server Error' });
+    }
+});
+
+// The guards of the two write routes, in this order (Decision 9). The request guard, first in the
+// chain, has refused another site already; JSON only, so no form of another site can send one
+// without a preflight; the page's build, so a stale tab writes nothing (§6.6); then the body, read
+// here only, 100 kB at most. Each refusal is JSON, never Express's HTML page, and writes nothing
+const requireJson = (req, res, next) => {
+    if (/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) return next();
+    res.status(415).json({ error: 'JSON only' });
+};
+// The /api middleware has set the server's own build on the answer already
+const samePageBuild = (req, res, next) => {
+    const sent = req.get(pageBuildHeader);
+    if (sent && sent !== pageBuild) {
+        res.status(409).json({ error: 'Page build' });
+        return;
+    }
+    next();
+};
+const parseJson = express.json({ limit: '100kb' });
+const jsonBody = (req, res, next) => parseJson(req, res, error => {
+    if (!error) return next();
+    const status = [413, 415].includes(error.status) ? error.status : 400;
+    res.status(status).json({ error: status === 413 ? 'Body over 100 kB' : status === 415 ? 'JSON only' : 'Body is not JSON' });
+});
+const writeGuards = [requireJson, samePageBuild, jsonBody];
+
+// The first name a Set does not hold, or undefined: a name from a request body reaches an
+// Atlassian URL or tracked.json only after this exact match (#105: constructor and __proto__ are
+// names like any other)
+const firstUnknown = (names, known) => names.find(name => !known.has(name));
+
+// The Jira projects of each repository given, read from its open pull requests against the keys of
+// every Jira project of the catalogue; the mappings found are replaced and dated (catalogue.mjs).
+// A 429 ends the scan: what was read is answered with the 503
+app.post('/api/scan', writeGuards, async (req, res) => {
+    const startTime = Date.now();
+    const names = req.body?.repositories;
+    if (!Array.isArray(names) || names.length < 1 || names.length > 100 || !names.every(name => typeof name === 'string')) {
+        res.status(400).json({ error: 'From 1 to 100 repository names' });
+        return;
+    }
+    try {
+        const { repositories, jiraProjects } = await readCachedCatalogue();
+        const name = firstUnknown(names, new Set(repositories.map(repository => repository.name)));
+        if (name !== undefined) {
+            res.status(400).json({ error: 'Not in the catalogue', name });
+            return;
+        }
+        const jiraRegex = issueKeyRegex(jiraProjects.map(project => project.key));
+        const { scanned, failed, rateLimited } = await scanRepositories({ names, jiraRegex, scanRepository: (fixtureSource ?? projectData).scanRepository, store: tracked });
+        log(`Scan of ${names.length} repositories: ${Object.keys(scanned).length} read, ${failed.length} failed - Duration: ${Date.now() - startTime}ms`, performanceLogStream);
+        if (rateLimited) {
+            res.status(503).json({ error: new RateLimitError().message, rateLimitedUntil: atlassian.pause().rateLimitedUntil, scanned, failed });
+            return;
+        }
+        res.json({ scanned, failed });
+    } catch (error) {
+        answerFailure(res, `Error reading the catalogue: ${error.message}`, error, { error: 'Internal Server Error' });
+    }
+});
+
+// The admin page's Save: the tracked sets replaced, names of the catalogue only. The next build of
+// a selection reads the Jira projects tracked now (the revision in its cache key); the store logs
+// the save
+app.put('/api/tracked', writeGuards, async (req, res) => {
+    const { repositories, jiraProjects } = req.body ?? {};
+    const isNameList = value => Array.isArray(value) && value.every(name => typeof name === 'string');
+    if (!isNameList(repositories) || !isNameList(jiraProjects)) {
+        res.status(400).json({ error: 'repositories and jiraProjects must be lists of names' });
+        return;
+    }
+    try {
+        const listed = await readCachedCatalogue();
+        const name = firstUnknown(repositories, new Set(listed.repositories.map(repository => repository.name)))
+            ?? firstUnknown(jiraProjects, new Set(listed.jiraProjects.map(project => project.key)));
+        if (name !== undefined) {
+            res.status(400).json({ error: 'Not in the catalogue', name });
+            return;
+        }
+        await tracked.save({ repositories, jiraProjects });
+        res.json(tracked.body());
+    } catch (error) {
+        // A tracked.json invalid on disk says why: the admin page shows it
+        answerFailure(res, `Error saving the tracked set: ${error.message}`, error, { error: error.message });
+    }
+});
+
+// The issue keys a build reads are those of the Jira projects tracked when it starts
 async function buildSelection(selection, entries) {
+    const trackedJiraProjects = [...tracked.jiraProjects].sort();
     if (fixtureSource) {
-        return fixtureSource.buildSelectionData(selection);
+        return fixtureSource.buildSelectionData(selection, { trackedJiraProjects });
     }
     const data = await projectData.buildSelectionData(
         selection.key,
-        { repositories: selection.repositories, jiraProjects: selection.jiraProjects, jiraRegex: trackedIssueKeys, trackedJiraProjects },
+        { repositories: selection.repositories, jiraProjects: selection.jiraProjects, jiraRegex: issueKeyRegex(trackedJiraProjects), trackedJiraProjects },
         entries
     );
     // Not awaited: it never rejects and logs its own failures
@@ -237,12 +381,17 @@ app.get('/api/pull-requests', async (req, res) => {
         return;
     }
     const { selection } = parsed;
+    // The revision of the tracked set as the request arrives: a Save that changes the tracked Jira
+    // projects changes the key, so the next request builds with them; a build started before the
+    // Save is kept under the old revision, which no later request asks for (Decision 5)
+    const cacheKey = `r${tracked.revision}:${selection.key}`;
 
     try {
-        const data = await getCachedSelectionData(selection.key, entries => buildSelection(selection, entries));
+        const data = await getCachedSelectionData(cacheKey, entries => buildSelection(selection, entries));
 
-        // The end of a pause in progress, read at each answer: the cached data may predate it
-        res.json({ ...data, rateLimitedUntil: atlassian.pause().rateLimitedUntil, mappings: tracked.body().repositories });
+        // The end of a pause in progress, read at each answer: the cached data may predate it; the
+        // tracked set too, outside the data and its hash: a Save changes it at once
+        res.json({ ...data, rateLimitedUntil: atlassian.pause().rateLimitedUntil, tracked: tracked.body() });
 
         const duration = Date.now() - startTime;
         log(`Completed processing for selection ${selection.key} - Duration: ${duration}ms`, performanceLogStream);

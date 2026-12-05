@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pullRequestKey } from '../public/pull-request-key.mjs';
-import { extractJiraIssues, issueKeyRegex, jiraProjectsByRepository, createJiraIssuesMap, missingParentKeys, inheritFixVersions, calculateHash, assembleProjectData } from '../project-assembly.mjs';
+import { extractJiraIssues, issueKeysOf, jiraProjectOf, issueKeyRegex, jiraProjectsByRepository, createJiraIssuesMap, missingParentKeys, inheritFixVersions, calculateHash, assembleProjectData } from '../project-assembly.mjs';
 
 const jiraRegex = /(PROJ-\d+|OTHER-\d+)/gi;
 function pullRequest(id, title = `PROJ-${id} change ${id}`, repository = 'repo-a') {
@@ -131,4 +131,12 @@ test('assembleProjectData inherits the versions over the details, the orphaned i
     const partial = assembleProjectData({ pullRequests: [], jiraIssuesMap: new Map(), jiraIssuesDetails: [], incomplete: ['parents'], jiraSiteName: 'site' });
     assert.deepEqual(partial.incomplete, ['parents']);
     assert.notEqual(partial.dataHash, bare.dataHash);
+});
+
+test('issueKeysOf: the keys of a pull request\'s title, or of its branch when the title names none; it needs neither the repository nor the id (the scan reads titles and branches only)', () => {
+    const regex = issueKeyRegex(['PROJ', 'OTHER']);
+    assert.deepEqual(issueKeysOf({ title: 'PROJ-1 and other-2', source: { branch: { name: 'feature/PROJ-3' } } }, regex), ['PROJ-1', 'OTHER-2']);
+    assert.deepEqual(issueKeysOf({ title: 'no key', source: { branch: { name: 'AB_251205_proj-4_Slug' } } }, regex), ['PROJ-4']);
+    assert.deepEqual(issueKeysOf({ title: 'no key' }, regex), []);
+    assert.equal(jiraProjectOf('SE_2-12'), 'SE_2');
 });
