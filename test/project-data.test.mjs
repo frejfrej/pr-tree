@@ -1,13 +1,14 @@
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProjectData, normalizeIssueLinks } from '../project-data.mjs';
 import { RateLimitError } from '../atlassian-fetch.mjs';
+import { getCachedProjectData } from '../cache.mjs';
 
 /**
  * The project data against a fake Atlassian: the documented rules of
  * /api/pull-requests/:project (pagination, the Jira batches and parents,
  * the fix versions inherited, the orphaned issues, the hash, the commit
- * counts remembered per pull request). The fake answers Bitbucket and Jira by URL with real
+ * counts remembered per repository and shared in flight, the entries of the cache). The fake answers Bitbucket and Jira by URL with real
  * Response objects and records every request.
  */
 
@@ -143,6 +144,8 @@ test('the pull requests of each repository are fetched 50 per page, following ne
     assert.ok(logs.access.includes('Retrieved 2 pull requests for repository: repo-a'));
     assert.ok(logs.access.includes('Total JIRA issues found: 3'));
     assert.match(logs.performance.find(line => line.startsWith('fetchPullRequests')), /^fetchPullRequests - URL: .* - Duration: \d+ms$/);
+    assert.ok(logs.performance.some(line => /^Repository repo-a: 2 pull requests, 2 pages - Duration: \d+ms$/.test(line)));
+    assert.ok(logs.performance.includes('Commit counts for project P - repo-a: 2 fetched, 0 shared, 0 kept; repo-b: 1 fetched, 0 shared, 0 kept'));
 });
 
 test('the Jira issues are fetched in batches of 50, then the parents that were not linked themselves', async () => {
@@ -407,21 +410,23 @@ test('the active sprints of every scrum board of each Jira project, once each, a
 
 const commitsUrls = requests => urlsMatching(requests, /\/commits\?/);
 
-test('the commit counts are remembered per project: building A, B, then A again sends no commits request the third time', async () => {
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
-        pullRequests: { 'repo-a': [[pullRequest(1, { repo: 'repo-a' })]], 'repo-b': [[pullRequest(2, { repo: 'repo-b' })]] },
+test('the commit counts are remembered per repository: a project sharing a repository with another fetches none for its pull requests', async () => {
+    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+        pullRequests: { 'repo-a': [[pullRequest(1, { repo: 'repo-a' })]], 'repo-b': [[pullRequest(2, { repo: 'repo-b' })]], 'repo-c': [[pullRequest(3, { repo: 'repo-c' })]] },
         commits: (repo, include) => (include.startsWith('feat') ? 4 : 1)
     }));
-    const projectA = { ...project, repositories: ['repo-a'] }, projectB = { ...project, repositories: ['repo-b'] };
+    const projectA = { ...project, repositories: ['repo-a', 'repo-c'] }, projectB = { ...project, repositories: ['repo-b', 'repo-c'] };
     const first = await buildProjectData('A', projectA);
-    await buildProjectData('B', projectB);
     assert.equal(commitsUrls(requests).length, 4);
+    await buildProjectData('B', projectB);
+    assert.equal(commitsUrls(requests).length, 6); // repo-b's pull request only: repo-c's counts are known
+    assert.ok(logs.performance.includes('Commit counts for project B - repo-b: 1 fetched, 0 shared, 0 kept; repo-c: 0 fetched, 0 shared, 1 kept'));
     await new Promise(resolve => setTimeout(resolve, 2));
     const third = await buildProjectData('A', projectA);
-    assert.equal(commitsUrls(requests).length, 4);
+    assert.equal(commitsUrls(requests).length, 6); // B replaced repo-b's and repo-c's counts, never repo-a's
     assert.notEqual(third, first); // a new response each build, with a new time
     assert.ok(Date.parse(third.lastRefreshTime) > Date.parse(first.lastRefreshTime));
-    assert.deepEqual([third.pullRequests[0].commitsAhead, third.pullRequests[0].commitsBehind], [4, 1]);
+    assert.deepEqual(third.pullRequests.map(pr => [pr.commitsAhead, pr.commitsBehind]), [[4, 1], [4, 1]]);
     assert.equal(third.dataHash, first.dataHash);
 });
 
@@ -540,6 +545,158 @@ test('no more commit requests at once than the limit', async () => {
     await buildProjectData('P', { ...project, repositories: ['repo-a'] });
     assert.equal(commitsUrls(requests).length, 20);
     assert.equal(maxInFlight, 3);
+});
+
+test('a repository\'s known counts are replaced by those of its pull requests in the build: a merged pull request\'s counts go', async () => {
+    const listed = [pullRequest(1), pullRequest(2)];
+    const { buildProjectData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [listed] }, commits: () => 2 }));
+    const oneRepository = { ...project, repositories: ['repo-a'] };
+    await buildProjectData('P', oneRepository);
+    listed.pop(); // pull request 2 merged
+    await buildProjectData('P', oneRepository);
+    assert.equal(commitsUrls(requests).length, 4);
+    listed.push(pullRequest(2)); // listed again with the same commits
+    await buildProjectData('P', oneRepository);
+    assert.equal(commitsUrls(requests).length, 6);
+});
+
+// Holds every commits request until released, counting the requests held: two builds can
+// then be caught with their counts in flight
+function holdingCommits(atlassian) {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    const state = { held: 0, release };
+    state.fetch = async (url, options) => {
+        if (url.includes('/commits?')) {
+            state.held++;
+            await released;
+        }
+        return atlassian.fetch(url, options);
+    };
+    state.requests = atlassian.requests;
+    return state;
+}
+async function untilHeld(holding, count) {
+    for (let turn = 0; holding.held < count && turn < 1000; turn++) await new Promise(resolve => setImmediate(resolve));
+    assert.ok(holding.held >= count, `${holding.held} commits requests held`);
+}
+
+test('a count in flight is shared: two builds at once send one pair of requests per pull request, except one without its commit hashes', async () => {
+    const withoutHashes = pullRequest(4, { repo: 'repo-c' });
+    delete withoutHashes.destination.commit;
+    const holding = holdingCommits(fakeAtlassian({
+        pullRequests: { 'repo-a': [[pullRequest(1, { repo: 'repo-a' })]], 'repo-b': [[pullRequest(2, { repo: 'repo-b' })]], 'repo-c': [[pullRequest(3, { repo: 'repo-c' }), withoutHashes]] },
+        commits: () => 3
+    }));
+    const { buildProjectData, requests, logs } = setUp(holding, { maxConcurrentCommitRequests: 20 });
+    const builds = Promise.all([
+        buildProjectData('A', { ...project, repositories: ['repo-a', 'repo-c'] }),
+        buildProjectData('B', { ...project, repositories: ['repo-b', 'repo-c'] })
+    ]);
+    await untilHeld(holding, 10); // A: 1, 3, 4; B: 2, 4 (3 shared)
+    holding.release();
+    const [a, b] = await builds;
+    assert.equal(commitsUrls(requests).length, 10); // 12 without the sharing
+    assert.equal(commitsUrls(requests).filter(url => url.includes('feat-3')).length, 2);
+    assert.equal(commitsUrls(requests).filter(url => url.includes('feat-4')).length, 4); // no key, nothing shared
+    assert.deepEqual([a, b].map(data => data.pullRequests.find(pr => pr.id === 3)).map(pr => [pr.commitsAhead, pr.commitsBehind]), [[3, 3], [3, 3]]);
+    assert.ok(logs.performance.includes('Commit counts for project B - repo-b: 1 fetched, 0 shared, 0 kept; repo-c: 1 fetched, 1 shared, 0 kept'));
+});
+
+test('a failed count in flight reaches every build awaiting it, none sends it again, the next build does', async () => {
+    let failures = 1;
+    const holding = holdingCommits(fakeAtlassian({
+        pullRequests: { 'repo-a': [[pullRequest(1, { repo: 'repo-a' })]], 'repo-b': [[pullRequest(2, { repo: 'repo-b' })]], 'repo-c': [[pullRequest(3, { repo: 'repo-c' })]] },
+        commits: () => 3,
+        intercept: url => (url.includes('include=feat-3') && failures-- > 0 ? new Response('', { status: 500 }) : undefined)
+    }));
+    const { buildProjectData, requests } = setUp(holding);
+    const projectA = { ...project, repositories: ['repo-a', 'repo-c'] };
+    const builds = Promise.all([buildProjectData('A', projectA), buildProjectData('B', { ...project, repositories: ['repo-b', 'repo-c'] })]);
+    await untilHeld(holding, 6);
+    holding.release();
+    const [a, b] = await builds;
+    assert.deepEqual([a, b].map(data => data.pullRequests.find(pr => pr.id === 3)).map(pr => [pr.commitsAhead, pr.commitsBehind]), [[null, 3], [null, 3]]);
+    assert.equal(commitsUrls(requests).filter(url => url.includes('include=feat-3')).length, 1);
+    await buildProjectData('A', projectA);
+    assert.equal(commitsUrls(requests).filter(url => url.includes('include=feat-3')).length, 2);
+});
+
+test('a rate-limit pause in a count in flight ends every build awaiting it, and leaves no rejection unhandled', async () => {
+    const unhandled = [];
+    const onUnhandled = reason => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+        const holding = holdingCommits(fakeAtlassian({
+            pullRequests: { 'repo-a': [[pullRequest(1, { repo: 'repo-a' })]], 'repo-b': [[pullRequest(2, { repo: 'repo-b' })]], 'repo-c': [[pullRequest(3, { repo: 'repo-c' })]] },
+            intercept: url => {
+                if (url.includes('include=feat-3')) throw new RateLimitError();
+                return undefined;
+            }
+        }));
+        const { buildProjectData, logs } = setUp(holding);
+        const builds = Promise.allSettled([
+            buildProjectData('A', { ...project, repositories: ['repo-a', 'repo-c'] }),
+            buildProjectData('B', { ...project, repositories: ['repo-b', 'repo-c'] })
+        ]);
+        await untilHeld(holding, 6);
+        holding.release();
+        const results = await builds;
+        assert.ok(results.every(result => result.status === 'rejected' && result.reason instanceof RateLimitError));
+        for (let turn = 0; turn < 5; turn++) await new Promise(resolve => setImmediate(resolve));
+        assert.deepEqual(unhandled, []);
+        assert.deepEqual(logs.error, []);
+    } finally {
+        process.off('unhandledRejection', onUnhandled);
+    }
+});
+
+test('a build reads each repository through the entries given, in the project\'s order, and never changes what they hold', async () => {
+    const stored = { 'repo-b': [pullRequest(7, { repo: 'repo-b' })] };
+    const read = [];
+    const entries = {
+        repository: async (name, list) => { read.push(name); return stored[name] ?? (stored[name] = await list()); },
+        boards: (jiraProject, fetchBoards) => fetchBoards()
+    };
+    const { buildProjectData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[pullRequest(1)], [pullRequest(2)]] }, commits: () => 1 }));
+    const first = await buildProjectData('P', project, entries);
+    assert.deepEqual(read, ['repo-a', 'repo-b']);
+    assert.deepEqual(urlsMatching(requests, /pullrequests/), [pullRequestsUrl('repo-a'), `${pullRequestsUrl('repo-a')}&page=2`]); // repo-b came from its entry
+    assert.deepEqual(first.pullRequests.map(pr => pr.id), [1, 2, 7]);
+    const second = await buildProjectData('P', project, entries);
+    assert.equal(urlsMatching(requests, /pullrequests/).length, 2);
+    for (const pr of [...stored['repo-a'], ...stored['repo-b']]) assert.equal('commitsAhead' in pr, false); // the counts went on copies
+    assert.notEqual(second.pullRequests[0], stored['repo-a'][0]);
+    assert.deepEqual(second.pullRequests.map(pr => pr.commitsAhead), [1, 1, 1]);
+});
+
+test('§10 figures, Bitbucket: with SECOLLAB and OSLC open, a refresh lists 7 pages instead of 8, and the shared repository\'s counts are fetched once', async () => {
+    // The cache is the module's: Jira project names no other test of this file uses
+    const prs = (repo, from, count) => Array.from({ length: count }, (_, i) => pullRequest(from + i, { repo }));
+    const listings = {
+        'products.secollab': [prs('products.secollab', 1, 50), prs('products.secollab', 51, 50)],
+        'products.secollab.client': [prs('products.secollab.client', 1, 1)],
+        'products.secollab.packaging': [prs('products.secollab.packaging', 1, 1)],
+        'products.web.oslc': [prs('products.web.oslc', 1, 1)],
+        'products.web.common': [prs('products.web.common', 1, 1)],
+        'products.oslc': [prs('products.oslc', 1, 1)]
+    };
+    const jiraPart = { jiraProjects: ['FIGURE_BB'], jiraRegex: /(FIGURE_BB-\d+)/gi };
+    const secollab = { ...jiraPart, repositories: ['products.secollab', 'products.secollab.client', 'products.secollab.packaging', 'products.web.oslc'] };
+    const oslc = { ...jiraPart, repositories: ['products.web.oslc', 'products.web.common', 'products.oslc'] };
+
+    const today = setUp(fakeAtlassian({ pullRequests: listings })); // no entries: every listing at every build
+    await today.buildProjectData('SECOLLAB', secollab);
+    await today.buildProjectData('OSLC', oslc);
+    assert.equal(urlsMatching(today.requests, /pullrequests/).length, 8);
+
+    const cached = setUp(fakeAtlassian({ pullRequests: listings }));
+    await getCachedProjectData('FIGURE_SECOLLAB', entries => cached.buildProjectData('FIGURE_SECOLLAB', secollab, entries));
+    assert.equal(commitsUrls(cached.requests).length, 206); // 103 pull requests, two counts each
+    await getCachedProjectData('FIGURE_OSLC', entries => cached.buildProjectData('FIGURE_OSLC', oslc, entries));
+    assert.equal(urlsMatching(cached.requests, /pullrequests/).length, 7);
+    assert.equal(urlsMatching(cached.requests, /\/products\.web\.oslc\/pullrequests/).length, 1);
+    assert.equal(commitsUrls(cached.requests).length, 210); // products.web.common's and products.oslc's only
 });
 
 test('the sprints are fetched alongside the pull requests and the issues, not after them', async () => {
