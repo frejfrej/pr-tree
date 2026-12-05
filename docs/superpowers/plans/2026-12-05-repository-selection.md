@@ -1278,7 +1278,7 @@ With `Runtime.enable` and `Log.enable` on the connection, both measured 8 to 10 
 
 ## Status
 
-Updated 2026-12-05 (stage 5: build, final review and its fix wave).
+Updated 2026-12-05 (stage 5: build, final review, its fix wave, the checks after it; PR 2 opened to `master`).
 
 **Done**
 - Mockups chosen by the owner (2026-12-05), on two batches: the first (two multi-selects, six questions) was turned down ("I want to select both at the same time / in the same UI"). From the second the owner chose one banner panel, then removed its "All · None" and its "Select all", and answered the rest: Apply and Cancel, "vice versa", a message for the empty state, "All repositories". See "Chosen design"; spec §6.5 "Changed on 2026-12-05 (owner, mockups)".
@@ -1326,17 +1326,25 @@ Updated 2026-12-05 (stage 5: build, final review and its fix wave).
     - Task 3: an unknown name in a fixture selection gives an empty slice (`?? []`), and `fixtureWorld`'s `chainDepth` defaults to the deep chain's depth (one memo key per scale).
     - Task 4: a few more "project" words in `test/cache.test.mjs` titles and comments say "selection" than the plan listed.
     - Commit trailers: Task 1's names Opus 5.5 (the controller's), the others the model that wrote them (Sonnet 5.5 or Opus 5.5).
+    - The Task 7 re-review's one remaining clause (PRD §7.5's 404 "from both") went into the final review's fix wave instead of a second round.
+    - The final fix wave took more than the final review's one Important: the empty pane of a Jira-only selection (F4.14), the panel's draft keeping dropped names, and the comment and document leftovers; it added 2 tests (528).
 - Final whole-branch review (Opus, 088ed48..345e8cb: code, tests and documents): ready with fixes; 0 Critical, 1 Important (PRD §7.5's 404 "from both", false for `/api/sync-statuses`, which ignores `jira`), 8 Minors; the deferred minors triaged. `npm test` 526 / 524 / 2 / 0, re-run by the reviewer.
-- Its fix wave, one commit (this one, `fix: the final review's wave: the empty pane of a Jira-only selection, the panel's draft, the routes' 404 in PRD, comments and documents`):
+- Its fix wave, one commit (5291c76 `fix: the final review's wave: the empty pane of a Jira-only selection, the panel's draft, the routes' 404 in PRD, comments and documents`):
   - PRD §7.5: the 404 of `/api/pull-requests` for a repository or a Jira project not tracked, of `/api/sync-statuses` for a repository only.
   - A Jira-only selection whose filters hide every orphaned issue showed a blank pane (F4.14): `renderRepositories` renders the hidden no-match message when orphaned issues follow (`hasOrphanedIssues`), and the filter pass shows it, with no repository rendered, while every orphaned issue is hidden; with pull requests the rule is unchanged (shown while every repository is hidden, the orphaned issues' spec, decision 12). Two tests (app-render, app-filter), seen failing first.
   - The panel's `setTracked` keeps only tracked names in an open draft and its highlight, so Apply never sends a dropped name nor writes such a draft bare (checked with the panel driven over `test/fake-dom.mjs` in a scratch script, before and after).
   - "Project" left in comments: project-assembly.mjs, fixtures/generate.mjs, sync-statuses.mjs (its `projectName` parameter is `selectionKey`), limiter.mjs's header (the listings added); CLAUDE.md's limiter.mjs and app-url.js lines; PRD F2.10 (the stored folds at the first render after a load); README's tab-title bullet (the Jira-only names).
   - `npm test` 528 / 526 / 2 / 0.
+- Checks after the fix wave, by a fresh checker on 5291c76 (fixture server on port 3101, headless Chrome over CDP on 9333), all passed:
+  - the page's 404 path (Decision 12) on the built code, `fetch` faked in the page: a shrunk tracked set replaced the URL (no new entry) with `?repository=products.web.oslc` and loaded its 10 rows; an unresolved 404 showed "Could not load 2 repositories. The next automatic check will retry.", left the URL alone and set the 120 s checks; a bare URL whose "everything" shrank loaded again (117 rows) and stayed bare;
+  - `?jira=SECOLLAB` with a search matching no orphaned issue shows the no-match message, in both themes; cleared, the 13 issues come back;
+  - an open panel drops from its draft a repository the answer's `mappings` no longer list; Apply sends tracked names only;
+  - the filter pass at the SECOLLAB selection (112 rows, three runs): medians participants / sprint / fix version 0.70 / 0.60 / 0.60 in each run, within ±0.2 ms of the baseline;
+  - no CSP violation; one `console.error`, the unresolved 404's own log line.
+- `npm test` at the end: 528 tests, 526 pass, 2 skipped, 0 fail (the plan said 526: the fix wave's two tests of the empty pane). PR 2 opened to `master` with `Fixes #159`.
 
 **Remains**
 - The PR review (stage 6, against `master`), then the merge of PR 2 (the owner's).
-- The page's 404 path (Decision 12) on the built code: a browser check with `fetch` faked (fixture mode cannot produce it), after the fix wave (final review, Minor 8).
 - PR 3 (#160): the admin page, the catalogue, the mapping scan.
 - PR 3's plan: a tracked set changed by a restart reaches an open tab only through `mappings` (repositories), never `jiraProjects`: the answers or the 404 path should refresh the whole tracked body (final review, Minor 2).
 - At release (the owner's): the version and the changelog (Decision 15).
@@ -1348,6 +1356,7 @@ Updated 2026-12-05 (stage 5: build, final review and its fix wave).
 - `public/selection.js`: "everything" is told by counting names (sound while a selection holds tracked names only).
 - `public/selection-panel.js`: a press-drag ending outside the panel closes it; the panel stays open across a selection change it did not make (Back, the 404 path's reload).
 - At `?jira=PRDOSLC` the Collapse all / Expand all toolbar shows above the "No open pull request…" message, with nothing to fold.
+- In a Jira-only selection, the no-match message still reads "No pull request matches the filters" when the filters hide every orphaned issue.
 
 **No change (triaged by the final review)**
 - The 4-at-a-time test settles with `setImmediate` turns (`mostAtOnce` covers it).
