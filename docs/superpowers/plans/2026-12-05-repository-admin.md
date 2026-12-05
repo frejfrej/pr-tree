@@ -92,7 +92,7 @@ Numbered for the plan review; each has its recommendation, taken unless the revi
   - `TrackedStore = { repositories: Set<string>, jiraProjects: Set<string>, readonly revision: number, body(), allMappings(): Map<string, { jiraProjects: string[], updatedAt?: string }>, addMappings(found): Promise<boolean>, replaceMappings(found: Map<string, Iterable<string>>, updatedAt: string): Promise<boolean>, save({ repositories: string[], jiraProjects: string[] }): Promise<void> }`;
   - `configRequiresProjects(error: unknown): string | null`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `test/tracked.test.mjs`: the import becomes `import { openTrackedStore, createMemoryTrackedStore, selectionFromRequest, configRequiresProjects, TrackedFileError } from '../tracked.mjs';`, plus `import { pathToFileURL } from 'node:url';`. The header comment adds "the Saves of the admin page and the mappings its scans date". Add a helper after `readJson`:
 
@@ -268,12 +268,12 @@ test('a config.js still requiring ./projects is recognised, with the two lines t
 });
 ```
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/tracked.test.mjs`
 Expected: FAIL: the file fails to load as a whole (`does not provide an export named …`: Node 24 names `configRequiresProjects`, one of the missing exports).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `tracked.mjs`, the header: the tracked repositories and Jira projects (read at start, changed by the admin page's Save, never by a hand edit while the server runs: that one is read at the next start), their mappings (grown by the builds, replaced and dated by the scans), the names a request may carry; the file is the store's document, fixture mode's document is memory. It does not fetch anything.
 
@@ -296,12 +296,12 @@ Expected: FAIL: the file fails to load as a whole (`does not provide an export n
 - **`get revision()`** on the returned object.
 - **`configRequiresProjects(error)`**: `error?.code === 'MODULE_NOT_FOUND' && /^Cannot find module '\.\/projects(?:\.js)?'/.test(error.message)` gives the message of the test, otherwise `null`. JSDoc: index.mjs prints it when `config.js` fails to load.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/tracked.test.mjs test/sync-cache.test.mjs test/durable-file.test.mjs`
 Expected: PASS, every test (the 9 tracked tests of PR 2 unchanged).
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS, 538 tests (529 + 9), 2 skipped.
@@ -327,7 +327,7 @@ git commit -m "feat: the tracked store saves the tracked sets and dates the scan
   - `catalogue.mjs`: `createCatalogue({ fetch, workspace, bbAuth, jiraSiteName, jiraAuth, log, timeoutMs = 30000 })` → `{ readCatalogue(): Promise<{ repositories: { name, project: { key, name } | null, updatedOn }[], jiraProjects: { key, name }[] }> }`; `joinCatalogue(catalogue, store)` → the answer of `GET /api/catalogue`; `scanRepositories({ names, jiraRegex, scanRepository, store, now? })` → `Promise<{ scanned, failed, rateLimited }>` (the work of `POST /api/scan` once its names are checked);
   - `cache.mjs`: `getCachedCatalogue(readCatalogue: () => Promise<object>, { refresh = false } = {}): Promise<object>`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `test/project-assembly.test.mjs`: the import gains `issueKeysOf, jiraProjectOf`.
 
@@ -539,12 +539,12 @@ test('scanRepositories: each name once, the mappings found replaced and dated in
 });
 ```
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/catalogue.test.mjs test/cache.test.mjs test/project-data.test.mjs test/project-assembly.test.mjs`
 Expected: FAIL: each file fails to load (`Cannot find module '../catalogue.mjs'`; `does not provide an export named 'getCachedCatalogue'`, `'issueKeysOf'`); project-data's two new tests fail (`scanRepository is not a function`).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `project-assembly.mjs`: `issueKeysOf(pullRequest, jiraRegex)` = `createJiraIssuesMap`'s rule (`titleKeys.length > 0 ? titleKeys : extractJiraIssues(pullRequest.source?.branch?.name ?? '', jiraRegex)`, the title read as `pullRequest.title ?? ''`); `jiraProjectOf(key)` = `key.slice(0, key.lastIndexOf('-'))`. `createJiraIssuesMap` and `jiraProjectsByRepository` call them. JSDoc of `issueKeysOf`: shared by the builds and the scan, which reads no repository and no id.
 - `project-data.mjs`, in the factory, next to `listRepositoryPullRequests`: `scanRepository(repoName, jiraRegex)` runs inside `listingsLimiter` (one slot): `bitbucketJson(`https://api.bitbucket.org/2.0/repositories/${workspace}/${repoName}/pullrequests?state=OPEN&pagelen=50&fields=values.title,values.source.branch.name`)` once, the keys of each value by `issueKeysOf`, their `jiraProjectOf`, a `Set`, sorted. A failure other than a `RateLimitError` is logged `Error scanning ${repoName}: ${message}` and rethrown; a `RateLimitError` is rethrown unlogged. `log.performance(`Scan of ${repoName}: ${values} pull requests read - Duration: ${ms}ms`)`. Exported in the returned object. The header gains one sentence: the scan of the admin page reads the first page of a repository's titles and branches through the same limiter.
@@ -561,12 +561,12 @@ Expected: FAIL: each file fails to load (`Cannot find module '../catalogue.mjs'`
   - `export async function getCachedCatalogue(readCatalogue, { refresh = false } = {})` → `getOrBuild(CACHE_KEYS.CATALOGUE, async () => ({ data: await readCatalogue(), ttl: catalogueTtl }), { fresh: refresh })`, with a JSDoc: kept an hour, a refresh reads it again and replaces it only on success, raised during a pause like every entry.
   - `grep -c $'\r$' cache.mjs` equals `wc -l < cache.mjs`; it still ends with `}` and no newline.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/catalogue.test.mjs test/cache.test.mjs test/project-data.test.mjs test/project-assembly.test.mjs test/fixtures.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS, 547 tests (538 + 9), 2 skipped.
@@ -589,7 +589,7 @@ git commit -m "feat: the catalogue of the workspace's repositories and the site'
   - `generate.mjs`: `fixtureCatalogue(now = Date.now()): { repositories, jiraProjects }` (the shape of `readCatalogue`); `fixtureScan(repoName, jiraRegex, { scale, chainDepth } = {}): string[]`; `generateSelectionData(selection, { scale, chainDepth, trackedJiraProjects })` (default: the three);
   - `createFixtureSource(…)` returns also `readCatalogue(): object`, `scanRepository(name, jiraRegex): Promise<string[]>`; its `tracked` is a memory store (Task 1); its `buildSelectionData(selection, { trackedJiraProjects } = {})`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `test/fixtures.test.mjs`: the generate import gains `fixtureCatalogue, fixtureScan, fixtureWorld, trackedRepositories`; the project-assembly import gains `createJiraIssuesMap, jiraProjectsByRepository`. Add:
 
@@ -639,12 +639,12 @@ The test `the fixture source tracks the six repositories and three Jira projects
 
 (the build and SYNC lines after it unchanged: they name their selection).
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/fixtures.test.mjs`
 Expected: FAIL: the file fails to load (`does not provide an export named 'fixtureCatalogue'`).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `generate.mjs`:
   - after `fixtureMappings`, the catalogue of fixture mode (comment: everything the fixture tokens "see", names invented): `bitbucketProjects = { SEC_CORE: 'SECollab Core', SEC_EILD_OSLC: 'OSLC Connectors' }`; `catalogueRepositories = { 'products.secollab': ['SEC_CORE', 1], 'products.secollab.client': ['SEC_CORE', 3], 'products.secollab.packaging': ['SEC_CORE', 40], 'products.secollab.docs': ['SEC_CORE', 20], 'products.secollab.server': ['SEC_CORE', 200], 'products.oslc': ['SEC_EILD_OSLC', 2], 'products.web.common': ['SEC_EILD_OSLC', 10], 'products.web.oslc': ['SEC_EILD_OSLC', 1], 'products.oslc.samples': ['SEC_EILD_OSLC', 60] }` (Bitbucket project, days since the last update); `catalogueJiraProjects = [['DOCS', 'Documentation'], ['PRDOSLC', 'OSLC Connect'], ['SECOLLAB', 'SECollab'], ['WEBCMN', 'Web Common'], ['WEBOSLC', 'Web OSLC']]`; `untrackedRepositoryTitles = { 'products.secollab.docs': [], 'products.secollab.server': ['SECOLLAB-5120 Server start-up time', 'Bump the base image'], 'products.oslc.samples': ['WEBOSLC-241 Sample link picker', 'PRDOSLC-1401 Sample for Jira'] }`.
@@ -657,12 +657,12 @@ Expected: FAIL: the file fails to load (`does not provide an export named 'fixtu
   - `readCatalogue: () => fixtureCatalogue(createdAt)` (`createdAt = Date.now()` at the source's creation, so the ages stay put while it runs), `scanRepository: async (name, jiraRegex) => fixtureScan(name, jiraRegex, options)`;
   - the header: the tracked set lives in memory, a Save changes it until the server stops; the catalogue and the scan come from the generator.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/fixtures.test.mjs test/server.test.mjs`
 Expected: PASS, every test (index.mjs reads the memory store like the fixed object it replaces).
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS, 549 tests (547 + 2), 2 skipped.
@@ -689,7 +689,7 @@ git commit -m "feat: the fixture catalogue and scan; fixture mode keeps its trac
   - The refusals of Decision 9; `/api/pull-requests` answers carry `tracked`, not `mappings`.
   - `apiFetch(url, { fetch?, method = 'GET', headers = {}, body } = {})`: a write sends `X-Page-Build` with the build last read.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `test/request-guard.test.mjs`, after `an /api request from another site gets a 403…`:
 
@@ -865,12 +865,12 @@ test('a save changes the tracked set at once: the next build reads the keys of t
 });
 ```
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/server.test.mjs test/request-guard.test.mjs test/page-updated.test.mjs`
 Expected: FAIL: the request-guard test passes already (the guard checks no method: it pins that it never will); page-updated's first new test fails (the write is sent as a GET of the URL alone), the second passes already (the fake answers another build whatever the method: it pins the write path); server: the build list (`/api/catalogue` 404 still carries the header: passes), the selection shape (`mappings`), the four new tests (404s, then 415 on nothing).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `public/page-updated.js`: `apiFetch(url, { fetch: send = (...args) => fetch(...args), method = 'GET', headers = {}, body } = {})`. A read (`GET`) calls `send(url)` as today. A write calls `send(url, { method, headers: pageBuild.loaded ? { ...headers, [pageBuildHeader]: pageBuild.loaded } : headers, body })`. The answer goes through `checkPageBuild` either way. The JSDoc: a write names the build last read, so a server serving another page refuses it (409) and writes nothing; the 409's own header then makes the page stale.
 - `index.mjs` (CRLF):
@@ -892,12 +892,12 @@ Expected: FAIL: the request-guard test passes already (the guard checks no metho
   - `grep -c $'\r$' index.mjs` equals `wc -l < index.mjs`.
 - `git rm projects.js`; `package.json`'s `test:coverage` loses `--test-coverage-include=projects.js`.
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/server.test.mjs test/request-guard.test.mjs test/page-updated.test.mjs test/tracked.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS, 556 tests (549 + 7), 2 skipped.
@@ -908,7 +908,7 @@ git rm projects.js
 git commit -m "feat: the catalogue, scan and save routes, JSON only from a page of the build served; each answer carries the tracked set; projects.js removed (#160)"
 ```
 
-- [ ] **Step 6: Check the start on real code paths that send nothing (after the commit)**
+- [x] **Step 6: Check the start on real code paths that send nothing (after the commit)**
 
 In a scratch copy of the commit (`git clone --no-hardlinks . <scratchpad>/start-check`, `npm ci` there), each server stopped by its PID before any page is opened:
 1. `git show 088ed48:config.js.default > config.js` (the template before PR 2, with `require('./projects')` and `projects: projects,`): `PORT=3102 node index.mjs` exits 1, its last line ending with `config.js requires ./projects, which is gone: remove the lines …`.
@@ -938,7 +938,7 @@ Delete the copy.
     - `dashboardHref(stored, origin)` (`stored`: the dashboard URL the gear put in the tab's sessionStorage, or null); `scanBatches(names, size = 5)`; `applyScan(catalogue, scanned)`.
   - `selection.js`: `selectionButtonText` says `Nothing tracked` for an empty tracked set; `trackedNamesChanged(before, after)` → boolean (the repository names or the Jira projects differ; the mappings do not count; `before` null counts as changed).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `test/selection.test.mjs`, the import gains `trackedNamesChanged`; add:
 
@@ -1124,12 +1124,12 @@ test('scanBatches and applyScan: five names a request; a scan replaces the mappi
 });
 ```
 
-- [ ] **Step 2: Run the tests to see them fail**
+- [x] **Step 2: Run the tests to see them fail**
 
 Run: `node --test test/admin-model.test.mjs test/selection.test.mjs`
 Expected: FAIL: `test/admin-model.test.mjs` fails to load (`Cannot find module '../public/admin-model.js'`), `test/selection.test.mjs` fails to load (`does not provide an export named 'trackedNamesChanged'`).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `public/selection.js`: `selectionButtonText` returns `'Nothing tracked'` first when `tracked.repositories.length === 0 && tracked.jiraProjects.length === 0`; `trackedNamesChanged(before, after)` compares the repository names (in order: both bodies are sorted) and the Jira projects; `before` null or undefined gives true. The header gains a line: an empty tracked set reads "Nothing tracked".
 - `public/admin-model.js`, header comment: the admin page's pure parts (#160, the owner's mockup 1A, 2A, 3A, 6A): the catalogue's answer as selection.js's linked ticks read it (`adminUniverse`), the tracked set saved and its draft, the groups and rows the page draws, the scan's candidates and texts, the unsaved summary, the ages. No DOM, no storage, no fetch: `admin.js` draws and sends.
@@ -1146,12 +1146,12 @@ Expected: FAIL: `test/admin-model.test.mjs` fails to load (`Cannot find module '
   - `dashboardHref(stored, origin)`: `new URL(stored)` in a `try`; its `origin` equal to `origin` and its `pathname` `/` or `/index.html`: `stored`; anything else (null, empty, malformed, another origin or page): `'./'`.
   - `scanBatches(names, size = 5)`; `applyScan(catalogue, scanned)`: a new object whose `repositories` replaces the `mapping` of each scanned name with `scanned[name]` (a new entry object), the other entries the same objects; `scanned` read with `Object.hasOwn` (a name `constructor` is a name).
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `node --test test/admin-model.test.mjs test/selection.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test`
 Expected: PASS, 567 tests (556 + 11: 9 admin-model, 2 selection), 2 skipped.
@@ -1172,7 +1172,7 @@ git commit -m "feat: the admin page's pure parts: the catalogue's linked ticks, 
 - Consumes: `trackedNamesChanged`, `selectionButtonText` (Task 5); the `tracked` field of the answers (Task 4).
 - Produces: the banner's `#adminLink`; `adoptTracked(next): boolean` in app.js (not exported: app.js is not loaded by a test); `readSessionStorage(key): string | null`, `writeSessionStorage(key, value)` (local-storage.js); `DASHBOARD_VIEW_STORAGE_KEY` (app-shell.js, `'prTree.dashboardView'`).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `test/local-storage.test.mjs`, the import gains `readSessionStorage, writeSessionStorage`; at the end:
 
@@ -1203,12 +1203,12 @@ test('the banner links to the admin page with a gear named for screen readers, b
 });
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `node --test test/server.test.mjs test/local-storage.test.mjs`
 Expected: FAIL: the gear test only in server.test.mjs (no `adminLink`); `test/local-storage.test.mjs` fails to load (`does not provide an export named 'readSessionStorage'`).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `public/index.html`, before the theme toggle:
   ```html
@@ -1231,12 +1231,12 @@ Expected: FAIL: the gear test only in server.test.mjs (no `adminLink`); `test/lo
   - The `visibilitychange` listener: a tab shown again with no selection and nothing tracked (`tracked` holding no repository and no Jira project) calls `checkTrackedSet()`.
 - `public/styles.css`: `.state-message-action { margin-top: 8px; text-decoration: none; }` (with `.state-message`'s rules: the message is a column of its icon, its text and the action; without the reset the link button is underlined).
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `npm test`
 Expected: PASS, 569 tests (567 + 2), 2 skipped.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add public/index.html public/app.js public/app-shell.js public/selection-panel.js public/local-storage.js public/styles.css test/server.test.mjs test/local-storage.test.mjs
@@ -1255,7 +1255,7 @@ git commit -m "feat: the dashboard links to the admin page, says when nothing is
 - Consumes: Task 5's model, selection.js's tick functions, `apiFetch` with request options (Task 4), `GET /api/catalogue`, `POST /api/scan`, `PUT /api/tracked` (Task 4), app-shell.js's `initializeTheme` and `initializeHelpModal` (exported here) and `DASHBOARD_VIEW_STORAGE_KEY`, local-storage.js's `readSessionStorage` (Task 6), page-updated.js's `initializePageUpdatedButton` (with a `title`, here), atlassian-pause.js's `parsePauseEnd` and `formatPauseEnd`.
 - Produces: the page `admin.html`. No DOM at import in `admin.js` (its work starts at `DOMContentLoaded`).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `test/server.test.mjs`, after the gear test of Task 6:
 
@@ -1311,12 +1311,12 @@ Also, in `test/server.test.mjs`, the two page-wide scans read the admin page too
 - `the page loads nothing from another origin…`: the tags of `/admin.html` are checked as those of `/` (a loop over both pages, the assertion that the page links `vendor/fontawesome/css/all.min.css` included: admin.html links it too).
 - `the page has nothing the policy would block…`: `sources` gains `'admin.html': withoutComments(await (await fetch(`${baseUrl}/admin.html`)).text())`.
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `node --test test/server.test.mjs test/page-updated.test.mjs`
 Expected: FAIL: the new server test (`/admin.html` answers 404) and the other-origin scan (the 404 page links no Font Awesome); the policy scan passes on the 404 text; the tooltip test (the `title` given is ignored: the dashboard's tooltip shows).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `public/app-shell.js`: `export` `initializeTheme` and `initializeHelpModal` (JSDoc: the admin page uses them too); nothing else changes.
 - `public/page-updated.js`: `initializePageUpdatedButton({ reload = …, title = pageUpdatedTitle } = {})` keeps `title` in a module variable, which `showPageUpdatedIndicator` writes on the button instead of `pageUpdatedTitle` (Decision 20); the JSDoc says the admin page gives its own.
@@ -1795,12 +1795,12 @@ Expected: FAIL: the new server test (`/admin.html` answers 404) and the other-or
 
   No new colour token. `test/styles.test.mjs` passes as it is (the rehearsal changed nothing there).
 
-- [ ] **Step 4: Run the tests to see them pass**
+- [x] **Step 4: Run the tests to see them pass**
 
 Run: `npm test`
 Expected: PASS, 571 tests (569 + 2), 2 skipped.
 
-- [ ] **Step 5: Check both pages in the browser (fixture server, port 3100 or 3101, never 3000), in both themes**
+- [x] **Step 5: Check both pages in the browser (fixture server, port 3100 or 3101, never 3000), in both themes**
 
 `PORT=3101 node index.mjs --fixtures` (stopped by its PID; restarted between checks that change the tracked set when a check needs the fixture set back). Headless Chrome over CDP (port 9333) or Chrome. Light theme first, dark second; a CDP client that enables `Page` for dialogs is fine here (no measurement):
 1. `/?repository=products.oslc&jira=PRDOSLC&q=fix`: the gear sits before the theme toggle, its tooltip "Tracked repositories and Jira projects"; Tab reaches it with the focus ring; Enter opens `admin.html`.
@@ -1818,11 +1818,11 @@ Expected: PASS, 571 tests (569 + 2), 2 skipped.
 13. The dashboard after the change (CLAUDE.md "Tests"): every filter (text, sprint, fix version, epic, story, participants, Work, Hide drafts, SYNC loaded then Conflicts), Clear filters, the selection panel (Apply, Cancel), Back and Forward.
 14. No CSP violation and no console error on either page (the console's `Content Security Policy` lines), in both themes, but the browser's own line for the 409 that 10 provokes ("Failed to load resource: … 409").
 
-- [ ] **Step 6: Measure the filter pass**
+- [x] **Step 6: Measure the filter pass**
 
 The snippet of PR 1's plan ("Baseline"), at `http://localhost:3101/?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN` (112 rows), three runs, a fresh tab each, over a DevTools connection that enables no domain. Expected: the medians within ±0.2 ms of the baseline ("Baseline measurement").
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add public/admin.html public/admin.js public/styles.css public/app-shell.js public/page-updated.js test/server.test.mjs test/page-updated.test.mjs
@@ -1838,7 +1838,7 @@ git commit -m "feat: the admin page chooses the tracked repositories and Jira pr
 **Files:**
 - Modify: `README.md`, `PRD.md`, `CLAUDE.md`, this plan's Status, the spec (only if a Decision changed after the plan review)
 
-- [ ] **Step 1: Write the documents**
+- [x] **Step 1: Write the documents**
 
 - README.md, "Features": after the selection bullets (the block starting "The banner's button chooses the repositories and Jira projects shown"), a block:
   * The admin page (the gear icon of the banner) chooses the tracked repositories and Jira projects among everything the Atlassian tokens see: the repositories of the workspace, grouped by Bitbucket project, and the Jira projects of the site, read again every hour or on Refresh. One search box filters both lists; "Tracked only" shows the tracked set. Each repository shows the Jira projects its pull requests mention (its mapping) and where that comes from: the dashboard's loads of a tracked repository, or a scan. The ticks link as in the view's panel, both ways.
@@ -1864,7 +1864,7 @@ git commit -m "feat: the admin page chooses the tracked repositories and Jira pr
   - pitfall 1: "`tracked.json` is written by `PUT /api/tracked` and the mapping writes only, never served"; pitfall 9: "`apiFetch` sends a write's `X-Page-Build`: a server serving another page answers 409"; pitfall 14: "`admin.js` imports the pure modules and app-shell.js's theme and help, never app.js".
 - The spec: unchanged unless a Decision changed after the plan review (it carries this plan's changes since stage 3).
 
-- [ ] **Step 2: Update the Status and commit**
+- [x] **Step 2: Update the Status and commit**
 
 Tick the plan's steps, write the Status (Done with commits, figures against the baseline, Remains, Open minors, By design).
 
@@ -1950,7 +1950,7 @@ PR 2's build measured 0.70 / 0.70 / 0.70, then 0.70 / 0.60 / 0.60, on the same U
 
 ## Status
 
-Updated 2026-12-05 (stage 4: the plan review).
+Updated 2026-12-05 (stage 5: the build).
 
 **Done**
 - Mockups chosen by the owner (2026-12-05, 19:09 to 19:14), one batch of six questions, every recommendation: 1A the layout, 2A the scan buttons, 3A the browser asks before leaving, 4A the gear, 5A the nothing-tracked message with its button, 6A the catalogue's age beside the search. See "Chosen design"; spec §6.6 "Changed on 2026-12-05 (owner, mockups)".
@@ -1975,17 +1975,43 @@ Updated 2026-12-05 (stage 4: the plan review).
   - Corrected (1 important, 7 minor), each rehearsed in the clone (571 tests, 569 pass, 2 skipped, 0 fail; the browser checks of each fix): "← Dashboard" read `document.referrer`, always empty under the server's `Referrer-Policy: no-referrer`: the gear stores the view in the tab's sessionStorage (Decision 19, Tasks 5 to 7); Step 5's order (the Stop left `products.oslc.samples` unscanned for the WEBOSLC tick and the Save of 7) and its console exception; a group toggle did nothing during a search, then folded the group after it (Decision 18); a dashboard tab showing "nothing tracked" never followed a Save (Decision 21); the admin page's reload tooltip was the dashboard's (Decision 20); Task 8's README item already done by PR 2 and its PRD section name; `scanned` built with `Object.fromEntries`; the focus back to Save after a refusal, the message's icons. New figures: 538, 547, 549, 556, 567, 569, 571.
   - Scoped re-review of these changes (a fresh Sonnet subagent): 1 important, applied and checked in the browser (a tab with nothing tracked read `/api/tracked` through `loadTracked` at each show, twice for two quick shows, and rebuilt its message, dropping the focus on its link: `checkTrackedSet`, one read at a time, late answers dropped, an unchanged set left alone), 4 minor applied (app-shell.js's import, Decision 19's cost, this Status's wording).
   - The clone is deleted.
+- The build (stage 5, a fresh session, unattended, subagent-driven): each task a fresh implementer from this plan's words, tests first, then a task review (spec and quality); Opus for Tasks 4, 6, 7 and the reviews of Tasks 1, 4, 7, Sonnet otherwise. Every figure is this plan's (571 tests, 569 pass, 2 skipped, 0 fail; baseline 529 / 527 / 2 / 0 on a0adcd6), every Step 2 failure the plan's; CRLF kept (index.mjs 483/483, cache.mjs 194/194 without a final newline, as before the build).
+  - Task 1, the tracked store: a497d73 (538 tests).
+  - Task 2, the catalogue and the scan: aca64fb, 5125fc2 (the review: the two scan tests had been nested in another test) (547).
+  - Task 3, the fixtures: 74f12ea (549).
+  - Task 4, the routes, `apiFetch` writes, `projects.js` removed: 3b44ea1 (556).
+  - Task 5, `admin-model.js`, Nothing tracked: 41c27ac (567).
+  - Task 6, the dashboard (gear, nothing tracked, `adoptTracked`): d22148d (569).
+  - Task 7, the admin page: 68d32de, and 1c81fd9, the review's fix round (571). A repository ticked while a batch scan had it in flight never ticked its Jira projects (the tick skipped its own scan, and only that scan re-ticked): the page keeps the ticked repositories waiting for a mapping and ticks their Jira projects when any scan lands (Decision 14); Discard returns to the set saved (minus the names the catalogue lacks) instead of the catalogue's flags, which a failed read after a Save left stale; the message's own icon coloured, not the arrow of its link. Checked in headless Chrome with the scan requests held 2 s.
+  - Task 8, the documents and this Status (571): the commit that carries this line.
+  - Task 4 Step 6, the start checks (a scratch clone, port 3102, each server stopped by its PID, the clone deleted): 088ed48's `config.js` exits 1 with "config.js requires ./projects, which is gone: remove the lines ..."; neither `tracked.json` nor `projects.js` writes `tracked.json` with nothing tracked ("no projects.js, choose the repositories in the admin page"); a kept `projects.js` (a0adcd6) writes it "from projects.js: 6 repositories, 3 Jira projects".
+  - Decision 23's glue, run once on 3b44ea1 against a fake-Atlassian preload (answers from the fixture world, throws for any other URL; a scratch clone with the template `config.js`; port 3101): 5 of 5 pass. The catalogue paged (2 Bitbucket pages of 5, 3 Jira pages of 2: 5 requests) and kept; a scan of 5 with a 429 on the second answered 503 with the 4 scanned, dated in `tracked.json`; during the pause the cached catalogue 200, `?refresh=1` 503, a Save 200 (`tracked.json` written, one "saved" line), a selection 503, nothing sent; `constructor` 400, `text/plain` 415, another build 409, nothing sent; the glue read matches what ran. (The fifth scan request was sent: the four slots had freed before the 429 came back; refusing what is queued after a 429 is `atlassianFetch`'s pause, tested in its own tests.)
+  - Task 7 Steps 5 and 6, by a separate checker (Opus, on 68d32de; fixture server on port 3101, headless Chrome over CDP on port 9333, both stopped by their PIDs): light 13 of 14, dark 9 of 10 (check 5 in dark too). The one failing text, check 9 in both themes: the reopened dashboard tab reads "All 3 repositories · PRDOSLC" where Step 5.9 says "All 2". The plan's count is wrong, not the code: check 7's 90-day scan dated `products.oslc.samples` "PRDOSLC, WEBOSLC", so ticking PRDOSLC ticks three repositories (Decision 13, one step); "2" holds before that scan only. The rest of 9 passes (it reads `/api/tracked` when shown again, loads 19 rows, adds no history entry). Check 14: no CSP line, exception or console error, but the expected 409 (check 10) and the browser's own 404 line check 8 provokes. Screenshots of both themes (1280, 920, 640, 400 px; the nothing-tracked dashboard) match the mockup's layout.
+  - Step 6, the filter pass (SECOLLAB selection, 112 rows, a DevTools connection enabling no domain, a fresh tab per run), medians participants / sprint / fix version in ms: 0.70 / 0.70 / 0.70, 0.70 / 0.70 / 0.70, 0.70 / 0.60 / 0.70, each within 0.2 ms of the baseline.
+  - Departures from the plan, each small and reviewed:
+    - Task 6: `adoptTracked` repaints the empty state when the tracked names changed and nothing is selected (`?repository=`), so such a tab does not keep "nothing tracked" after a Save adds names (an unchanged set leaves the message and its focus alone);
+    - Task 7: the focus falls back after a re-render (a row's Scan, hidden unless hovered or focused, refuses the focus: its checkbox, a group's toggle, or the search box); Refresh gets the focus back after its read; an older catalogue read is dropped when a newer one has started; the waiting set and Discard's source of the fix round; `.admin-message.success > i` and `.error > i` in place of the plan's `i`;
+    - Step 5.9's "All 2 repositories" is "All 3" after Step 5.7's scan.
 
 **Remains**
-- The build (stage 5, subagent-driven), the PR review (stage 6), the merge (the owner's; PR 2 first: §9's landing order).
+- The whole-branch review of the build and its fix wave (this stage, after the Task 8 commit), then the PR review (stage 6), the merge (the owner's; PR 2, #162, first: spec §9's landing order).
 - The owner check of the catalogue (the "Owner check" section), before PR 3 merges.
 - At release (the owner's): the version and the changelog (Decision 24).
 
 **Open minors (not planned)**
 - A JSON body that is a string or `null` gets 400 "Body is not JSON" (body-parser's strict mode): it is JSON, not an object (rehearsal).
+- The routes' 503 and 500 answers are not reached in fixture mode (no 429 there): the glue check ran them once.
+- A Refresh's fresher catalogue is dropped when a Save's cached read overtakes it (the page then shows the older age until the next read).
+- A batch scan sends again a name a tick's own scan has in flight (a second request), and the first answer clears its "scanning...".
+- The focus on a row's Scan falls back to its checkbox at a re-render the user did not cause (the minute timer, a scan's answer).
+- A Save that empties the tracked set while the dashboard's panel is open drops the focus to the page (the panel closes, its button is disabled).
+- The scan progress never reads "Scanning N of N", and a second scan's start is not announced when its text equals the first one's.
+- (The final review may move some of these to Done; it updates this Status.)
 
 **By design**
 - A fixture Save holds in memory until the server stops (Decision 2); a repository the fixtures do not track at start has no pull request (Decision 12).
 - A scan reads the first 50 open pull requests of a repository (§6.6): a repository with more may miss a Jira project only its later pull requests mention.
 - With a tracked name the catalogue lacks, the admin page opens with an unsaved removal (Decision 16), so leaving it asks "Leave site?" until a Save drops the name (rehearsal).
 - A gear opened in a new tab (a middle click) stores no view: that admin page's "← Dashboard" leads to the bare dashboard (Decision 19).
+- The 90-day scan button sits on its own row under the toolbar (the plan's markup, rehearsed and compared with the mockup in stages 3 and 4; 2A's excerpt shows it beside the search box).
+- A scan's mappings of repositories not tracked stay in `tracked.json` after a Save (Decision 4: a scan maps any repository of the catalogue; the admin page shows them).

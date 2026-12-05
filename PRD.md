@@ -102,6 +102,10 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 - F1.2: Fetch only the repositories selected.
 - F1.3: Persist the selection in the URL (bare: everything tracked).
 - F1.4: Read the issue keys of the tracked Jira projects (`tracked.json`) in titles and branches.
+- F1.5: Choose the tracked repositories and Jira projects in an admin page, among the catalogue of the tokens (repositories grouped by Bitbucket project, Jira projects), with the linked ticks both ways.
+- F1.6: Scan a repository's open pull requests for the Jira projects they mention, on demand, the request count shown first, 100 repositories at most a scan.
+- F1.7: Save the tracked set to `tracked.json` while the server runs, the open tabs following at their next check.
+- F1.8: With nothing tracked, point to the admin page.
 
 **Acceptance Criteria:**
 - User can tick any tracked repository or Jira project in the banner panel and apply the change
@@ -364,12 +368,13 @@ The application integrates with a Jira workflow where:
 - **NFR-SEC6**: The server listens on the loopback addresses (127.0.0.1 and ::1) unless `PR_TREE_HOST` opens another one; it answers only requests whose `Host` is one of its own names (loopback names, the bound address, `PR_TREE_ALLOWED_HOSTS`), and refuses the `/api` requests a browser marks as sent by another site or by another port of the same host (`Sec-Fetch-Site: cross-site` or `same-site`)
 - **NFR-SEC7**: Every Bitbucket and Jira text, and every repository and Jira project name, reaches the page as text: through `escapeHtml` (`public/escape-html.js`, the one escape of the tree and of the filter options), `textContent` or DOM nodes. Only README.md and Bitbucket's rendered pull-request title and description are shown as HTML. The page loads no script, stylesheet or font from another origin (the libraries are vendored in `public/vendor/`); images do come from other origins: avatars and priority icons from Atlassian, and whatever a pull-request description shows
 - **NFR-SEC8**: Every answer of the app carries a Content-Security-Policy that allows scripts, stylesheets, fonts and requests from the dashboard itself only (no inline script, no `<style>` element, no eval; `style=` attributes are allowed, for the tables of Bitbucket's rendered descriptions), images from itself, `https:` and `data:`, and no plugin, `<base>`, form or framing; plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`; no `X-Powered-By`. Express's own error pages keep its stricter `default-src 'none'`
+- **NFR-SEC9**: The routes that change the server's state (`PUT /api/tracked`, `POST /api/scan`) take `Content-Type: application/json` only, 100 kB at most, refuse a request naming another page build than the server's (409), and match every name of the body against the catalogue
 
 ### 6.6 Maintainability
 - **NFR-M1**: Code must follow consistent naming conventions (camelCase)
 - **NFR-M2**: All API endpoints must have error handling with logging
 - **NFR-M3**: Configuration must be externalized from code
-- **NFR-M4**: Adding a repository or a Jira project must not require code changes (`tracked.json`)
+- **NFR-M4**: Adding a repository or a Jira project must not require code changes (the admin page, or `tracked.json`)
 
 ### 6.7 Compatibility
 - **NFR-C1**: Support Chrome, Firefox, Edge, Safari (latest 2 versions)
@@ -436,7 +441,7 @@ The application integrates with a Jira workflow where:
 ### 7.3 Data Model
 
 #### Tracked Configuration
-`tracked.json`, git-ignored, written at the first start from `projects.js` and read at each start (an invalid file stops the start with the reason):
+`tracked.json`, git-ignored, written at the first start (empty, or from a `projects.js` kept), changed by the admin page's Save, and read at each start (an invalid file stops the start with the reason):
 ```javascript
 {
   version: 1,
@@ -447,7 +452,7 @@ The application integrates with a Jira workflow where:
   }
 }
 ```
-The mappings (the Jira projects each repository's pull requests mention) grow by themselves as builds find new keys. A mapping may carry an optional `updatedAt` (ISO-8601): a mapping grown by a build has none, only PR 3's scan dates one, and the file keeps one already there.
+The mappings (the Jira projects each repository's pull requests mention) grow by themselves as builds find new keys. A mapping may carry an optional `updatedAt` (ISO-8601): a mapping grown by a build has none, only a scan dates one (`updatedAt` is written by a scan, which replaces the mapping), and the file keeps one already there.
 
 #### API Response Structure
 ```javascript
@@ -470,6 +475,8 @@ The mappings (the Jira projects each repository's pull requests mention) grow by
 - Selection data: 120 seconds (30 with `incomplete`), never past the first expiry of the repository entries it read, not kept when one expired during the build
 - A repository's open pull requests: 120 seconds, one entry shared by every selection that includes the repository
 - A Jira project's scrum boards: 1 hour
+- The catalogue of the admin page (the workspace's repositories, the site's Jira projects): 1 hour; Refresh reads it again
+- A selection entry's key carries the revision of the tracked Jira projects
 - Conflicts: kept on disk (`sync-cache.json`) across restarts; a result older than 90 days, or computed under another version of the conflict rule, is dropped the next time the file is written
 - SYNC statuses: the response is kept only when built during a rate-limit pause, until the pause ends; otherwise each load computes again (a load asked for while one runs shares it), each pull request's result read from `sync-cache.json` first
 - `sync-cache.json` keeps the complete results and the ones with too many files to check (they depend on the commits alone); a failure, or a result partial after a failure, is computed again at the next load
@@ -494,7 +501,10 @@ The mappings (the Jira projects each repository's pull requests mention) grow by
 |----------|--------|-----------|-------------|
 | `/api/version` | GET | None | Application version metadata |
 | `/api/tracked` | GET | None | The tracked repositories and Jira projects and the mappings |
-| `/api/pull-requests?repository=…&jira=…` | GET | 120s at most (30s with `incomplete`; never past its repository entries, not kept when one expired during the build: §7.4) | Comprehensive data of a selection, `mappings` outside the hash; `incomplete` names the parts a tolerated Jira failure left out (`parents`, `sprints`) |
+| `/api/catalogue` | GET | 1 hour (`?refresh=1` reads again) | The workspace's repositories (grouped by Bitbucket project) and the site's Jira projects, joined with the tracked set, for the admin page |
+| `/api/scan` | POST | None | The mapping (Jira projects mentioned by the first 50 open pull requests) of the repositories named, replaced and dated in `tracked.json` |
+| `/api/tracked` | PUT | None | Saves the tracked repositories and Jira projects to `tracked.json` |
+| `/api/pull-requests?repository=…&jira=…` | GET | 120s at most (30s with `incomplete`; never past its repository entries, not kept when one expired during the build: §7.4) | Comprehensive data of a selection, `tracked` (the body of `/api/tracked`) outside the hash; `incomplete` names the parts a tolerated Jira failure left out (`parents`, `sprints`) |
 | `/api/sync-statuses?repository=…` | GET | none (until the end of a rate-limit pause) | SYNC (conflict) status of every open pull request, loaded on demand; `stopped` is the reason the load was stopped after Bitbucket failed for 8 pull requests in a row (timeouts, network failures, unreadable answers, 5xx, 401, 403), `null` otherwise |
 | `/api/cache/stats` | GET | None | Cache statistics: node-cache's counters and `entries`, each key with its expiry (`expiresAt`, `null` when it never expires) |
 
@@ -503,6 +513,8 @@ During a rate-limit pause, `/api/pull-requests` answers 503 with `rateLimitedUnt
 Every `/api` answer carries `X-Page-Build`: a hash of the files of `public/` computed at start-up, so a tab running an earlier page knows it must be reloaded (F5.8).
 
 Every route answers 403 with `{ error }` to a `Host` that is not a name of the server, and every `/api` route to a request with `Sec-Fetch-Site: cross-site` or `same-site` (NFR-SEC6).
+
+`PUT /api/tracked` and `POST /api/scan` change the server's state and refuse, writing nothing: another site (403, the request guard), a `Content-Type` other than `application/json` (415), a request naming another page build than the server's (409), a body over 100 kB (413), a body that is not JSON or not of the shape expected (400), a name the catalogue does not hold (400, with the name). A scan during a rate-limit pause answers 503 with the repositories scanned before the 429; a catalogue read with `?refresh=1` during a pause answers 503, the cached one is served without it.
 
 ### 7.6 Logging Infrastructure
 
@@ -792,7 +804,7 @@ The following are explicitly **not** part of current requirements:
 - **Authorization**: Inherits Bitbucket/Jira permissions of configured user
 - **Input Validation**: Minimal (assumes trusted configuration)
 - **XSS Protection**: Escaping, not sanitization (NFR-SEC7): anyone with Jira write access can put `<script>` in a summary, so every such text is escaped. Nothing is sanitized; two sources are shown as HTML as they come: README.md in the help modal (`marked.parse`), a file of this repository, and the popover's pull-request title and description, Bitbucket's rendering of Markdown that anyone who can open a pull request writes. The second is safe only as long as Bitbucket's renderer drops raw HTML and script links: an assumption about a third party, not checked by this application; the Content-Security-Policy (NFR-SEC8) contains a failure of it: a script, an inline event handler or a `javascript:` link in that HTML does not run
-- **CSRF**: The `/api` requests a browser marks as sent by another site, or by another port of the same host, are refused (NFR-SEC6). They change no data of Bitbucket or Jira, but they do change the server's: a selection load or a SYNC load spends the Atlassian quota (a 429 pauses every Atlassian request of the dashboard for 10 minutes), and a SYNC load writes `sync-cache.json`
+- **CSRF**: The `/api` requests a browser marks as sent by another site, or by another port of the same host, are refused (NFR-SEC6). They change no data of Bitbucket or Jira, but they do change the server's: a selection load or a SYNC load spends the Atlassian quota (a 429 pauses every Atlassian request of the dashboard for 10 minutes), and a SYNC load writes `sync-cache.json`. A request that changes the server's state (`PUT /api/tracked`, `POST /api/scan`) also writes `tracked.json` (a Save, a scan's mappings): a form of another site cannot send one, since only JSON is accepted and JSON needs a preflight, which the guard refuses (NFR-SEC9)
 
 ### 14.3 Licensing
 - **Copyright**: François-Régis Jaunatre
