@@ -443,11 +443,11 @@ The application integrates with a Jira workflow where:
   repositories: ['repo-slug-1', 'repo-slug-2'],
   jiraProjects: ['PROJ1', 'PROJ2'],
   mappings: {
-    'repo-slug-1': { jiraProjects: ['PROJ1'], updatedAt: 'ISO-8601 timestamp' }
+    'repo-slug-1': { jiraProjects: ['PROJ1'] }
   }
 }
 ```
-The mappings (the Jira projects each repository's pull requests mention) grow by themselves as builds find new keys.
+The mappings (the Jira projects each repository's pull requests mention) grow by themselves as builds find new keys. A mapping may carry an optional `updatedAt` (ISO-8601): a mapping grown by a build has none, only PR 3's scan dates one, and the file keeps one already there.
 
 #### API Response Structure
 ```javascript
@@ -498,7 +498,7 @@ The mappings (the Jira projects each repository's pull requests mention) grow by
 | `/api/sync-statuses?repository=…` | GET | none (until the end of a rate-limit pause) | SYNC (conflict) status of every open pull request, loaded on demand; `stopped` is the reason the load was stopped after Bitbucket failed for 8 pull requests in a row (timeouts, network failures, unreadable answers, 5xx, 401, 403), `null` otherwise |
 | `/api/cache/stats` | GET | None | Cache statistics: node-cache's counters and `entries`, each key with its expiry (`expiresAt`, `null` when it never expires) |
 
-During a rate-limit pause, `/api/pull-requests` answers 503 with `rateLimitedUntil` when nothing is cached (`null` when the pause ended while the build waited), and its cached data with `rateLimitedUntil` otherwise (`null` outside a pause), and `/api/sync-statuses` answers with `rateLimited: true` and `rateLimitedUntil`. A selection naming a repository or Jira project not tracked gets a 404 `{ error: 'Not tracked', name }`, one naming no repository a 400, from both.
+During a rate-limit pause, `/api/pull-requests` answers 503 with `rateLimitedUntil` when nothing is cached (`null` when the pause ended while the build waited), and its cached data with `rateLimitedUntil` otherwise (`null` outside a pause), and `/api/sync-statuses` answers with `rateLimited: true` and `rateLimitedUntil`. A selection naming a repository or Jira project not tracked gets a 404 `{ error: 'Not tracked', name }` from both. `/api/pull-requests` answers 400 `{ error: 'No repository or Jira project' }` when it names neither (`?jira=PRDOSLC` alone is a valid selection); `/api/sync-statuses` reads repositories only (a `jira` parameter is ignored) and answers 400 `{ error: 'No repository' }` when none is named.
 
 Every `/api` answer carries `X-Page-Build`: a hash of the files of `public/` computed at start-up, so a tab running an earlier page knows it must be reloaded (F5.8).
 
