@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildDocumentTitle, isFindShortcut, loadReadme, partialDataTitle, themeToStore, SIDEBAR_STORAGE_KEY, THEME_STORAGE_KEY, WIDE_LAYOUT_QUERY } from '../public/app-shell.js';
 
-test('title without a project is the app name', () => {
-    assert.equal(buildDocumentTitle({ project: null, attentionCount: 0 }), 'Bitbucket Pull-Requests Tree');
+test('title without a view is the app name', () => {
+    assert.equal(buildDocumentTitle({ view: null, attentionCount: 0 }), 'Bitbucket Pull-Requests Tree');
 });
 
-test('title with a project puts the project first', () => {
-    assert.equal(buildDocumentTitle({ project: 'PROJ', attentionCount: 0 }), 'PROJ · Bitbucket Pull-Requests Tree');
+test('title with a view puts the view first', () => {
+    assert.equal(buildDocumentTitle({ view: 'All repositories', attentionCount: 0 }), 'All repositories · Bitbucket Pull-Requests Tree');
 });
 
 test('title with an attention count prefixes the count', () => {
-    assert.equal(buildDocumentTitle({ project: 'PROJ', attentionCount: 3 }), '(3) PROJ · Bitbucket Pull-Requests Tree');
+    assert.equal(buildDocumentTitle({ view: 'All repositories', attentionCount: 3 }), '(3) All repositories · Bitbucket Pull-Requests Tree');
 });
 
 test('Ctrl+F and Cmd+F are the find shortcut, in either case', () => {

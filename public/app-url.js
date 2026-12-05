@@ -1,7 +1,8 @@
 /**
- * The project and the filters as URL parameters: what the address bar shows,
+ * The filters as URL parameters: what the address bar shows,
  * what a shared link carries and what Back and Forward put back. Pure: nothing
  * here reads the page. Multi-selects use repeated parameters (?participant=A&participant=B).
+ * The selection of the view (`repository`, `jira`) is selection.js's.
  * The selected row of the tree (`selected`) is not a filter: the filter
  * writes keep it, and only a selection by the user writes it.
  */
@@ -25,19 +26,6 @@ export function filtersFromUrl(search) {
     for (const { key, urlParam, fromUrl, defaultValue } of singleValueFilters) filters[key] = fromUrl(params.get(urlParam)) ?? defaultValue;
     for (const { key, urlParam } of multiSelectFilters) filters[key] = params.getAll(urlParam);
     return filters;
-}
-
-/**
- * The project a query string names, when it is one of the given ones (the
- * projects the dropdown offers); null otherwise, so a stale link and an empty
- * name open no project.
- * @param {string} search - window.location.search, with or without the leading "?"
- * @param {string[]} projects - the project names offered
- * @returns {string | null}
- */
-export function projectFromUrl(search, projects) {
-    const project = new URLSearchParams(search).get('project');
-    return project && projects.includes(project) ? project : null;
 }
 
 // The filters each gap of a response (its `incomplete`, project-data.mjs) feeds:
@@ -66,22 +54,18 @@ export function filtersKeptOverGaps(filters, urlFilters, incomplete = []) {
 }
 
 /**
- * A copy of a URL carrying the project and the active filters, and none of
- * the previous ones (the former people parameters included); parameters that
- * are not filters are kept.
+ * A copy of a URL carrying the active filters, and none of the previous ones
+ * (the former people parameters included); parameters that are not filters
+ * are kept, except `project`, which no longer exists.
  * @param {URL} url - left untouched
- * @param {{ project: string | null, filters: object }} state - filters in the shape of defaultFilters()
+ * @param {{ filters: object }} state - filters in the shape of defaultFilters()
  * @returns {URL}
  */
-export function urlWithFilters(url, { project, filters }) {
+export function urlWithFilters(url, { filters }) {
     const result = new URL(url);
     const params = result.searchParams;
     filterUrlParams.forEach(param => params.delete(param));
-    if (project) {
-        params.set('project', project);
-    } else {
-        params.delete('project');
-    }
+    params.delete('project');
     const text = filters.text.trim();
     if (text !== '') params.set('q', text);
     for (const { key, urlParam } of multiSelectFilters) filters[key].forEach(value => params.append(urlParam, value));

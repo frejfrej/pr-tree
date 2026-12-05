@@ -28,3 +28,17 @@ export function removeStorage(key) {
         // Storage unavailable: nothing was remembered
     }
 }
+
+/** Every key of the storage starting with the prefix; none when the storage is unavailable */
+export function storageKeys(prefix) {
+    try {
+        const keys = [];
+        for (let index = 0; index < localStorage.length; index++) {
+            const key = localStorage.key(index);
+            if (key !== null && key.startsWith(prefix)) keys.push(key);
+        }
+        return keys;
+    } catch (error) {
+        return [];
+    }
+}

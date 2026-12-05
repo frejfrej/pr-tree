@@ -24,10 +24,10 @@ let treeKeyHandler = () => false;
 
 // ---------------------------------------------------------- document title
 
-export function buildDocumentTitle({ project, attentionCount }) {
+export function buildDocumentTitle({ view, attentionCount }) {
     const prefix = attentionCount > 0 ? `(${attentionCount}) ` : '';
-    const projectPart = project ? `${project} · ` : '';
-    return `${prefix}${projectPart}${APP_NAME}`;
+    const viewPart = view ? `${view} · ` : '';
+    return `${prefix}${viewPart}${APP_NAME}`;
 }
 
 export function updateDocumentTitle(state) {
