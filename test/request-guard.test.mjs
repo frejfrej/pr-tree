@@ -115,6 +115,18 @@ test('an /api request from another site gets a 403, whatever the case of the pat
     }
 });
 
+test('a write from another site gets a 403 like any /api request, PUT and POST included; from the same origin or with no header it passes (#160)', () => {
+    const { guard, logged } = guardWith();
+    for (const [method, path] of [['PUT', '/api/tracked'], ['POST', '/api/scan']]) {
+        for (const site of ['cross-site', 'same-site']) {
+            const result = run(guard, { method, path, site });
+            assert.deepEqual([result.passed, result.status, result.body], [false, 403, { error: 'Cross-site request refused' }], `${method} ${site}`);
+        }
+        for (const site of ['same-origin', undefined]) assert.equal(run(guard, { method, path, site }).passed, true, `${method} ${site}`);
+    }
+    assert.match(logged[0], /^Refused PUT \/api\/tracked: request from another site/);
+});
+
 test('the page, its files and README.md open from a link on another site', () => {
     const { guard } = guardWith();
     for (const path of ['/', '/app.js', '/README.md', '/apiary.html']) {

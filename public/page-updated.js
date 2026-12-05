@@ -57,13 +57,19 @@ function checkPageBuild(response) {
  * Every /api request of the page: the answer, or null when the page is stale
  * (the answer names another build, or an earlier one did and nothing is
  * sent). A null answer is not to be read: the banner already offers the reload.
+ * A read sends the URL alone. A write (any other method) names the build last
+ * read in its X-Page-Build header, so a server serving another page refuses it
+ * (409) and writes nothing; the 409's own header then makes the page stale.
+ * Before any answer it names none.
  * @param {string} url
- * @param {{ fetch?: typeof fetch }} [options]
+ * @param {{ fetch?: typeof fetch, method?: string, headers?: Object<string, string>, body?: string }} [options]
  * @returns {Promise<Response|null>} rejects as fetch does on a network failure
  */
-export async function apiFetch(url, { fetch: send = (...args) => fetch(...args) } = {}) {
+export async function apiFetch(url, { fetch: send = (...args) => fetch(...args), method = 'GET', headers = {}, body } = {}) {
     if (pageBuild.stale) return null;
-    const response = await send(url);
+    const response = method === 'GET'
+        ? await send(url)
+        : await send(url, { method, headers: pageBuild.loaded ? { ...headers, [pageBuildHeader]: pageBuild.loaded } : headers, body });
     return checkPageBuild(response) ? null : response;
 }
 

@@ -279,7 +279,7 @@ test('the help is a dialog the browser makes modal: focus moved in, page behind 
 
 test('every /api answer names the build of the page served, a 404 included; the page files do not (#125)', async () => {
     const build = pageBuildOf(path.join(root, 'public'));
-    for (const route of ['version', 'tracked', 'cache/stats', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
+    for (const route of ['version', 'tracked', 'catalogue', 'cache/stats', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
         const response = await fetch(`${baseUrl}/api/${route}`);
         await response.arrayBuffer();
         assert.equal(response.headers.get(pageBuildHeader), build, route);
@@ -326,12 +326,12 @@ test('the sync statuses of the fixtures have the documented shapes', async () =>
     }
 });
 
-test('the pull requests of a selection have the documented shape, the mappings of /api/tracked, and the same dataHash on a second call', async () => {
+test('the pull requests of a selection have the documented shape, the tracked set of /api/tracked, and the same dataHash on a second call', async () => {
     const response = await fetch(`${baseUrl}/api/pull-requests?${secollab}`);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /^application\/json/);
     const data = await response.json();
-    assert.deepEqual(Object.keys(data).sort(), ['dataHash', 'incomplete', 'jiraIssuesDetails', 'jiraIssuesMap', 'jiraSiteName', 'lastRefreshTime', 'mappings', 'orphanedIssues', 'pullRequests', 'rateLimitedUntil', 'sprintIssues', 'sprints']);
+    assert.deepEqual(Object.keys(data).sort(), ['dataHash', 'incomplete', 'jiraIssuesDetails', 'jiraIssuesMap', 'jiraSiteName', 'lastRefreshTime', 'orphanedIssues', 'pullRequests', 'rateLimitedUntil', 'sprintIssues', 'sprints', 'tracked']);
     assert.ok(!Number.isNaN(Date.parse(data.lastRefreshTime)), 'lastRefreshTime is a date');
     assert.equal(data.rateLimitedUntil, null, 'no pause in fixture mode');
     assert.deepEqual(data.incomplete, [], 'the fixtures have no gap');
@@ -348,7 +348,7 @@ test('the pull requests of a selection have the documented shape, the mappings o
     // Cached for two minutes: the second call is the same data
     const again = await (await fetch(`${baseUrl}/api/pull-requests?${secollab}`)).json();
     assert.equal(again.dataHash, data.dataHash);
-    assert.deepEqual(data.mappings, (await (await fetch(`${baseUrl}/api/tracked`)).json()).repositories);
+    assert.deepEqual(data.tracked, await (await fetch(`${baseUrl}/api/tracked`)).json());
 });
 
 test('the fixture server serves the issue links of the SECOLLAB issues', async () => {
@@ -391,6 +391,106 @@ test('a selection of Jira projects only answers their sprints and orphaned issue
     }
 });
 
+test('the catalogue of fixture mode: the tracked repositories and three more in two Bitbucket projects, five Jira projects, each with its tracked state and mapping; kept, read again on demand (#160)', async () => {
+    const body = await (await fetch(`${baseUrl}/api/catalogue`)).json();
+    assert.deepEqual(Object.keys(body).sort(), ['jiraProjects', 'missing', 'readAt', 'repositories']);
+    assert.deepEqual(body.repositories.filter(repository => !repository.tracked).map(repository => repository.name), ['products.oslc.samples', 'products.secollab.docs', 'products.secollab.server']);
+    assert.deepEqual([...new Set(body.repositories.map(repository => repository.project.key))].sort(), ['SEC_CORE', 'SEC_EILD_OSLC']);
+    assert.deepEqual(body.jiraProjects.map(project => [project.key, project.tracked]), [['DOCS', false], ['PRDOSLC', true], ['SECOLLAB', true], ['WEBCMN', true], ['WEBOSLC', false]]);
+    assert.deepEqual(body.repositories.find(repository => repository.name === 'products.web.oslc').mapping, { jiraProjects: ['PRDOSLC', 'WEBCMN'] });
+    assert.equal(body.repositories.find(repository => repository.name === 'products.secollab.docs').mapping, null);
+    assert.deepEqual(body.missing, { repositories: [], jiraProjects: [] });
+    assert.equal((await (await fetch(`${baseUrl}/api/catalogue`)).json()).readAt, body.readAt, 'kept');
+    await new Promise(resolve => setTimeout(resolve, 5));
+    assert.ok((await (await fetch(`${baseUrl}/api/catalogue?refresh=1`)).json()).readAt > body.readAt, 'read again');
+});
+
+test('a scan reads the Jira projects of each repository given and dates its mapping; a name outside the catalogue, none or over 100 is refused (#160)', async () => {
+    const response = await writeJson('POST', 'scan', { repositories: ['products.oslc.samples', 'products.secollab.docs', 'products.oslc.samples'] });
+    assert.equal(response.status, 200);
+    const { scanned, failed } = await response.json();
+    assert.deepEqual(failed, []);
+    assert.deepEqual(Object.keys(scanned).sort(), ['products.oslc.samples', 'products.secollab.docs']);
+    assert.deepEqual([scanned['products.oslc.samples'].jiraProjects, scanned['products.secollab.docs'].jiraProjects], [['PRDOSLC', 'WEBOSLC'], []]);
+    assert.ok(!Number.isNaN(Date.parse(scanned['products.oslc.samples'].updatedAt)));
+    const catalogue = await (await fetch(`${baseUrl}/api/catalogue`)).json();
+    assert.deepEqual(catalogue.repositories.find(repository => repository.name === 'products.oslc.samples').mapping, scanned['products.oslc.samples']);
+    for (const [body, error] of [
+        [{ repositories: ['products.gone'] }, { error: 'Not in the catalogue', name: 'products.gone' }],
+        [{ repositories: ['constructor'] }, { error: 'Not in the catalogue', name: 'constructor' }],
+        [{ repositories: ['toString'] }, { error: 'Not in the catalogue', name: 'toString' }],
+        [{ repositories: ['../products.oslc'] }, { error: 'Not in the catalogue', name: '../products.oslc' }],
+        [{ repositories: ['products.oslc?x'] }, { error: 'Not in the catalogue', name: 'products.oslc?x' }],
+        [{ repositories: [] }, { error: 'From 1 to 100 repository names' }],
+        [{ repositories: Array.from({ length: 101 }, () => 'products.oslc') }, { error: 'From 1 to 100 repository names' }],
+        [{ repositories: 'products.oslc' }, { error: 'From 1 to 100 repository names' }],
+        [[], { error: 'From 1 to 100 repository names' }]
+    ]) {
+        const refused = await writeJson('POST', 'scan', body);
+        assert.deepEqual([refused.status, await refused.json()], [400, error], JSON.stringify(body).slice(0, 60));
+    }
+});
+
+test('the write routes take JSON only, from a page of the build served, 100 kB at most, names of the catalogue only; each refusal is JSON and writes nothing (#160)', async () => {
+    const before = await (await fetch(`${baseUrl}/api/tracked`)).json();
+    const save = JSON.stringify({ repositories: ['products.oslc'], jiraProjects: ['PRDOSLC'] });
+    const json = { 'Content-Type': 'application/json' };
+    for (const [method, route] of [['PUT', '/api/tracked'], ['POST', '/api/scan']]) {
+        for (const type of [undefined, 'text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x']) {
+            const response = await rawRequest(method, route, type ? { 'Content-Type': type } : {}, save);
+            assert.deepEqual([response.status, JSON.parse(response.body)], [415, { error: 'JSON only' }], `${method} ${type}`);
+        }
+        const stale = await rawRequest(method, route, { ...json, [pageBuildHeader]: '0000000000000000' }, save);
+        assert.deepEqual([stale.status, JSON.parse(stale.body)], [409, { error: 'Page build' }], method);
+        assert.equal(stale.headers[pageBuildHeader.toLowerCase()], pageBuildOf(path.join(root, 'public')));
+        const broken = await rawRequest(method, route, json, '{ "repositories": [');
+        assert.deepEqual([broken.status, JSON.parse(broken.body)], [400, { error: 'Body is not JSON' }], method);
+        const large = await rawRequest(method, route, json, JSON.stringify({ repositories: ['x'.repeat(101 * 1024)] }));
+        assert.deepEqual([large.status, JSON.parse(large.body)], [413, { error: 'Body over 100 kB' }], method);
+        assert.equal((await rawRequest(method, route, { ...json, 'Sec-Fetch-Site': 'cross-site' }, save)).status, 403, method);
+    }
+    for (const [body, error] of [
+        [{ repositories: 'products.oslc', jiraProjects: [] }, { error: 'repositories and jiraProjects must be lists of names' }],
+        [{ repositories: ['products.oslc', 7], jiraProjects: [] }, { error: 'repositories and jiraProjects must be lists of names' }],
+        [{ repositories: ['products.gone'], jiraProjects: [] }, { error: 'Not in the catalogue', name: 'products.gone' }],
+        [{ repositories: ['toString'], jiraProjects: [] }, { error: 'Not in the catalogue', name: 'toString' }],
+        [{ repositories: [], jiraProjects: ['__proto__'] }, { error: 'Not in the catalogue', name: '__proto__' }]
+    ]) {
+        const refused = await writeJson('PUT', 'tracked', body);
+        assert.deepEqual([refused.status, await refused.json()], [400, error], JSON.stringify(body));
+    }
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/tracked`)).json(), before);
+});
+
+test('a save changes the tracked set at once: the next build reads the keys of the Jira projects tracked now, a name no longer tracked gets a 404, each answer carries the tracked set (#160)', async () => {
+    const before = await (await fetch(`${baseUrl}/api/tracked`)).json();
+    const keysOf = data => Object.values(data.jiraIssuesMap).flat();
+    const common = await (await fetch(`${baseUrl}/api/pull-requests?repository=products.web.common`)).json();
+    assert.ok(keysOf(common).some(key => key.startsWith('WEBCMN-')));
+    try {
+        const saved = await writeJson('PUT', 'tracked', { repositories: before.repositories.map(repository => repository.name), jiraProjects: ['PRDOSLC', 'SECOLLAB'] });
+        assert.equal(saved.status, 200);
+        const body = await saved.json();
+        assert.deepEqual(body, await (await fetch(`${baseUrl}/api/tracked`)).json());
+        assert.deepEqual(body.jiraProjects, ['PRDOSLC', 'SECOLLAB']);
+        const after = await (await fetch(`${baseUrl}/api/pull-requests?repository=products.web.common`)).json();
+        assert.deepEqual(keysOf(after).filter(key => key.startsWith('WEBCMN-')), [], 'not the answer cached before the save');
+        assert.notEqual(after.dataHash, common.dataHash);
+        assert.deepEqual(after.tracked, body);
+        const gone = await fetch(`${baseUrl}/api/pull-requests?repository=products.web.common&jira=WEBCMN`);
+        assert.deepEqual([gone.status, await gone.json()], [404, { error: 'Not tracked', name: 'WEBCMN' }]);
+        const fewer = await writeJson('PUT', 'tracked', { repositories: ['products.oslc', 'products.oslc.samples'], jiraProjects: ['PRDOSLC', 'WEBOSLC'] });
+        assert.deepEqual((await fewer.json()).repositories.map(repository => repository.name), ['products.oslc', 'products.oslc.samples']);
+        assert.equal((await fetch(`${baseUrl}/api/pull-requests?repository=products.web.common`)).status, 404);
+        const added = await (await fetch(`${baseUrl}/api/pull-requests?repository=products.oslc.samples&jira=WEBOSLC`)).json();
+        assert.deepEqual(added.pullRequests, [], 'the fixtures generate no pull request for a repository they do not track at start');
+    } finally {
+        const restored = await writeJson('PUT', 'tracked', { repositories: before.repositories.map(repository => repository.name), jiraProjects: before.jiraProjects });
+        assert.equal(restored.status, 200);
+    }
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/tracked`)).json(), before);
+});
+
 test('fixture mode neither reads nor writes tracked.json', () => {
     const file = path.join(root, 'tracked.json');
     assert.equal(existsSync(file) && statSync(file).mtimeMs, trackedBefore);
@@ -424,6 +524,21 @@ function rawGet(urlPath, headers) {
         request_.end();
     });
 }
+
+// A request with a method, headers and a body of our choosing (fetch adds a Content-Type of its own to a string body)
+function rawRequest(method, urlPath, headers = {}, body = undefined) {
+    return new Promise((resolve, reject) => {
+        const port = new URL(baseUrl).port;
+        const request_ = request({ host: '127.0.0.1', port, method, path: urlPath, headers: { Host: `localhost:${port}`, ...headers } }, response => {
+            let text = '';
+            response.on('data', chunk => { text += chunk; });
+            response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: text }));
+        });
+        request_.on('error', reject);
+        request_.end(body);
+    });
+}
+const writeJson = (method, route, body) => fetch(`${baseUrl}/api/${route}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 test('a request addressed to another host name gets a 403 on every route: a DNS-rebinding page reads nothing (#98)', async () => {
     const port = new URL(baseUrl).port;

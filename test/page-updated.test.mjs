@@ -92,6 +92,34 @@ test('apiFetch rejects as fetch does on a network failure, and the page stays fr
     assert.equal(pageIsStale(), false);
 });
 
+test('apiFetch: a write sends its method, headers and body with the build last read; before any answer it sends none; a read sends the URL alone, as before (#160)', async t => {
+    t.after(resetPageBuild);
+    withDocument(t, fakeIndicator());
+    const sent = [];
+    const fetch = async (...args) => { sent.push(args); return answer('aaaa'); };
+    const headers = { 'Content-Type': 'application/json' };
+    const body = JSON.stringify({ repositories: [], jiraProjects: [] });
+    await apiFetch('/api/tracked', { method: 'PUT', headers, body, fetch });
+    await apiFetch('/api/catalogue', { fetch });
+    await apiFetch('/api/scan', { method: 'POST', headers, body, fetch });
+    assert.deepEqual(sent, [
+        ['/api/tracked', { method: 'PUT', headers, body }],
+        ['/api/catalogue'],
+        ['/api/scan', { method: 'POST', headers: { ...headers, [pageBuildHeader]: 'aaaa' }, body }]
+    ]);
+});
+
+test('apiFetch: a write the server refuses for another build makes the page stale and gives null (#160)', async t => {
+    t.after(resetPageBuild);
+    const elements = fakeIndicator();
+    withDocument(t, elements);
+    const server = fakeFetch('aaaa', 'bbbb');
+    await apiFetch('/api/catalogue', server);
+    assert.equal(await apiFetch('/api/tracked', { method: 'PUT', body: '{}', fetch: server.fetch }), null);
+    assert.equal(pageIsStale(), true);
+    assert.equal(elements.indicator.hidden, false);
+});
+
 test('the reload button reloads the page', t => {
     const elements = fakeIndicator();
     withDocument(t, elements);
