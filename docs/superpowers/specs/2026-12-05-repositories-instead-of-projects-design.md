@@ -697,10 +697,19 @@ The plan of PR 1 (`docs/superpowers/plans/2026-12-05-repository-cache.md`,
 stage 3, unattended) changed two passages; its Decisions say why:
 - §6.2: the sprint field is looked up lazily, the lookup shared; a field
   whose values list none of the sprints searched is dropped until a
-  restart (Decisions 2 and 3; 3 is open for the plan review).
+  restart (Decisions 2 and 3; 3 was open for the plan review, which
+  kept it: *changed on 2026-12-05, plan review*).
 - §6.9: PR 1 also updates PRD §7.4 and F8.5 and two CLAUDE.md lines
   (Decision 7).
 
 It also settled §8's first point: the cache reaches a build as an
 argument, `getCachedProjectData` handing it the entries, not through the
 factory of `project-data.mjs` (Decision 1).
+
+*Changed on 2026-12-05 (plan review of PR 1)*: Decision 3 kept (a
+misread sprint field is dropped until a restart: its worst case is
+today's request count, where a per-build fallback would send more);
+Decision 4 kept for PR 1 (repositories read one after the other), and
+PR 2's plan decides whether a selection reads its repositories in
+parallel. PR 1 is not split. §6.1's "the first repository entry it
+read expires" means the earliest expiry among the entries read.
