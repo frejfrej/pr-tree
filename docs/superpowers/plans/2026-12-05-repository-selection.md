@@ -1278,7 +1278,7 @@ With `Runtime.enable` and `Log.enable` on the connection, both measured 8 to 10 
 
 ## Status
 
-Updated 2026-12-05 (stage 5: build, final review, its fix wave, the checks after it; PR 2 opened to `master`).
+Updated 2026-12-05 (stage 6: the PR review against `master`, its two test fixes; before it, stage 5: build, final review, its fix wave, the checks after it; PR 2 opened to `master`).
 
 **Done**
 - Mockups chosen by the owner (2026-12-05), on two batches: the first (two multi-selects, six questions) was turned down ("I want to select both at the same time / in the same UI"). From the second the owner chose one banner panel, then removed its "All · None" and its "Select all", and answered the rest: Apply and Cancel, "vice versa", a message for the empty state, "All repositories". See "Chosen design"; spec §6.5 "Changed on 2026-12-05 (owner, mockups)".
@@ -1342,9 +1342,23 @@ Updated 2026-12-05 (stage 5: build, final review, its fix wave, the checks after
   - the filter pass at the SECOLLAB selection (112 rows, three runs): medians participants / sprint / fix version 0.70 / 0.60 / 0.60 in each run, within ±0.2 ms of the baseline;
   - no CSP violation; one `console.error`, the unresolved 404's own log line.
 - `npm test` at the end: 528 tests, 526 pass, 2 skipped, 0 fail (the plan said 526: the fix wave's two tests of the empty pane). PR 2 opened to `master` with `Fixes #159`.
+- PR review (stage 6, 2026-12-05, unattended; a fresh session that did not write the code, against `master` at c9006d6). 0 Critical, 1 Important, 1 Minor, both gaps in tests; the code needed no change.
+  - Each Review Focus item checked deliberately with 33 mutations in a throwaway clone, each applied alone and its tests run. 28 were caught at once; the five that survived were in the tests of Review Focus 1 and 3:
+    - Important (finding 1): the tests of the mappings passed with the write queue removed, with the whole memory written over the file (a mapping removed by hand came back), and with the memory updated only after the write (the answer of the build that found a mapping would lack it; index.mjs relies on it).
+    - Minor (finding 2): the test of a selection whose repository entry expired during its build ended 5 s past the expiry, so removing `keep: false`, or loosening `< 1` to `< 0`, passed. A build ending in its entry's last second gives a TTL of 0, which node-cache reads as "never expires".
+  - Both fixed in 147191f `test: the mappings written one after the other, a hand removal kept, the answer's mapping, a build ending in its entry's last second`. The concurrent test holds the first write at its rename, a mapping removed by hand stays removed, the mapping is read from memory before the write is awaited, and a build ending in its entry's last second is not kept. Each assertion failed first against its mutation and passes on the code. Scoped re-review (a fresh Sonnet subagent, 147191f only): no finding. Each mutation fails exactly the assertion written for it, the tracked tests ran 30 times with no failure, nothing in the passing path depends on timing, and `npm test` gave 529 / 527 / 2 skipped / 0 fail.
+  - Run on the built code, beyond the build's checks:
+    - pitfalls 9 and 10 in headless Chrome over CDP, 8 of 8: Apply pushes one entry and keeps `q=`; Back and Forward push none; a late answer of a replaced load is dropped, A → B → A included (the first answer of A, truncated, came in during the second load of A and was not rendered);
+    - Decision 18's glue end to end, on the non-fixture server with `fetch` replaced by a preload answering from the fixture world (no request left the machine): the first answer carries the mapping its build grew, and `tracked.json` gets it without `updatedAt`; two first loads at once both reach the file; the SYNC route lists nothing within 120 s;
+    - Decision 12 on real code paths: `tracked.json` lost `products.oslc`, the server restarted, and each tab's check met the 404. An explicit tab replaced its entry with `?repository=products.web.oslc&jira=PRDOSLC` (10 rows, no push); a bare tab loaded again (117 rows) and stayed bare;
+    - the owner's first start with a pre-PR 2 `config.js` and no `tracked.json` (the file written, 6 repositories, 3 Jira projects, nothing sent), and an invalid `tracked.json` (`"../secrets"`: exit 1, the file untouched);
+    - the CRLF of the five files kept.
+  - Not checked: the real Bitbucket and Jira (the glue ran against a fake); the page's unresolved 404 on real code paths (it needs a server that disagrees with its own `/api/tracked`; the build checked it with `fetch` faked); the filter pass (no page file changed in this stage, so the build's figures stand).
+  - No issue filed: both findings were fixed.
+  - `npm test` after it: 529 tests, 527 pass, 2 skipped, 0 fail (+1: the hand-removal test).
 
 **Remains**
-- The PR review (stage 6, against `master`), then the merge of PR 2 (the owner's).
+- The merge of PR 2 (the owner's).
 - PR 3 (#160): the admin page, the catalogue, the mapping scan.
 - PR 3's plan: a tracked set changed by a restart reaches an open tab only through `mappings` (repositories), never `jiraProjects`: the answers or the 404 path should refresh the whole tracked body (final review, Minor 2).
 - At release (the owner's): the version and the changelog (Decision 15).
