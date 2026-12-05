@@ -1,4 +1,4 @@
-import { createJiraIssuesMap, missingParentKeys, assembleProjectData } from './project-assembly.mjs';
+import { createJiraIssuesMap, issueKeysOf, jiraProjectOf, missingParentKeys, assembleProjectData } from './project-assembly.mjs';
 import { RateLimitError } from './atlassian-fetch.mjs';
 import { createLimiter } from './limiter.mjs';
 
@@ -23,7 +23,8 @@ import { createLimiter } from './limiter.mjs';
  * builds that need it at once. A Jira project's boards are read through their
  * entry too (kept one hour by the cache), the active sprints at each build,
  * and the issues of all the active sprints in one search when the sprint field
- * is known (one search per sprint otherwise).
+ * is known (one search per sprint otherwise). The scan of the admin page reads
+ * the first page of a repository's titles and branches through the same limiter.
  */
 
 // The fetchers that keep the build going after a failed request still let a
@@ -242,6 +243,27 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
             log.access(`Retrieved ${pullRequests.length} pull requests for repository: ${repoName}`);
             log.performance(`Repository ${repoName}: ${pullRequests.length} pull requests, ${pages} pages - Duration: ${Date.now() - startTime}ms`);
             return pullRequests;
+        });
+    }
+
+    // The Jira projects named by the first 50 open pull requests of a repository
+    // (titles and branches only): one request, in one slot of the listings
+    function scanRepository(repoName, jiraRegex) {
+        return listingsLimiter(async () => {
+            const startTime = Date.now();
+            let values = 0;
+            try {
+                const data = await bitbucketJson(`https://api.bitbucket.org/2.0/repositories/${workspace}/${repoName}/pullrequests?state=OPEN&pagelen=50&fields=values.title,values.source.branch.name`);
+                const pullRequests = data.values ?? [];
+                values = pullRequests.length;
+                const projects = new Set(pullRequests.flatMap(pullRequest => issueKeysOf(pullRequest, jiraRegex).map(jiraProjectOf)));
+                return [...projects].sort();
+            } catch (error) {
+                if (!(error instanceof RateLimitError)) log.error(`Error scanning ${repoName}: ${error.message}`);
+                throw error;
+            } finally {
+                log.performance(`Scan of ${repoName}: ${values} pull requests read - Duration: ${Date.now() - startTime}ms`);
+            }
         });
     }
 
@@ -589,6 +611,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     return {
         buildSelectionData,
         listRepositoryPullRequests,
+        scanRepository,
         fetchPullRequests,
         fetchJiraIssuesDetails,
         fetchParentIssues,
