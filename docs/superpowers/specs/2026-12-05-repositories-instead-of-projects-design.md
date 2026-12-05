@@ -266,7 +266,12 @@ Anti-goals (any of these makes it a failure, even if it works):
 - **An unreadable or invalid `tracked.json`** stops the start with the
   file name and the reason, and is never overwritten (*changed on
   2026-12-05, spec review*). Invalid means not JSON, not the shape
-  above, or another `version`. Before PR 3 the file is edited by hand,
+  above, or another `version`. *Changed on 2026-12-05 (plan of PR 2,
+  Decision 4)*: a name that is not a repository slug
+  (`^[A-Za-z0-9._-]+$`) or a Jira project key (`^[A-Z][A-Z0-9_]*$`)
+  makes the file invalid too, since the names reach Atlassian URLs;
+  and the file is written at the first start, not at the first
+  mapping growth. Before PR 3 the file is edited by hand,
   so a typo is likely. A mapping write that finds the file invalid when
   it reads it again (a hand edit half saved) skips the write, logged,
   and the next mapping growth writes again.
@@ -367,6 +372,35 @@ Anti-goals (any of these makes it a failure, even if it works):
     pitfall 16);
   - an empty selection does not read "Show all" (`emptyText` in
     multi-select.js).
+
+  *Changed on 2026-12-05 (owner, mockups)*: the owner turned down the
+  two multi-selects ("I want to select both at the same time / in the
+  same UI") and chose, on a second batch:
+  - **One control:** one button in the banner, where the project was,
+    whose text says what is shown ("3 of 6 repositories · All 3 Jira
+    projects"). It opens one panel with a search box over both lists,
+    the two lists side by side ("Repositories", each with the Jira
+    projects its mapping names in grey; "Jira projects"), and a footer
+    with "Clear all", "Cancel" and "Apply". There is no "Select all"
+    and no per-list "All · None" (the owner removed both). It is a
+    component of its own, not `multi-select.js`.
+  - **Applied on Apply:** one history entry and one load per edit;
+    Cancel, Escape, a click outside or the button closes the panel and
+    drops the edit.
+  - **Ticking a Jira project ticks the repositories that mention it**
+    ("vice versa", as in the admin), which replaces "a Jira project ticks
+    and unticks alone" below. Unticking one unticks nothing else. A tick
+    goes one step: the repositories it ticks tick no further Jira
+    project. The items a tick changed are highlighted in the panel.
+  - **Nothing ticked:** a message, "Choose repositories or Jira projects
+    to display their pull requests", with no button; the button reads
+    "Nothing selected".
+  - **Title:** "All repositories" when every repository is ticked, as
+    well as the name of one and "N repositories" (below).
+
+  The design is on `.superpowers/brainstorm/42985-1796453621/content/selection-final-v3.html`
+  in PR 2's worktree; PR 2's plan, `docs/superpowers/plans/2026-12-05-repository-selection.md`,
+  details it (its "Chosen design" and Decisions 7 and 16).
 - **Linked lists (ruling 4):**
   - ticking a repository ticks the tracked Jira projects its mapping
     names;
@@ -713,3 +747,34 @@ Decision 4 kept for PR 1 (repositories read one after the other), and
 PR 2's plan decides whether a selection reads its repositories in
 parallel. PR 1 is not split. §6.1's "the first repository entry it
 read expires" means the earliest expiry among the entries read.
+
+## 13. Changed on 2026-12-05 (PR 2's mockups and plan)
+
+The owner chose PR 2's control on two batches of mockups (stage 3 of
+PR 2): one banner panel editing both lists at once, applied on Apply,
+"vice versa" in the view too, no "Select all". §6.5 carries it
+("Changed on 2026-12-05 (owner, mockups)").
+
+PR 2's plan (`docs/superpowers/plans/2026-12-05-repository-selection.md`)
+settled, in its Decisions:
+- PR 1's Decision 4 for selections: the repositories of a selection
+  are read in parallel, at most 4 listings at once (Decision 1, open
+  for the plan review);
+- whether PR 2 splits: not recommended (Decision 2, open);
+- §6.3: the name patterns and the write at the first start (Decision 4);
+- §6.3: a mapping grown by a build carries no `updatedAt`, which only
+  PR 3's scan writes (Decision 6);
+- §6.7: the fixture tables, read off the real logs: the 13 orphaned
+  issues are SECOLLAB's, and the sprint issue counts per sprint and
+  Jira project add up to today's SECOLLAB counts (Decision 8);
+- §6.7, the seeds: the fixtures generate one world of everything
+  tracked, and a selection is a slice of it (Decision 9). The links
+  are drawn once over that world (`links-<scale>`), not per repository
+  or Jira project, and still do not depend on the selection. A
+  repository keeps today's seed, `repo-<name>` (the scale multiplies
+  its count), so its pull requests are today's;
+- §6.5, the pruning: the root-branch keys of a repository no longer
+  tracked are not pruned (Decision 10). A root-branch key names the
+  source repository, which for a fork is never tracked, and pruning it
+  would drop a fork's fold at every render. The pull-request keys of
+  such a repository are pruned, as §6.5 says.
