@@ -365,7 +365,7 @@ test('a project name inherited from Object.prototype is an unknown project too (
     }
 });
 
-test('the cache statistics answer the five counters of node-cache', async () => {
+test('the cache statistics answer the five counters of node-cache and each entry with its expiry', async () => {
     const response = await fetch(`${baseUrl}/api/cache/stats`);
     assert.equal(response.status, 200);
     const stats = await response.json();

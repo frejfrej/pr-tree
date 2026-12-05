@@ -553,8 +553,9 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
      * commits moved since the last build that showed it, whichever project that
      * build was for. The repositories are read through `entries`: the cache's,
      * shared by every project listing them (cache.mjs), or each read afresh
-     * when none are given; so are the boards of the Jira projects. The hash covers the counts, so a count that changes
-     * (a failed one fetched again) is rendered.
+     * when none are given; so are the boards of the Jira projects. The hash
+     * covers the counts, so a count that changes (a failed one fetched again)
+     * is rendered.
      * The parts left out by a tolerated Jira failure are named in `incomplete`
      * (cache.mjs keeps such a response for a short time only); the hash covers
      * them, so the page follows a change of completeness alone

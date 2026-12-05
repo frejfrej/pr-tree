@@ -492,7 +492,7 @@ The application integrates with a Jira workflow where:
 |----------|--------|-----------|-------------|
 | `/api/version` | GET | None | Application version metadata |
 | `/api/projects` | GET | 300s | List of configured projects |
-| `/api/pull-requests/:project` | GET | 120s (30s with `incomplete`) | Comprehensive project data; `incomplete` names the parts a tolerated Jira failure left out (`parents`, `sprints`) |
+| `/api/pull-requests/:project` | GET | 120s at most (30s with `incomplete`; capped by its repository entries, never under 30s: §7.4) | Comprehensive project data; `incomplete` names the parts a tolerated Jira failure left out (`parents`, `sprints`) |
 | `/api/sync-statuses/:project` | GET | none (until the end of a rate-limit pause) | SYNC (conflict) status of every open pull request, loaded on demand; `stopped` is the reason the load was stopped after Bitbucket failed for 8 pull requests in a row (timeouts, network failures, unreadable answers, 5xx, 401, 403), `null` otherwise |
 | `/api/cache/stats` | GET | None | Cache statistics: node-cache's counters and `entries`, each key with its expiry (`expiresAt`, `null` when it never expires) |
 
