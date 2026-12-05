@@ -203,13 +203,15 @@ export function treeRelatedPullRequests(pullRequests, jiraIssuesMap) {
 /**
  * The tree as an HTML string: one block per repository, its root branches and
  * the pull requests nested under their parents, most recently updated first.
- * Ends with the hidden no-match message the filter pass shows when needed.
+ * Ends with the hidden no-match message the filter pass shows when needed,
+ * when there is a row to filter: a pull request, or an orphaned issue.
  * `linkPhrases`: the phrases of the issue links drawn under each issue (the
  * Links setting), none by default; `related`: treeRelatedPullRequests of
  * these pull requests, which app.js builds once for the tree and the
- * orphaned issues, built here when not given.
+ * orphaned issues, built here when not given; `hasOrphanedIssues`: the
+ * orphaned issues section follows (a Jira-only selection has nothing else).
  */
-export function renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, jiraSiteName, { linkPhrases = [], related = treeRelatedPullRequests(pullRequests, jiraIssuesMap) } = {}) {
+export function renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, jiraSiteName, { linkPhrases = [], related = treeRelatedPullRequests(pullRequests, jiraIssuesMap), hasOrphanedIssues = false } = {}) {
     const pullRequestsByRepo = pullRequestsByRepository(pullRequests);
 
     let html = '';
@@ -232,8 +234,9 @@ export function renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetail
         `;
     }
 
-    // Shown by the filter pass while every repository is hidden
-    if (Object.keys(pullRequestsByRepo).length > 0) {
+    // Shown by the filter pass while every repository is hidden, or with no
+    // repository, while every orphaned issue is
+    if (Object.keys(pullRequestsByRepo).length > 0 || hasOrphanedIssues) {
         html += `
             <div class="state-message tree-no-match" hidden>
                 <i class="fas fa-filter" aria-hidden="true"></i>

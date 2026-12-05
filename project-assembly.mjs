@@ -109,7 +109,7 @@ export function calculateHash(data) {
 }
 
 /**
- * The response of /api/pull-requests/:project without its lastRefreshTime:
+ * The response of /api/pull-requests for a selection, without its lastRefreshTime:
  * the fix versions inherited over the linked issues, the orphaned issues then
  * the parents (in place), the parents appended to the details, the hash.
  * The parts are returned as given, not copied: the caller owns them.

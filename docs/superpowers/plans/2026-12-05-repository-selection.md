@@ -1278,7 +1278,7 @@ With `Runtime.enable` and `Log.enable` on the connection, both measured 8 to 10 
 
 ## Status
 
-Updated 2026-12-05 (stage 5: build).
+Updated 2026-12-05 (stage 5: build, final review and its fix wave).
 
 **Done**
 - Mockups chosen by the owner (2026-12-05), on two batches: the first (two multi-selects, six questions) was turned down ("I want to select both at the same time / in the same UI"). From the second the owner chose one banner panel, then removed its "All · None" and its "Select all", and answered the rest: Apply and Cancel, "vice versa", a message for the empty state, "All repositories". See "Chosen design"; spec §6.5 "Changed on 2026-12-05 (owner, mockups)".
@@ -1317,7 +1317,7 @@ Updated 2026-12-05 (stage 5: build).
   - Task 6, ba1410e `feat: one banner panel chooses the repositories and Jira projects of the view`: 526 / 524 / 2 / 0; then 0c33388 `fix: the highlighted row's hint at 4.5:1 in the light theme` (the task review's one Important: `--selection-changed-bg` #E9F2FF gave the hint 4.498:1, #EAF2FF gives 4.506:1).
     - Step 5, by a separate checker on ba1410e (fixture server on port 3101, headless Chrome over CDP on 9333): the 14 checks in the light theme, then the dark: 28 of 28 pass; no console error, no CSP violation.
     - Step 6, the filter pass at the SECOLLAB selection's URL (112 rows, a DevTools connection enabling no domain, three runs, a fresh load each): medians participants / sprint / fix version 0.70 / 0.70 / 0.70 in each run (a second set after the checks: 0.60 to 0.80), within ±0.2 ms of the baseline (0.70 to 0.90).
-  - Task 7, the documents (README.md, PRD.md, CLAUDE.md) and this Status: `npm test` 526 tests, 524 pass, 2 skipped, 0 fail.
+  - Task 7, the documents (README.md, PRD.md, CLAUDE.md) and this Status: `npm test` 526 tests, 524 pass, 2 skipped, 0 fail; then 345e8cb `docs: the 400 of the selection routes, the mapping date, pitfall 2's options` (the task review's fix round: the PRD's 400 rule, the mapping date, CLAUDE.md pitfall 2): 526 / 524 / 2 / 0.
   - Departures from the plan:
     - PR 1 (#161) was merged into `master` during the build (c9006d6, 2026-12-05 12:35, at the owner's request, after their Jira check of the grouped sprint search passed): PR 2 opens to `master`, not stacked on `claude/repository-cache`.
     - Task 6's Steps 5 and 6 ran after its commit (Step 7), by a separate checker subagent; its one finding (the contrast) was fixed in 0c33388.
@@ -1326,22 +1326,38 @@ Updated 2026-12-05 (stage 5: build).
     - Task 3: an unknown name in a fixture selection gives an empty slice (`?? []`), and `fixtureWorld`'s `chainDepth` defaults to the deep chain's depth (one memo key per scale).
     - Task 4: a few more "project" words in `test/cache.test.mjs` titles and comments say "selection" than the plan listed.
     - Commit trailers: Task 1's names Opus 5.5 (the controller's), the others the model that wrote them (Sonnet 5.5 or Opus 5.5).
+- Final whole-branch review (Opus, 088ed48..345e8cb: code, tests and documents): ready with fixes; 0 Critical, 1 Important (PRD §7.5's 404 "from both", false for `/api/sync-statuses`, which ignores `jira`), 8 Minors; the deferred minors triaged. `npm test` 526 / 524 / 2 / 0, re-run by the reviewer.
+- Its fix wave, one commit (this one, `fix: the final review's wave: the empty pane of a Jira-only selection, the panel's draft, the routes' 404 in PRD, comments and documents`):
+  - PRD §7.5: the 404 of `/api/pull-requests` for a repository or a Jira project not tracked, of `/api/sync-statuses` for a repository only.
+  - A Jira-only selection whose filters hide every orphaned issue showed a blank pane (F4.14): `renderRepositories` renders the hidden no-match message when orphaned issues follow (`hasOrphanedIssues`), and the filter pass shows it, with no repository rendered, while every orphaned issue is hidden; with pull requests the rule is unchanged (shown while every repository is hidden, the orphaned issues' spec, decision 12). Two tests (app-render, app-filter), seen failing first.
+  - The panel's `setTracked` keeps only tracked names in an open draft and its highlight, so Apply never sends a dropped name nor writes such a draft bare (checked with the panel driven over `test/fake-dom.mjs` in a scratch script, before and after).
+  - "Project" left in comments: project-assembly.mjs, fixtures/generate.mjs, sync-statuses.mjs (its `projectName` parameter is `selectionKey`), limiter.mjs's header (the listings added); CLAUDE.md's limiter.mjs and app-url.js lines; PRD F2.10 (the stored folds at the first render after a load); README's tab-title bullet (the Jira-only names).
+  - `npm test` 528 / 526 / 2 / 0.
 
 **Remains**
 - The PR review (stage 6, against `master`), then the merge of PR 2 (the owner's).
+- The page's 404 path (Decision 12) on the built code: a browser check with `fetch` faked (fixture mode cannot produce it), after the fix wave (final review, Minor 8).
 - PR 3 (#160): the admin page, the catalogue, the mapping scan.
+- PR 3's plan: a tracked set changed by a restart reaches an open tab only through `mappings` (repositories), never `jiraProjects`: the answers or the 404 path should refresh the whole tracked body (final review, Minor 2).
 - At release (the owner's): the version and the changelog (Decision 15).
 
-**Open minors (not planned)** (from the task reviews, for the PR review to triage)
+**Open minors (not planned)** (from the task reviews; the final review triaged them: they can wait)
 - `tracked.mjs`: a failed mapping write keeps its pending additions, but the same keys found again add nothing new, so the write is retried only when a new key appears.
 - `tracked.mjs` tests: no test of a read failure other than a missing file at start, of the mapping write meeting a missing file, of the pending additions kept after a failed write, of a failed first-start write still opening the store.
-- `project-assembly.mjs`: `jiraProjectsByRepository` cuts at the first `/` with no guard for a key without one (pull-request keys always have one).
-- `limiter.mjs`'s header lists the SYNC and commit-count uses, not the listings.
 - `public/tree-toggle.js`: `migrateCollapseStates` removes each old entry before writing the merged one, so a failed write loses the old folds.
 - `public/selection.js`: "everything" is told by counting names (sound while a selection holds tracked names only).
-- `public/app.js`: `refreshTracked` paints its stale-page message before its generation check (harmless: staleness is the server's).
-- `public/selection-panel.js`: an open panel's draft keeps a name the tracked set dropped (only after a restart with an edited `tracked.json`); a press-drag ending outside the panel closes it; the panel stays open across a selection change it did not make (Back, the 404 path's reload).
+- `public/selection-panel.js`: a press-drag ending outside the panel closes it; the panel stays open across a selection change it did not make (Back, the 404 path's reload).
 - At `?jira=PRDOSLC` the Collapse all / Expand all toolbar shows above the "No open pull request…" message, with nothing to fold.
+
+**No change (triaged by the final review)**
+- The 4-at-a-time test settles with `setImmediate` turns (`mostAtOnce` covers it).
+- The wording of project-data.mjs's comment on the listings.
+- The fixtures' `?? []` for an unknown name (index.mjs validates the names first).
+- The fixtures' `buildSyncStatuses` relies on `generateSyncStatuses` reading `pullRequests` only.
+- `trackedNames` shadows its own name in selection.js.
+- The tick functions return the same object for an unknown name (the panel lists tracked names only).
+- `jiraProjectsByRepository` cuts at the first `/` with no `indexOf` guard (pull-request keys always hold one).
+- `refreshTracked` paints its stale-page message before its generation check (staleness is the server's).
 
 **By design**
 - PR 2 matches the tracked repository names against `destination.repository.name`, the name a pull request gives its repository (its key, the collapse keys, the mappings). The code already relies on that name being the slug: the commit counts and SYNC put the source repository's `repository.name` in Bitbucket URLs (the destination's, but for a fork), while the listing uses the tracked slug itself. If a name differed from its slug (its case, say), the tree header would show it, and that repository's mappings and folds would not follow (plan review).

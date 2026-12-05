@@ -999,7 +999,7 @@ const failureReasons = [
 ];
 
 /**
- * Builds the /api/sync-statuses/:project response: about a fifth of the pull
+ * Builds the /api/sync-statuses response: about a fifth of the pull
  * requests have conflicts (with the files), one in ten of those is partial
  * (other files could not be checked, with the reason), a few pull requests
  * could not be computed at all (with the reason), the rest are OK.

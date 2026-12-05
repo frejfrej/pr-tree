@@ -215,6 +215,11 @@ export function createSelectionPanel(element, { onApply }) {
     return {
         setTracked(next) {
             tracked = next;
+            // A name the tracked set dropped leaves the draft of an open panel, and
+            // its highlight: Apply never sends it, nor writes such a draft bare
+            const known = { repositories: new Set(next.repositories.map(repository => repository.name)), jiraProjects: new Set(next.jiraProjects) };
+            draft = Object.fromEntries(kinds.map(kind => [kind, draft[kind].filter(name => known[kind].has(name))]));
+            changed = Object.fromEntries(kinds.map(kind => [kind, new Set([...changed[kind]].filter(name => known[kind].has(name)))]));
             button.disabled = false;
             updateButton();
             if (isOpen()) renderOptions();

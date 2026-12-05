@@ -108,6 +108,17 @@ test('renderRepositories renders nothing, not even the no-match message, without
     assert.equal(renderRepositories([], {}, [], 'site'), '');
 });
 
+test('renderRepositories renders the hidden no-match message alone for orphaned issues without a pull request, and once with both (F4.14)', () => {
+    // A Jira-only selection: no repository, the message the filter pass shows once no orphaned issue is left
+    const jiraOnly = renderRepositories([], {}, [], 'site', { hasOrphanedIssues: true });
+    assert.equal(count(jiraOnly, '<div class="state-message tree-no-match" hidden>'), 1);
+    assert.equal(count(jiraOnly, 'class="repository'), 0);
+    // With pull requests, the orphaned issues change nothing
+    const both = renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, 'site', { hasOrphanedIssues: true });
+    assert.equal(count(both, 'tree-no-match'), 1);
+    assert.equal(both, renderSample());
+});
+
 test('renderRepositories nests a stacked pull request under its parent, most recent siblings first', () => {
     const html = renderSample();
     assert.equal(count(html, '<div class="children">'), 1);

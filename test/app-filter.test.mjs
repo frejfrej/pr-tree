@@ -791,3 +791,48 @@ test('filterBranches highlights and counts an orphaned issue waiting for a selec
         globalThis.document = previousDocument;
     }
 });
+
+test('filterBranches shows the no-match message when nothing is left: the orphaned issues with no repository rendered, every repository hidden otherwise as before (F4.14)', () => {
+    const issue = (key, summary) => ({ key, fields: { summary, status: { name: 'In Review' }, assignee: null, fixVersions: [] } });
+    const orphanedIssues = [issue('PROJ-8', 'gamma'), issue('PROJ-9', 'alpha issue')];
+    const orphanedSection = () => node({ classes: ['repository', 'orphaned-issues'] },
+        ...['PROJ-8', 'PROJ-9'].map(issueKey => node({ classes: ['orphaned-issue'], dataset: { issueKey } })));
+    const noMatchMessage = () => node({ classes: ['state-message', 'tree-no-match'], hidden: true });
+    const previousDocument = globalThis.document;
+    try {
+        // A Jira-only selection: the message and the orphaned issues, no repository
+        initializeFilter({ pullRequests: [], jiraIssuesMap: {}, jiraIssuesDetails: [], orphanedIssues });
+        const jiraOnly = noMatchMessage();
+        const jiraOnlySection = orphanedSection();
+        globalThis.document = fakeDocument(node({}, jiraOnly, jiraOnlySection));
+        filterBranches({ ...defaultFilters(), text: 'no-such-text' });
+        assert.equal(jiraOnlySection.style.display, 'none');
+        assert.equal(jiraOnly.hidden, false); // not a blank pane
+        filterBranches({ ...defaultFilters(), text: 'gamma' });
+        assert.equal(jiraOnly.hidden, true);
+        filterBranches(defaultFilters());
+        assert.equal(jiraOnly.hidden, true);
+
+        // Pull requests and orphaned issues: shown while every repository is hidden, the orphaned issues left or not
+        // (the rule of the orphaned issues section, its spec's decision 12)
+        const pullRequest = {
+            id: 1, title: 'alpha one', source: { branch: { name: 'one' }, repository: { name: 'repo' } },
+            destination: { branch: { name: 'main' }, repository: { name: 'repo' } }, author, participants: [{ user: author, approved: false }]
+        };
+        initializeFilter({ pullRequests: [pullRequest], jiraIssuesMap: {}, jiraIssuesDetails: [], orphanedIssues });
+        const both = noMatchMessage();
+        globalThis.document = fakeDocument(node({},
+            node({ classes: ['repository'] }, node({ classes: ['root-branch'] }, node({ classes: ['root-branch-header'] }),
+                node({ classes: ['root-branch-content'] }, node({ classes: ['pull-request'], dataset: { id: 'repo/1' } })))),
+            both,
+            orphanedSection()));
+        filterBranches({ ...defaultFilters(), text: 'alpha' }); // PR 1 and PROJ-9
+        assert.equal(both.hidden, true);
+        filterBranches({ ...defaultFilters(), text: 'gamma' }); // PROJ-8 only
+        assert.equal(both.hidden, false);
+        filterBranches({ ...defaultFilters(), text: 'no-such-text' });
+        assert.equal(both.hidden, false);
+    } finally {
+        globalThis.document = previousDocument;
+    }
+});

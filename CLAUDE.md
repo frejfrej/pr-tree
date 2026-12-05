@@ -26,7 +26,7 @@ sync-statuses.mjs      SYNC computation of a selection (diffstats, patches, limi
 conflicts.mjs          Pure conflict rule from the patches of both sides; conflictRuleVersion
 sync-cache.mjs         Conflict results on disk (sync-cache.json), keyed by rule version
 cache.mjs              node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause, the repository and boards entries a build reads, the selection entry capped by them
-limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts)
+limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts, the repository listings of a selection)
 config.js.default      Template of config.js (git-ignored, credentials); its comments say which token goes where
 projects.js            Projects: repositories, Jira projects; read once, to write tracked.json when it is missing (PR 3 removes it)
 tracked.mjs            tracked.json: the tracked sets read at start, the mappings grown by the builds, the names a request may carry
@@ -40,7 +40,7 @@ public/app.js          State, data loading, URL and history, periodic refresh, w
 public/app-render.js   The tree and the orphaned issues as HTML strings (pure), popovers
 public/app-filter.js   Filter index, pure evaluation, the single-pass filter walk and counters
 public/app-sync.js     SYNC statuses: on-demand load, badges, SYNC controls
-public/app-url.js      Selection and filters as URL parameters (pure)
+public/app-url.js      The filters and the selected row as URL parameters (pure); the selection's parameters are selection.js's
 public/page-updated.js apiFetch, the one way to /api: a tab whose server serves another page reads no more answers; banner reload button
 public/page-build-header.mjs   The X-Page-Build header name, shared with page-build.mjs
 public/atlassian-pause.js      The Atlassian pause on the page: 503 of a selection load, pause end, banner indicator

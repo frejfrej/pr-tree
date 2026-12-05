@@ -2,8 +2,9 @@
  * A concurrency limit for promise-returning tasks: at most `maxConcurrent`
  * run at once, the others wait in order. Used where one request of the page
  * would otherwise start many Bitbucket requests at once (the conflict
- * computations of a SYNC load, the commit counts of a project build). It does
- * not retry, time out or cancel: a task's result or rejection is passed through.
+ * computations of a SYNC load, the commit counts of a selection build, the
+ * pull-request listings of a selection's repositories). It does not retry,
+ * time out or cancel: a task's result or rejection is passed through.
  */
 
 /**

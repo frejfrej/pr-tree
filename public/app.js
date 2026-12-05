@@ -613,13 +613,14 @@ function renderEverything(apiResult, { preferTypedText = true } = {}) {
     // links of the link lines, the orphaned issues' included
     const related = treeRelatedPullRequests(currentApiResult.pullRequests, currentApiResult.jiraIssuesMap);
 
-    // Create main content, with the issue links of the phrases the Links setting ticked
+    // Create main content, with the issue links of the phrases the Links setting ticked,
+    // and the no-match message whenever there is a row to filter (F4.14)
     const mainContent = renderRepositories(
         currentApiResult.pullRequests,
         currentApiResult.jiraIssuesMap,
         currentApiResult.jiraIssuesDetails,
         currentApiResult.jiraSiteName,
-        { linkPhrases: issueLinkPhrases, related }
+        { linkPhrases: issueLinkPhrases, related, hasOrphanedIssues: currentApiResult.orphanedIssues?.length > 0 }
     );
 
     // Add orphaned issues section (a repository block, filtered with the tree)

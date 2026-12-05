@@ -3,7 +3,7 @@ import { RateLimitError, failureReason } from './atlassian-fetch.mjs';
 import { createLimiter } from './limiter.mjs';
 
 /**
- * The SYNC (conflicts) status of the pull requests of a project, computed
+ * The SYNC (conflicts) status of the pull requests of a selection, computed
  * from Bitbucket's diffstats and patches (conflicts.mjs) and kept in
  * sync-cache.json (sync-cache.mjs). Nothing here talks to Bitbucket by
  * itself: the server passes atlassianFetch as `fetch`, so a rate-limit pause
@@ -49,7 +49,7 @@ function checkPatch(basePath, patch, diffstat) {
  * @param {() => number} [options.now] - clock, for the durations logged
  */
 export function createSyncStatuses({ fetch, workspace, bbAuth, log, syncCache, timeoutMs = 30000, maxConcurrent = 4, maxConsecutiveFailures = 8, now = () => Date.now() }) {
-    // One SYNC load asks for every pull request of a project at once, and each
+    // One SYNC load asks for every pull request of a selection at once, and each
     // computation makes many Bitbucket calls of its own
     const conflictsLimiter = createLimiter(maxConcurrent);
 
@@ -63,7 +63,7 @@ export function createSyncStatuses({ fetch, workspace, bbAuth, log, syncCache, t
     // load follows. A check counts one failure at most: the two sides of a pull
     // request whose diffs are too heavy time out together, and the next checks'
     // diffstats answer. The count is the load's: the limiter is shared by the
-    // loads of every project.
+    // loads of every selection.
     function createLoad() {
         const controller = new AbortController();
         let failures = 0;
@@ -231,11 +231,11 @@ export function createSyncStatuses({ fetch, workspace, bbAuth, log, syncCache, t
      * Repeated Bitbucket failures stop the load (createLoad): the checks the
      * stop ends report its reason, `stopped` too; `computed` counts the checks
      * started, not the ones that ended before their first request.
-     * @param {string} projectName - for the log lines
+     * @param {string} selectionKey - the key of the selection, for the log lines
      * @param {object[]} pullRequests - Bitbucket pull requests
      * @returns {Promise<{ statuses: Record<string, { conflicts: boolean, files?: string[], reason?: string } | { error: true, reason: string }>, stopped: string|null }>}
      */
-    async function computeSyncStatuses(projectName, pullRequests) {
+    async function computeSyncStatuses(selectionKey, pullRequests) {
         const statuses = {};
         let computed = 0;
         const load = createLoad();
@@ -269,13 +269,13 @@ export function createSyncStatuses({ fetch, workspace, bbAuth, log, syncCache, t
             }
         }));
         const stopped = load.signal.aborted ? load.signal.reason.message : null;
-        if (stopped) log.error(`Sync statuses of ${projectName}: ${stopped}`);
+        if (stopped) log.error(`Sync statuses of ${selectionKey}: ${stopped}`);
         // Not awaited: the answer does not wait for the disk (two fsyncs)
         syncCache.save().catch(error => log.error(`sync-cache.json not written: ${error.message}`));
         const results = Object.values(statuses);
         const notChecked = results.filter(status => status.error).length;
         const partlyChecked = results.filter(status => status.conflicts && status.reason).length;
-        log.performance(`Sync statuses of ${projectName} - ${results.length} pull requests, ${computed} computed, ${notChecked} not checked, ${partlyChecked} partly checked${stopped ? ', stopped after repeated Bitbucket failures' : ''}`);
+        log.performance(`Sync statuses of ${selectionKey} - ${results.length} pull requests, ${computed} computed, ${notChecked} not checked, ${partlyChecked} partly checked${stopped ? ', stopped after repeated Bitbucket failures' : ''}`);
         return { statuses, stopped };
     }
 
