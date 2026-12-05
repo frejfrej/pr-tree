@@ -235,6 +235,19 @@ test('a selection entry expires with the first of the repository entries it read
         assert.equal(builds, 6);
         await getCachedSelectionData('SEL_DURING', reading());
         assert.equal(builds, 7);
+
+        // A build ending within its repository entry's last second: not kept either.
+        // Its TTL would round down to 0, which node-cache reads as "never expires"
+        const lastSecondBuild = async entries => {
+            builds++;
+            await entries.repository('SEL_R4', async () => []);
+            mock.timers.tick(119.5 * 1000);
+            return { incomplete: [] };
+        };
+        await getCachedSelectionData('SEL_LAST_SECOND', lastSecondBuild);
+        assert.equal(builds, 8);
+        await getCachedSelectionData('SEL_LAST_SECOND', reading());
+        assert.equal(builds, 9);
     } finally {
         mock.timers.reset();
     }

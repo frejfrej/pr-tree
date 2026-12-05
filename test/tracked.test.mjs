@@ -86,7 +86,10 @@ test('the mappings grow from the builds: written only when something was added, 
     const edited = readJson(filePath);
     edited.repositories.push('products.web.common'); // read at the next start only
     writeFileSync(filePath, JSON.stringify(edited));
-    assert.equal(await store.addMappings(new Map([['products.web.oslc', new Set(['WEBCMN', 'PRDOSLC'])], ['products.oslc', ['PRDOSLC']]])), true);
+    const growing = store.addMappings(new Map([['products.web.oslc', new Set(['WEBCMN', 'PRDOSLC'])], ['products.oslc', ['PRDOSLC']]]));
+    // In memory before the write: the answer of the build that found the mapping carries it (index.mjs does not await)
+    assert.deepEqual(store.body().repositories[1], { name: 'products.web.oslc', jiraProjects: ['PRDOSLC', 'WEBCMN'] });
+    assert.equal(await growing, true);
     const written = readJson(filePath);
     assert.deepEqual(written.repositories, ['products.oslc', 'products.web.oslc', 'products.web.common']);
     assert.deepEqual(written.mappings, {
@@ -97,11 +100,50 @@ test('the mappings grow from the builds: written only when something was added, 
     assert.deepEqual(store.body().repositories[1], { name: 'products.web.oslc', jiraProjects: ['PRDOSLC', 'WEBCMN'] });
 });
 
-test('two builds growing the mappings at once both reach the file', async t => {
+test('two builds growing the mappings at once both reach the file, written one after the other', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a', 'repo-b'], jiraProjects: ['PROJ', 'OTHER'], mappings: {} });
+    const { lines, log } = logs();
+    // The first write is held at its rename: a second write started meanwhile would share its
+    // temporary file, rename it first, and leave the first one's rename failing
+    let reads = 0;
+    let reachRename;
+    const renameReached = new Promise(resolve => { reachRename = resolve; });
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    let renames = 0;
+    const fileSystem = {
+        ...fsPromises,
+        readFile: async (...args) => { reads++; return fsPromises.readFile(...args); },
+        rename: async (...args) => {
+            if (++renames === 1) {
+                reachRename();
+                await released;
+            }
+            return fsPromises.rename(...args);
+        }
+    };
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log, fileSystem });
+    reads = 0;
+    const first = store.addMappings(new Map([['repo-a', ['PROJ']]]));
+    await renameReached;
+    const second = store.addMappings(new Map([['repo-b', ['OTHER']], ['repo-a', ['OTHER']]]));
+    for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve));
+    assert.equal(reads, 1, 'the second write waits for the first');
+    release();
+    assert.deepEqual(await Promise.all([first, second]), [true, true]);
+    assert.deepEqual(lines.error, []);
+    assert.deepEqual(readJson(filePath).mappings, { 'repo-a': { jiraProjects: ['OTHER', 'PROJ'] }, 'repo-b': { jiraProjects: ['OTHER'] } });
+});
+
+test('a mapping removed by hand while the server runs stays removed: a write adds the new mappings only', async t => {
     const filePath = trackedFile(t, { version: 1, repositories: ['repo-a', 'repo-b'], jiraProjects: ['PROJ', 'OTHER'], mappings: {} });
     const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log });
-    await Promise.all([store.addMappings(new Map([['repo-a', ['PROJ']]])), store.addMappings(new Map([['repo-b', ['OTHER']], ['repo-a', ['OTHER']]]))]);
-    assert.deepEqual(readJson(filePath).mappings, { 'repo-a': { jiraProjects: ['OTHER', 'PROJ'] }, 'repo-b': { jiraProjects: ['OTHER'] } });
+    assert.equal(await store.addMappings(new Map([['repo-a', ['PROJ', 'OTHER']]])), true);
+    const edited = readJson(filePath);
+    edited.mappings['repo-a'].jiraProjects = ['PROJ']; // OTHER removed by hand
+    writeFileSync(filePath, JSON.stringify(edited));
+    assert.equal(await store.addMappings(new Map([['repo-a', ['PROJ', 'OTHER']], ['repo-b', ['OTHER']]])), true);
+    assert.deepEqual(readJson(filePath).mappings, { 'repo-a': { jiraProjects: ['PROJ'] }, 'repo-b': { jiraProjects: ['OTHER'] } });
 });
 
 test('a mapping write that finds tracked.json invalid skips the write, logged, and the next growth writes everything again', async t => {
