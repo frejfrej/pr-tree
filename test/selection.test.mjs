@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { selectionFromUrl, urlWithViewSelection, selectionKey, isEmptySelection, selectionQuery, tickRepository, untickRepository, tickJiraProject, untickJiraProject, selectionTitle, selectionPhrase, selectionButtonText, panelColumns } from '../public/selection.js';
+import { selectionFromUrl, urlWithViewSelection, selectionKey, isEmptySelection, selectionQuery, tickRepository, untickRepository, tickJiraProject, untickJiraProject, selectionTitle, selectionPhrase, selectionButtonText, panelColumns, trackedNamesChanged } from '../public/selection.js';
 
 const tracked = {
     repositories: [
@@ -94,4 +94,17 @@ test('panelColumns: both lists, the mapping as the hint, the search over both, t
     const searched = panelColumns({ tracked, draft: nothing, search: ' OsLc ', changed: { repositories: new Set(), jiraProjects: new Set() } }); // trimmed, any case
     assert.deepEqual(searched.repositories.map(item => item.name), ['products.oslc', 'products.web.oslc']);
     assert.deepEqual(searched.jiraProjects.map(item => item.name), ['PRDOSLC']); // the names only: SECOLLAB's hint is not searched
+});
+
+test('the banner button says Nothing tracked when the tracked set is empty (#160)', () => {
+    assert.equal(selectionButtonText(nothing, { repositories: [], jiraProjects: [] }), 'Nothing tracked');
+    assert.equal(selectionButtonText(nothing, tracked), 'Nothing selected');
+});
+
+test('trackedNamesChanged: the tracked repositories or Jira projects differ; a mapping alone does not count (#160)', () => {
+    const grown = { ...tracked, repositories: tracked.repositories.map(repository => ({ ...repository, jiraProjects: [...repository.jiraProjects, 'OTHER'] })) };
+    assert.equal(trackedNamesChanged(tracked, grown), false);
+    assert.equal(trackedNamesChanged(tracked, { ...tracked, jiraProjects: ['PRDOSLC', 'SECOLLAB'] }), true);
+    assert.equal(trackedNamesChanged(tracked, { ...tracked, repositories: tracked.repositories.slice(1) }), true);
+    assert.equal(trackedNamesChanged(null, tracked), true);
 });

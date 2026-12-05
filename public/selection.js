@@ -15,7 +15,8 @@
  * mapping names it ("vice versa", one step: those repositories tick no further
  * Jira project); unticking a Jira project unticks nothing else. And it holds
  * the names of a selection: the tab title, the phrase of the messages, the
- * text of the banner button, and the columns of the panel.
+ * text of the banner button (an empty tracked set reads "Nothing tracked"),
+ * and the columns of the panel.
  *
  * Pure: no DOM, no storage, no fetch. The other parameters of the URL (the
  * filters, `selected`) are app-url.js's.
@@ -194,6 +195,7 @@ export function selectionPhrase(selection, tracked) {
 /** The text of the banner button: what is shown, the repositories then the Jira projects */
 export function selectionButtonText(selection, tracked) {
     const { repositories, jiraProjects } = selection;
+    if (tracked.repositories.length === 0 && tracked.jiraProjects.length === 0) return 'Nothing tracked';
     if (isEmptySelection(selection)) return 'Nothing selected';
     const repositoryCount = tracked.repositories.length;
     let repositoryPart;
@@ -240,4 +242,12 @@ export function panelColumns({ tracked, draft, search, changed }) {
         jiraProjects: tracked.jiraProjects.filter(shown).map(name =>
             ({ name, hint: '', checked: ticked.jiraProjects.has(name), changed: changed.jiraProjects.has(name) }))
     };
+}
+
+/** Whether the tracked repository names or Jira projects differ (the mappings do not count); `before` null counts as changed */
+export function trackedNamesChanged(before, after) {
+    if (!before) return true;
+    const sameList = (a, b) => a.length === b.length && a.every((name, index) => name === b[index]);
+    return !sameList(before.repositories.map(repository => repository.name), after.repositories.map(repository => repository.name))
+        || !sameList(before.jiraProjects, after.jiraProjects);
 }
