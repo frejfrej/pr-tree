@@ -13,6 +13,7 @@ import {
     raiseAllCacheTtls
 } from './cache.mjs';
 import { parseFixtureOptions, fixtureConfig, createFixtureSource } from './fixtures/index.mjs';
+import { fixtureSelections } from './fixtures/generate.mjs';
 import { RateLimitError, createAtlassianFetch } from './atlassian-fetch.mjs';
 import { createSyncStatuses } from './sync-statuses.mjs';
 import { createProjectData } from './project-data.mjs';
@@ -29,7 +30,7 @@ const config = fixtureOptions.enabled ? fixtureConfig() : (await import('./confi
 // Project names come from URLs: the projects go in an object without a prototype, so a name
 // inherited from Object.prototype (constructor, __proto__) is no project at any lookup (#105)
 config.projects = Object.assign(Object.create(null), config.projects);
-const fixtureSource = fixtureOptions.enabled ? createFixtureSource(config, { scale: fixtureOptions.scale, chainDepth: fixtureOptions.chainDepth }) : null;
+const fixtureSource = fixtureOptions.enabled ? createFixtureSource({ scale: fixtureOptions.scale, chainDepth: fixtureOptions.chainDepth }) : null;
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -206,7 +207,7 @@ async function buildProjectData(projectName, entries) {
         throw new Error('Project not found');
     }
     if (fixtureSource) {
-        return fixtureSource.buildProjectData(projectName);
+        return fixtureSource.buildSelectionData(fixtureSelections[projectName]);
     }
     return projectData.buildSelectionData(projectName, projectConfig, entries);
 }
@@ -254,7 +255,7 @@ app.get('/api/sync-statuses/:project', async (req, res) => {
     try {
         const syncStatuses = await getCachedSyncStatuses(projectName, async () => {
             if (fixtureSource) {
-                return { data: await fixtureSource.buildSyncStatuses(projectName), ...syncStatusesKeep(atlassian.pause()) };
+                return { data: await fixtureSource.buildSyncStatuses(fixtureSelections[projectName].repositories), ...syncStatusesKeep(atlassian.pause()) };
             }
             const projectData = await getCachedProjectData(projectName, entries => buildProjectData(projectName, entries));
             const { statuses, stopped } = await computeSyncStatuses(projectName, projectData.pullRequests);

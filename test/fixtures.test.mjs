@@ -1,12 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'module';
-import { generateProjectData, generateSyncStatuses, repositoryVolumes, shareIssueKeys } from '../fixtures/generate.mjs';
-import { parseFixtureOptions, fixtureConfig, createFixtureSource } from '../fixtures/index.mjs';
-import { extractJiraIssues } from '../project-assembly.mjs';
+import { generateSelectionData, fixtureSelections, trackedJiraProjects, generateSyncStatuses, repositoryVolumes, shareIssueKeys } from '../fixtures/generate.mjs';
+import { parseFixtureOptions, createFixtureSource } from '../fixtures/index.mjs';
+import { extractJiraIssues, issueKeyRegex } from '../project-assembly.mjs';
 import { pullRequestKey } from '../public/pull-request-key.mjs';
-
-const projects = createRequire(import.meta.url)('../projects.js');
 
 function countByRepository(data) {
     const counts = {};
@@ -17,41 +14,73 @@ function countByRepository(data) {
     return counts;
 }
 
-test('SECOLLAB has the real-world volumes: 112 pull requests over 4 repositories, 7 sprints, 13 orphaned issues', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+test('the SECOLLAB selection has the real volumes: 112 pull requests over 4 repositories, 7 sprints with 367 issues, 13 orphaned issues', () => {
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     assert.equal(data.pullRequests.length, 112);
     assert.deepEqual(countByRepository(data), { 'products.secollab': 100, 'products.secollab.client': 2, 'products.web.oslc': 10 });
-    assert.equal(data.sprints.length, 7);
-    assert.equal(data.sprintIssues['5240'].length, 100);
-    assert.equal(data.sprintIssues['5307'].length, 0);
+    assert.deepEqual(data.sprints.map(sprint => sprint.id), [100, 5240, 5241, 2731, 5341, 5308, 5307]);
+    assert.deepEqual(Object.fromEntries(Object.entries(data.sprintIssues).map(([id, keys]) => [id, keys.length])), { 100: 3, 5240: 100, 5241: 61, 2731: 100, 5341: 7, 5308: 96, 5307: 0 });
     assert.equal(data.orphanedIssues.length, 13);
+    assert.ok(data.orphanedIssues.every(issue => issue.key.startsWith('SECOLLAB-')));
     assert.ok(data.jiraIssuesDetails.length >= 100);
 });
 
-test('OSLC has the real-world volumes: 24 pull requests over 3 repositories, no orphaned issue', () => {
-    const data = generateProjectData('OSLC', projects.OSLC);
+test('the OSLC selection: 24 pull requests over 3 repositories, the sprints of the PRDOSLC and WEBCMN boards with their own issues, no orphaned issue', () => {
+    const data = generateSelectionData(fixtureSelections.OSLC);
     assert.equal(data.pullRequests.length, 24);
     assert.deepEqual(countByRepository(data), { 'products.web.oslc': 10, 'products.web.common': 5, 'products.oslc': 9 });
+    assert.deepEqual(Object.fromEntries(Object.entries(data.sprintIssues).map(([id, keys]) => [id, keys.length])), { 100: 0, 5341: 0, 5308: 96, 5307: 0 });
+    assert.ok(Object.values(data.sprintIssues).flat().every(key => /^(PRDOSLC|WEBCMN)-/.test(key)));
     assert.equal(data.orphanedIssues.length, 0);
 });
 
+test('everything tracked: 126 pull requests over 6 repositories, 367 sprint issues, 13 orphaned issues', () => {
+    const data = generateSelectionData(fixtureSelections.everything);
+    assert.equal(data.pullRequests.length, 126);
+    assert.equal(Object.keys(countByRepository(data)).length, 5); // products.secollab.packaging has none open
+    assert.equal(Object.values(data.sprintIssues).flat().length, 367);
+    assert.equal(data.orphanedIssues.length, 13);
+});
+
+test('a repository, an issue and a sprint are the same in every selection that shows them', () => {
+    const alone = generateSelectionData({ repositories: ['products.web.oslc'], jiraProjects: ['PRDOSLC'] });
+    for (const selection of [fixtureSelections.SECOLLAB, fixtureSelections.OSLC, fixtureSelections.everything]) {
+        const data = generateSelectionData(selection);
+        const webOslc = data.pullRequests.filter(pr => pr.destination.repository.name === 'products.web.oslc');
+        assert.deepEqual(webOslc.map(pr => [pr.id, pr.title]), alone.pullRequests.map(pr => [pr.id, pr.title]));
+        for (const issue of alone.jiraIssuesDetails) {
+            assert.deepEqual(data.jiraIssuesDetails.find(other => other.key === issue.key), issue, issue.key);
+        }
+        if (selection.jiraProjects.includes('PRDOSLC')) {
+            assert.deepEqual(data.sprintIssues[5308].filter(key => key.startsWith('PRDOSLC-')), alone.sprintIssues[5308]);
+        }
+    }
+});
+
+test('a selection of Jira projects only: no pull request, the sprints and orphaned issues of those Jira projects', () => {
+    const data = generateSelectionData({ repositories: [], jiraProjects: ['SECOLLAB'] });
+    assert.deepEqual(data.pullRequests, []);
+    assert.deepEqual(data.sprints.map(sprint => sprint.id), [5240, 5241, 2731]);
+    assert.equal(data.orphanedIssues.length, 13);
+});
+
 test('generation is deterministic: same dataHash on every call', () => {
-    const first = generateProjectData('SECOLLAB', projects.SECOLLAB);
-    const second = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const first = generateSelectionData(fixtureSelections.SECOLLAB);
+    const second = generateSelectionData(fixtureSelections.SECOLLAB);
     assert.equal(first.dataHash, second.dataHash);
     assert.deepEqual(first.incomplete, []);
 });
 
 test('a repository shared by two projects yields the same pull requests in both', () => {
-    const secollab = generateProjectData('SECOLLAB', projects.SECOLLAB);
-    const oslc = generateProjectData('OSLC', projects.OSLC);
+    const secollab = generateSelectionData(fixtureSelections.SECOLLAB);
+    const oslc = generateSelectionData(fixtureSelections.OSLC);
     const ids = data => data.pullRequests.filter(pr => pr.source.repository.name === 'products.web.oslc').map(pr => pr.id);
     assert.deepEqual(ids(secollab), ids(oslc));
 });
 
 test('two repositories of each project have pull requests with the same id, as on Bitbucket, which numbers them per repository (#99)', () => {
-    for (const [name, config] of Object.entries(projects)) {
-        const data = generateProjectData(name, config);
+    for (const [name, config] of Object.entries(fixtureSelections)) {
+        const data = generateSelectionData(config);
         const repositoriesById = new Map();
         for (const pr of data.pullRequests) {
             if (!repositoriesById.has(pr.id)) repositoriesById.set(pr.id, new Set());
@@ -63,7 +92,7 @@ test('two repositories of each project have pull requests with the same id, as o
 });
 
 test('every pull request is in the response shape the frontend reads', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     for (const pr of data.pullRequests) {
         assert.equal(typeof pr.id, 'number');
         assert.ok(pr.source.branch.name && pr.destination.branch.name);
@@ -98,7 +127,7 @@ function deepestStack(data) {
 }
 
 test('SECOLLAB carries the real 24-deep stack of pull requests under feat/ai_investigations', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     assert.equal(deepestStack(data), 24);
     assert.equal(data.pullRequests.filter(pr => pr.destination.branch.name === 'feat/ai_investigations').length, 1);
     const chainRepo = data.pullRequests.filter(pr => pr.source.branch.name === 'ai-mcp-tool-layer');
@@ -106,20 +135,20 @@ test('SECOLLAB carries the real 24-deep stack of pull requests under feat/ai_inv
 });
 
 test('the chain depth option shortens the deepest stack', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB, { chainDepth: 8 });
+    const data = generateSelectionData(fixtureSelections.SECOLLAB, { chainDepth: 8 });
     assert.equal(deepestStack(data), 8);
     assert.equal(data.pullRequests.length, 112);
 });
 
 test('SECollab branches follow the INITIALS_YYMMDD_KEY_Slug convention most of the time', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const secollab = data.pullRequests.filter(pr => pr.source.repository.name === 'products.secollab');
     const conventional = secollab.filter(pr => /^[A-Z]{2,4}_\d{6}_[A-Z]+-\d+_/.test(pr.source.branch.name));
     assert.ok(conventional.length > secollab.length / 2, `${conventional.length} of ${secollab.length}`);
 });
 
 test('the scale factor multiplies the volumes', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB, { scale: 3 });
+    const data = generateSelectionData(fixtureSelections.SECOLLAB, { scale: 3 });
     assert.equal(data.pullRequests.length, Object.values(repositoryVolumes).slice(0, 3).reduce((a, b) => a + b, 0) * 3 + 30);
     assert.equal(data.sprintIssues['5240'].length, 300);
     assert.equal(data.orphanedIssues.length, 39);
@@ -129,7 +158,7 @@ test('sync statuses cover every pull request: OK, conflicting files or a reason'
     let longest = 0;
     let partial = 0;
     for (const projectName of ['SECOLLAB', 'OSLC']) {
-        const data = generateProjectData(projectName, projects[projectName]);
+        const data = generateSelectionData(fixtureSelections[projectName]);
         const sync = generateSyncStatuses(data);
         assert.equal(Object.keys(sync.statuses).length, data.pullRequests.length);
         assert.equal(sync.rateLimited, false);
@@ -172,21 +201,31 @@ test('fixture options come from the command line or the environment', () => {
     assert.deepEqual(parseFixtureOptions(['--fixtures', '--fixture-scale=abc'], {}), { enabled: true, scale: 1, chainDepth: 24 });
 });
 
-test('the fixture source serves both configured projects and refreshes lastRefreshTime', async () => {
-    const source = createFixtureSource(fixtureConfig());
-    const first = await source.buildProjectData('SECOLLAB');
-    const second = await source.buildProjectData('SECOLLAB');
+test('the fixture source tracks the six repositories and three Jira projects with the mappings of the generator, writes nothing, and serves selections', async () => {
+    const source = createFixtureSource();
+    assert.deepEqual(source.tracked.body(), {
+        repositories: [
+            { name: 'products.oslc', jiraProjects: ['PRDOSLC'] },
+            { name: 'products.secollab', jiraProjects: ['SECOLLAB', 'WEBCMN'] },
+            { name: 'products.secollab.client', jiraProjects: ['SECOLLAB'] },
+            { name: 'products.secollab.packaging', jiraProjects: ['SECOLLAB'] },
+            { name: 'products.web.common', jiraProjects: ['WEBCMN'] },
+            { name: 'products.web.oslc', jiraProjects: ['PRDOSLC', 'WEBCMN'] }
+        ],
+        jiraProjects: ['PRDOSLC', 'SECOLLAB', 'WEBCMN']
+    });
+    assert.equal(await source.tracked.addMappings(new Map([['products.oslc', ['WEBCMN']]])), false);
+    const first = await source.buildSelectionData(fixtureSelections.SECOLLAB);
+    const second = await source.buildSelectionData(fixtureSelections.SECOLLAB);
     assert.equal(first.dataHash, second.dataHash);
     assert.ok(second.lastRefreshTime >= first.lastRefreshTime);
-    assert.equal((await source.buildProjectData('OSLC')).pullRequests.length, 24);
-    await assert.rejects(source.buildProjectData('NOPE'), /Project not found/);
-    assert.equal(Object.keys((await source.buildSyncStatuses('OSLC')).statuses).length, 24);
+    assert.equal(Object.keys((await source.buildSyncStatuses(fixtureSelections.OSLC.repositories)).statuses).length, 24);
 });
 
 import { buildFilterIndex, evaluatePullRequest } from '../public/app-filter.js';
 
 test('the filter index built on the SECOLLAB fixture links every pull request', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const { pullRequestsByKey } = buildFilterIndex(data);
     assert.equal(pullRequestsByKey.size, data.pullRequests.length);
     const withIssues = [...pullRequestsByKey.values()].filter(entry => entry.linkedIssues.length > 0);
@@ -200,7 +239,7 @@ test('the filter index built on the SECOLLAB fixture links every pull request', 
 });
 
 test('the filter index of the SECOLLAB fixture lists the fictional team as participants', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const { pullRequestsByKey, participants } = buildFilterIndex(data);
     const names = participants.map(option => option.value);
     assert.ok(names.length >= 5, `${names.length} participants`);
@@ -215,7 +254,7 @@ test('the filter index of the SECOLLAB fixture lists the fictional team as parti
 });
 
 test('the SECOLLAB fixture carries epics and parent-only issues with their hierarchy', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const underAnEpic = data.jiraIssuesDetails.filter(issue => issue.fields.parent?.fields?.issuetype?.name === 'Epic');
     assert.ok(underAnEpic.length > 20, `${underAnEpic.length} issues under an epic`);
     for (const issue of data.jiraIssuesDetails) {
@@ -239,7 +278,7 @@ test('the SECOLLAB fixture carries epics and parent-only issues with their hiera
 });
 
 test('the filter index resolves a story for every pull request linked to an issue', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const { pullRequestsByKey, stories } = buildFilterIndex(data);
     const linked = [...pullRequestsByKey.values()].filter(entry => entry.linkedIssues.length > 0);
     assert.ok(linked.every(entry => entry.stories.size > 0));
@@ -250,7 +289,7 @@ test('the filter index resolves a story for every pull request linked to an issu
 });
 
 test('the orphaned issues of the SECOLLAB fixture carry the fields of the filters; some are sub-tasks with their parent fetched, some are in a sprint', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const detailKeys = new Set(data.jiraIssuesDetails.map(issue => issue.key));
     for (const issue of data.orphanedIssues) {
         assert.ok(issue.fields.issuetype && Array.isArray(issue.fields.fixVersions) && issue.fields.updated, issue.key);
@@ -273,14 +312,14 @@ test('the orphaned issues of the SECOLLAB fixture carry the fields of the filter
     assert.ok(inSprint.length >= 1 && inSprint.length < data.orphanedIssues.length, `${inSprint.length} orphaned issues in a sprint`);
 
     // At scale 3 every sub-task among the orphaned issues still has its parent
-    const scaled = generateProjectData('SECOLLAB', projects.SECOLLAB, { scale: 3 });
+    const scaled = generateSelectionData(fixtureSelections.SECOLLAB, { scale: 3 });
     const scaledSubTasks = scaled.orphanedIssues.filter(issue => issue.fields.issuetype.subtask);
     assert.ok(scaledSubTasks.length >= 6, `${scaledSubTasks.length} sub-tasks at scale 3`);
     for (const subTask of scaledSubTasks) assert.ok(subTask.fields.parent, `${subTask.key} is a sub-task without a parent`);
 });
 
 test('some orphaned issues of the SECOLLAB fixture have Jira approvers, never their assignee; some approved, some pending (#146)', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     for (const issue of data.orphanedIssues) {
         const { approvers, approvedBy, assignee } = issue.fields;
         assert.ok(Array.isArray(approvers) && Array.isArray(approvedBy), issue.key); // the server's names, always arrays
@@ -295,7 +334,7 @@ test('some orphaned issues of the SECOLLAB fixture have Jira approvers, never th
 });
 
 test('fixtures: issue links of every kind, consistent on both sides, some to done issues and to issues with a pull request (3.4.0)', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const withPullRequest = new Set(Object.values(data.jiraIssuesMap).flat());
     // Every issue of a pull request has its links, as the server sends them; the parent-only issues have none
     for (const issue of data.jiraIssuesDetails.filter(i => withPullRequest.has(i.key))) assert.ok(Array.isArray(issue.fields.issueLinks), issue.key);
@@ -319,15 +358,15 @@ test('fixtures: issue links of every kind, consistent on both sides, some to don
 });
 
 test('fixtures: some pull requests name their issue in the branch only (3.3.0)', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const branchOnly = data.pullRequests.filter(pr =>
-        extractJiraIssues(pr.title, projects.SECOLLAB.jiraRegex).length === 0 &&
+        extractJiraIssues(pr.title, issueKeyRegex(trackedJiraProjects)).length === 0 &&
         data.jiraIssuesMap[pullRequestKey(pr)].length > 0);
     assert.ok(branchOnly.length >= 3, `${branchOnly.length} pull requests linked through their branch`);
 });
 
 test('fixtures: an issue key shared within a stack and between two repositories (3.3.0)', () => {
-    const data = generateProjectData('SECOLLAB', projects.SECOLLAB);
+    const data = generateSelectionData(fixtureSelections.SECOLLAB);
     const keysOf = (repository, id) => data.jiraIssuesMap[`${repository}/${id}`];
     // Across repositories, the same number: #2400 of both
     const shared = keysOf('products.secollab', 2400)[0];
@@ -339,14 +378,14 @@ test('fixtures: an issue key shared within a stack and between two repositories 
         return parent && keysOf('products.secollab', child.id).some(key => keysOf('products.secollab', parent.id).includes(key));
     });
     assert.ok(stackedPairs.length >= 1);
-    const oslc = generateProjectData('OSLC', projects.OSLC);
+    const oslc = generateSelectionData(fixtureSelections.OSLC);
     assert.ok(oslc.jiraIssuesMap['products.web.common/610'].includes(oslc.jiraIssuesMap['products.web.oslc/610'][0]));
 });
 
 test('fixtures: OSLC has its own branch-only and stacked shares, and products.web.oslc comes out the same in both projects (3.3.0)', () => {
-    const secollab = generateProjectData('SECOLLAB', projects.SECOLLAB);
-    const oslc = generateProjectData('OSLC', projects.OSLC);
-    assert.ok(oslc.pullRequests.some(pr => extractJiraIssues(pr.title, projects.OSLC.jiraRegex).length === 0 && oslc.jiraIssuesMap[pullRequestKey(pr)].length > 0));
+    const secollab = generateSelectionData(fixtureSelections.SECOLLAB);
+    const oslc = generateSelectionData(fixtureSelections.OSLC);
+    assert.ok(oslc.pullRequests.some(pr => extractJiraIssues(pr.title, issueKeyRegex(trackedJiraProjects)).length === 0 && oslc.jiraIssuesMap[pullRequestKey(pr)].length > 0));
     assert.ok(oslc.pullRequests.some(child => {
         const parent = oslc.pullRequests.find(pr => pr.destination.repository.name === child.destination.repository.name && pr.source.branch.name === child.destination.branch.name);
         return parent && oslc.jiraIssuesMap[pullRequestKey(child)].some(key => oslc.jiraIssuesMap[pullRequestKey(parent)].includes(key));
@@ -357,8 +396,8 @@ test('fixtures: OSLC has its own branch-only and stacked shares, and products.we
 });
 
 test('fixtures: every pull request\'s rendered title is its title, the keys shared or taken away included (3.3.0)', () => {
-    for (const [name, config] of Object.entries(projects)) {
-        for (const pullRequest of generateProjectData(name, config).pullRequests) {
+    for (const [name, config] of Object.entries(fixtureSelections)) {
+        for (const pullRequest of generateSelectionData(config).pullRequests) {
             assert.equal(pullRequest.rendered.title.raw, pullRequest.title, `${name} ${pullRequestKey(pullRequest)}`);
         }
     }

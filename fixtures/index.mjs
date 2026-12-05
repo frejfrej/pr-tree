@@ -5,15 +5,16 @@
  *   node index.mjs --fixtures --fixture-scale=3   (or PR_TREE_FIXTURE_SCALE=3)
  *   node index.mjs --fixtures --fixture-chain-depth=8   (or PR_TREE_FIXTURE_CHAIN_DEPTH=8)
  *
- * No config.js is needed: the projects come from projects.js and the
- * credentials are placeholders. The scale factor multiplies the number of
- * pull requests, sprint issues and orphaned issues of every project; the
- * chain depth is the length of the deepest stack of pull requests (24 in the
- * real SECOLLAB project).
+ * No config.js is needed: the credentials are placeholders. The tracked set
+ * (the repositories, the Jira projects, the mappings) comes from the
+ * generator: nothing reads or writes tracked.json. The scale factor
+ * multiplies the number of pull requests, sprint issues and orphaned issues;
+ * the chain depth is the length of the deepest stack of pull requests (24 in
+ * the real SECOLLAB project).
  */
 
 import { createRequire } from 'module';
-import { generateProjectData, generateSyncStatuses, workspace, jiraSiteName, deepChain } from './generate.mjs';
+import { generateSelectionData, generateSyncStatuses, fixtureWorld, fixtureMappings, trackedRepositories, trackedJiraProjects, workspace, jiraSiteName, deepChain } from './generate.mjs';
 
 export function parseFixtureOptions(argv = process.argv, env = process.env) {
     const enabled = argv.includes('--fixtures') || ['1', 'true', 'yes'].includes(String(env.PR_TREE_FIXTURES).toLowerCase());
@@ -39,18 +40,34 @@ export function fixtureConfig() {
     };
 }
 
-export function createFixtureSource(config, { scale = 1, chainDepth = deepChain.depth } = {}) {
-    const projectData = new Map();
+/**
+ * The data of fixture mode: the tracked set, in the shape of the store of
+ * tracked.mjs but fixed (addMappings writes nothing), and the selections,
+ * each generated once, its lastRefreshTime set at each call, and their SYNC
+ * statuses.
+ */
+export function createFixtureSource({ scale = 1, chainDepth = deepChain.depth } = {}) {
+    const options = { scale, chainDepth };
+    const tracked = {
+        repositories: new Set(trackedRepositories),
+        jiraProjects: new Set(trackedJiraProjects),
+        body() {
+            const mappings = fixtureMappings();
+            return {
+                repositories: trackedRepositories.map(name => ({ name, jiraProjects: mappings[name] })),
+                jiraProjects: [...trackedJiraProjects]
+            };
+        },
+        addMappings: async () => false
+    };
+    const selectionData = new Map();
 
-    function getProjectData(projectName) {
-        const projectConfig = config.projects[projectName];
-        if (!projectConfig) {
-            throw new Error('Project not found');
+    function getSelectionData(selection) {
+        const key = `${selection.repositories}|${selection.jiraProjects}`;
+        if (!selectionData.has(key)) {
+            selectionData.set(key, generateSelectionData(selection, options));
         }
-        if (!projectData.has(projectName)) {
-            projectData.set(projectName, generateProjectData(projectName, projectConfig, { scale, chainDepth }));
-        }
-        const data = projectData.get(projectName);
+        const data = selectionData.get(key);
         data.lastRefreshTime = new Date().toISOString();
         return data;
     }
@@ -58,7 +75,11 @@ export function createFixtureSource(config, { scale = 1, chainDepth = deepChain.
     return {
         scale,
         chainDepth,
-        buildProjectData: async (projectName) => getProjectData(projectName),
-        buildSyncStatuses: async (projectName) => generateSyncStatuses(getProjectData(projectName))
+        tracked,
+        buildSelectionData: async (selection) => getSelectionData(selection),
+        buildSyncStatuses: async (repositories) => {
+            const { pullRequestsByRepository } = fixtureWorld(options);
+            return generateSyncStatuses({ pullRequests: repositories.flatMap(name => pullRequestsByRepository.get(name) ?? []) });
+        }
     };
 }

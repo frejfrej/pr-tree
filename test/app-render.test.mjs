@@ -1,14 +1,11 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { generateProjectData } from '../fixtures/generate.mjs';
+import { generateSelectionData, fixtureSelections } from '../fixtures/generate.mjs';
 import { buildFilterIndex } from '../public/app-filter.js';
 import { sourcetreeUrl, switchCommand } from '../public/copy-branch.js';
 import { issueLinkOptions } from '../public/issue-links.js';
 import { renderRepositories, pullRequestsByDestination, renderOrphanedIssues, findRootBranches, calculateTotalPullRequests, calculateDescendants, renderParticipant, escapeHtml, relatedPullRequestsByIssue, treeRelatedPullRequests, initializePopovers } from '../public/app-render.js';
 import { node, fakeDocument } from './fake-dom.mjs';
-
-const projects = createRequire(import.meta.url)('../projects.js');
 
 function count(html, needle) {
     return html.split(needle).length - 1;
@@ -371,8 +368,8 @@ test('renderRepositories writes what the popovers and the SYNC badges read back'
 });
 
 test('renderRepositories renders every pull request of the fixture projects once, deep stack included', () => {
-    for (const [name, config] of Object.entries(projects)) {
-        const data = generateProjectData(name, config);
+    for (const [name, selection] of Object.entries(fixtureSelections)) {
+        const data = generateSelectionData(selection);
         // Every phrase the fixture offers, so the checks below cover the link lines too
         const linkPhrases = issueLinkOptions([...data.jiraIssuesDetails, ...data.orphanedIssues]).map(option => option.value);
         const html = renderRepositories(data.pullRequests, data.jiraIssuesMap, data.jiraIssuesDetails, data.jiraSiteName, { linkPhrases });
