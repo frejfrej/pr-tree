@@ -47,6 +47,9 @@ let searchOpened = new Map();
 let scan = null;
 const inFlight = new Set();
 const failed = new Set();
+// The repositories ticked while their mapping was unknown: their Jira projects
+// tick when a scan of them lands, the tick's own or a batch's (Decision 14)
+const awaiting = new Set();
 let saving = false;
 let reading = false;
 // Bumped by each catalogue read: an answer a later read overtook is dropped
@@ -380,7 +383,8 @@ function changedNames(before, after) {
 const mappingOf = name => catalogue.repositories.find(repository => repository.name === name)?.mapping;
 
 // A tick: the linked ticks on the draft; the names it changed besides the one
-// clicked are highlighted. A repository whose mapping is unknown is scanned at once
+// clicked are highlighted. A repository whose mapping is unknown waits for it,
+// scanned at once unless a batch scans it now (its answer serves the tick)
 function tick(kind, name, checked) {
     const before = draft;
     if (kind === 'repositories') {
@@ -392,16 +396,32 @@ function tick(kind, name, checked) {
     changed[kind].delete(name);
     hideMessage();
     render();
-    if (kind === 'repositories' && checked && mappingOf(name) === null && !inFlight.has(name)) scanOne(name);
+    if (kind !== 'repositories') return;
+    if (!checked) {
+        awaiting.delete(name);
+    } else if (mappingOf(name) === null) {
+        awaiting.add(name);
+        if (!inFlight.has(name)) scanOne(name);
+    }
 }
 
 // ------------------------------------------------------------------ scans
 
-// The answer's mappings into the catalogue
+// The answer's mappings into the catalogue. A repository waiting for its
+// mapping that the draft still ticks then ticks its Jira projects, which are
+// highlighted as a tick's would be. A failed scan leaves it waiting for the next
 function adoptScanned(scanned) {
     catalogue = applyScan(catalogue, scanned);
     universe = adminUniverse(catalogue);
-    for (const name of Object.keys(scanned)) failed.delete(name);
+    const landed = Object.keys(scanned);
+    for (const name of landed) failed.delete(name);
+    const ticked = landed.filter(name => awaiting.has(name) && draft.repositories.includes(name));
+    for (const name of landed) awaiting.delete(name);
+    if (ticked.length === 0) return;
+    const before = draft;
+    for (const name of ticked) draft = tickRepository(draft, name, universe);
+    changed = changedNames(before, draft);
+    for (const name of ticked) changed.repositories.delete(name);
 }
 
 /**
@@ -474,15 +494,10 @@ async function runScan(names, origin) {
     if (focusLost() && !restoreFocus(back)) byId('adminSearch').focus();
 }
 
-// A tick's own scan (Decision 14): sent at once, outside the batches; when the
-// repository is still ticked, its Jira projects tick and are highlighted
+// A tick's own scan (Decision 14): sent at once, outside the batches; its
+// answer ticks the Jira projects of the repository still ticked (adoptScanned)
 async function scanOne(name) {
-    if (await postScan([name]) && draft.repositories.includes(name)) {
-        const before = draft;
-        draft = tickRepository(draft, name, universe);
-        changed = changedNames(before, draft);
-        changed.repositories.delete(name);
-    }
+    await postScan([name]);
     render();
 }
 
@@ -524,8 +539,12 @@ async function save() {
     if (link) loadCatalogue();
 }
 
+// Back to the set saved (after a Save, the answer's, even when the read after
+// it failed), without the names the catalogue lacks (Decision 16)
 function discard() {
-    draft = trackedSets(catalogue).draft;
+    const missing = { repositories: new Set(catalogue.missing.repositories), jiraProjects: new Set(catalogue.missing.jiraProjects) };
+    draft = Object.fromEntries(kinds.map(kind => [kind, saved[kind].filter(name => !missing[kind].has(name)).sort()]));
+    awaiting.clear();
     changed = noChange();
     hideMessage();
     render();

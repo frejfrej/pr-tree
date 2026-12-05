@@ -1914,7 +1914,7 @@ body.admin-page {
     border-color: var(--success-border);
 }
 
-.admin-message.success i {
+.admin-message.success > i {
     color: var(--success-strong);
 }
 
@@ -1922,7 +1922,7 @@ body.admin-page {
     border-color: var(--error-strong);
 }
 
-.admin-message.error i {
+.admin-message.error > i {
     color: var(--error-strong);
 }
 
