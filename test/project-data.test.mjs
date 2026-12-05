@@ -458,6 +458,40 @@ test('a site without the sprint field: looked up once, logged once, every build 
     assert.deepEqual(logs.error, ['No sprint field (com.pyxis.greenhopper.jira:gh-sprint) among the Jira fields: one search per sprint']);
 });
 
+test('sprint by sprint, the fallback: every page of each sprint, 100 at a time; a failed page keeps the pages read and records the gap, the next sprint still searched; a rate-limit pause ends the build', async () => {
+    const noSprintField = 'No sprint field (com.pyxis.greenhopper.jira:gh-sprint) among the Jira fields: one search per sprint';
+    const site = intercept => setUp(fakeAtlassian({
+        fields: [],
+        boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }, { id: 8, name: 'Sprint 8' }] },
+        sprintIssues: { 7: Array.from({ length: 150 }, (_, i) => `PROJ-${i}`), 8: ['OTHER-1'] },
+        intercept
+    }));
+
+    const paged = site();
+    const data = await paged.buildProjectData('P', project);
+    const params = url => ['jql', 'nextPageToken', 'maxResults'].map(name => new URL(url).searchParams.get(name));
+    assert.deepEqual(urlsMatching(paged.requests, /sprint%20%3D/).map(params), [
+        ['sprint = 7 AND project in (PROJ,OTHER)', null, '100'],
+        ['sprint = 7 AND project in (PROJ,OTHER)', 'page-100', '100'], // the token of the first page, since it was not the last
+        ['sprint = 8 AND project in (PROJ,OTHER)', null, '100']
+    ]);
+    assert.deepEqual(data.sprintIssues, { 7: Array.from({ length: 150 }, (_, i) => `PROJ-${i}`), 8: ['OTHER-1'] });
+    assert.deepEqual(data.incomplete, []);
+
+    const failing = site(url => (url.includes('sprint%20%3D%207') && url.includes('nextPageToken') ? new Response('', { status: 502 }) : undefined));
+    const partial = await failing.buildProjectData('P', project);
+    assert.deepEqual(partial.sprintIssues, { 7: Array.from({ length: 100 }, (_, i) => `PROJ-${i}`), 8: ['OTHER-1'] });
+    assert.deepEqual(partial.incomplete, ['sprints']);
+    assert.deepEqual(failing.logs.error, [noSprintField, 'Error fetching issues for sprint 7: Request failed with status code 502']);
+
+    const paused = site(url => {
+        if (url.includes('sprint%20%3D%208')) throw new RateLimitError();
+        return undefined;
+    });
+    await assert.rejects(paused.buildProjectData('P', project), RateLimitError);
+    assert.deepEqual(paused.logs.error, [noSprintField]); // the lookup's line only: no error line for the pause
+});
+
 test('a failed lookup of the sprint field falls back to one search per sprint for that build, no gap, and is tried again at the next build', async () => {
     let failures = 1;
     const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
