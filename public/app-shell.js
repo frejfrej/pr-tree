@@ -125,7 +125,11 @@ function applyTheme(theme) {
     button.setAttribute('aria-label', button.title);
 }
 
-function initializeTheme() {
+/**
+ * Wires the theme toggle of the banner (`#themeToggle`) and follows the
+ * system's theme while no preference is stored. The admin page uses it too.
+ */
+export function initializeTheme() {
     const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
     // The inline script in <head> already chose the theme; this syncs the button with it
     applyTheme(currentTheme());
@@ -220,7 +224,11 @@ export async function loadReadme(content, { fetchReadme = () => fetch('README.md
     }
 }
 
-function initializeHelpModal() {
+/**
+ * Wires the help button (`#helpButton`) and the help dialog (`#helpModal`,
+ * README.md rendered at the first opening). The admin page uses it too.
+ */
+export function initializeHelpModal() {
     const modal = document.getElementById('helpModal');
     document.getElementById('helpButton').addEventListener('click', openHelp);
     document.getElementById('helpClose').addEventListener('click', closeHelp);

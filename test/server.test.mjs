@@ -99,12 +99,15 @@ test('no other file of the project directory, nor of the working directory, is s
 const otherOrigin = url => /^(?:[a-z][a-z\d+.-]*:|\/\/|\\\\)/i.test(url.trim()) && !/^data:/i.test(url.trim());
 
 test('the page loads nothing from another origin: its scripts, links, module imports and CSS urls are all local', async () => {
-    const html = await (await fetch(`${baseUrl}/`)).text();
-    const tags = [...html.matchAll(/<(?:script|link)\b[^>]*>/gi)].map(([tag]) => tag);
-    const urls = tags.flatMap(tag => [...tag.matchAll(/\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
-        .map(match => ({ tag, url: match[1] ?? match[2] ?? match[3] })));
-    assert.ok(urls.some(({ url }) => url === 'vendor/fontawesome/css/all.min.css'));
-    for (const { tag, url } of urls) assert.ok(!otherOrigin(url), `${tag} loads from another origin`);
+    // The dashboard and the admin page (#160)
+    for (const page of ['/', '/admin.html']) {
+        const html = await (await fetch(`${baseUrl}${page}`)).text();
+        const tags = [...html.matchAll(/<(?:script|link)\b[^>]*>/gi)].map(([tag]) => tag);
+        const urls = tags.flatMap(tag => [...tag.matchAll(/\b(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
+            .map(match => ({ tag, url: match[1] ?? match[2] ?? match[3] })));
+        assert.ok(urls.some(({ url }) => url === 'vendor/fontawesome/css/all.min.css'), `${page} links Font Awesome`);
+        for (const { tag, url } of urls) assert.ok(!otherOrigin(url), `${page}: ${tag} loads from another origin`);
+    }
 
     const publicDir = path.join(root, 'public');
     for (const file of readdirSync(publicDir).filter(name => /\.m?js$/.test(name))) {
@@ -259,6 +262,35 @@ test('the banner holds the selection panel in place of the project select: one b
 test('the banner links to the admin page with a gear named for screen readers, before the theme toggle (#160)', async () => {
     const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
     assert.match(html, /<a href="admin\.html" id="adminLink" class="icon-button" aria-label="Tracked repositories and Jira projects" title="Tracked repositories and Jira projects">\s*<i class="fas fa-cog" aria-hidden="true"><\/i>\s*<\/a>\s*<button type="button" id="themeToggle"/);
+});
+
+test('the admin page is served from public/, loads local files only, names every control, has nothing the policy would block, and writes the names it gets as text (#160)', async () => {
+    const response = await fetch(`${baseUrl}/admin.html`);
+    assert.equal(response.status, 200);
+    const html = withoutComments(await response.text());
+    assert.match(html, /<script src="theme-bootstrap\.js"><\/script>[\s\S]*<script type="module" src="admin\.js"><\/script>/);
+    for (const [, attributes, body] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+        assert.match(attributes, /\bsrc=/, 'every script is a file');
+        assert.equal(body.trim(), '', 'no inline script');
+    }
+    assert.doesNotMatch(html, /<[a-z][^<>]*\son[a-z]+\s*=|<style\b|javascript:|\sstyle\s*=/i);
+    for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
+        for (const [, url] of tag.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.ok(!otherOrigin(url), `${tag} loads from another origin`);
+    }
+    const elements = [...html.matchAll(new RegExp(`(<(button|a)\\b${tagAttributes}>)([\\s\\S]*?)</\\2>`, 'g'))];
+    assert.ok(elements.length >= 8, 'the banner, the toolbar, the scan, the footer, the help');
+    for (const [, tag, , content] of elements) {
+        const text = content.replace(/<i\b[^>]*><\/i>/g, '').replace(/<[^>]+>/g, '').trim();
+        assert.ok(text || attribute(tag, 'aria-label')?.trim(), `${tag} has a name`);
+        for (const icon of openingTags(content, 'i')) assert.equal(attribute(icon, 'aria-hidden'), 'true', `${icon} in ${tag}`);
+    }
+    assert.match(html, /<input type="search" id="adminSearch"[^>]*aria-label="Search repositories and Jira projects"/);
+    assert.match(html, /<label class="admin-tracked-only"><input type="checkbox" id="trackedOnly"> Tracked only<\/label>/);
+    assert.match(html, /<progress id="scanProgressBar"[^>]*aria-label="Scan progress"/);
+    assert.match(html, /<h2 id="repositoriesHeading">Repositories<\/h2>[\s\S]*<h2 id="jiraProjectsHeading">Jira projects<\/h2>/);
+    const source = readFileSync(path.join(root, 'public', 'admin.js'), 'utf8');
+    assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML/, 'names from Atlassian through textContent only (NFR-SEC7)');
+    assert.doesNotMatch(source, /(?<![A-Za-z])fetch\(/, 'every request through apiFetch (pitfall 9)');
 });
 
 test('the copy buttons of the tree report to screen readers through one status region, outside the tree pane a render replaces', async () => {
@@ -625,7 +657,7 @@ test('the page has nothing the policy would block: no inline script, no inline e
     }
     // The page and the markup the scripts build or set: an attribute inside a tag, or set by setAttribute
     const publicDir = path.join(root, 'public');
-    const sources = { 'index.html': html, ...Object.fromEntries(readdirSync(publicDir).filter(name => /\.m?js$/.test(name))
+    const sources = { 'index.html': html, 'admin.html': withoutComments(await (await fetch(`${baseUrl}/admin.html`)).text()), ...Object.fromEntries(readdirSync(publicDir).filter(name => /\.m?js$/.test(name))
         .map(name => [name, readFileSync(path.join(publicDir, name), 'utf8')])) };
     const blocked = {
         'an inline event handler': /<[a-z][^<>]*\son[a-z]+\s*=/i,

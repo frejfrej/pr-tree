@@ -129,6 +129,19 @@ test('the reload button reloads the page', t => {
     assert.equal(reloads, 1);
 });
 
+test('the reload button\'s tooltip is the one its page gave: the admin page names the changes lost, the dashboard keeps its own (#160)', async t => {
+    t.after(resetPageBuild);
+    const elements = fakeIndicator();
+    // the dashboard's tooltip back, while the fake document is still there (the hooks run in order)
+    t.after(() => initializePageUpdatedButton());
+    withDocument(t, elements);
+    initializePageUpdatedButton({ title: 'Reload: the changes not saved are lost.' });
+    const server = fakeFetch('aaaa', 'bbbb');
+    await apiFetch('/api/catalogue', server);
+    await apiFetch('/api/catalogue', server);
+    assert.equal(elements.button.title, 'Reload: the changes not saved are lost.');
+});
+
 test('the main pane names the selection that waits for the reload', () => {
     assert.equal(pageUpdatedStateText('all repositories'), 'The dashboard was updated on the server: reload the page to load all repositories.');
 });
