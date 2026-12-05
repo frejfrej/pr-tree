@@ -365,16 +365,20 @@ test('a project name inherited from Object.prototype is an unknown project too (
     }
 });
 
-test('the cache statistics answer the five counters of node-cache', async () => {
+test('the cache statistics answer the five counters of node-cache and each entry with its expiry', async () => {
     const response = await fetch(`${baseUrl}/api/cache/stats`);
     assert.equal(response.status, 200);
     const stats = await response.json();
-    assert.deepEqual(Object.keys(stats).sort(), ['hits', 'keys', 'ksize', 'misses', 'vsize']);
-    for (const value of Object.values(stats)) assert.equal(typeof value, 'number');
+    assert.deepEqual(Object.keys(stats).sort(), ['entries', 'hits', 'keys', 'ksize', 'misses', 'vsize']);
+    for (const [key, value] of Object.entries(stats)) if (key !== 'entries') assert.equal(typeof value, 'number', key);
     // The tests above filled the cache: the projects list and project data at least
     // (sync statuses are kept during a rate-limit pause only, #49)
     assert.ok(stats.keys >= 2, `${stats.keys} keys`);
     assert.ok(stats.hits > 0 && stats.misses > 0);
+    assert.equal(stats.entries.length, stats.keys);
+    const keys = stats.entries.map(entry => entry.key);
+    assert.ok(keys.includes('project_SECOLLAB') && keys.includes('projects_list'), keys.join(', '));
+    for (const entry of stats.entries) assert.ok(entry.expiresAt === null || !Number.isNaN(Date.parse(entry.expiresAt)), entry.key);
 });
 
 // fetch cannot set the Host header: a raw request to 127.0.0.1 with the given headers
