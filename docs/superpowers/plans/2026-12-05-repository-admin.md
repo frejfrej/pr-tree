@@ -1950,7 +1950,7 @@ PR 2's build measured 0.70 / 0.70 / 0.70, then 0.70 / 0.60 / 0.60, on the same U
 
 ## Status
 
-Updated 2026-12-05 (stage 5: the build).
+Updated 2026-12-05 (stage 6: the PR review).
 
 **Done**
 - Mockups chosen by the owner (2026-12-05, 19:09 to 19:14), one batch of six questions, every recommendation: 1A the layout, 2A the scan buttons, 3A the browser asks before leaving, 4A the gear, 5A the nothing-tracked message with its button, 6A the catalogue's age beside the search. See "Chosen design"; spec §6.6 "Changed on 2026-12-05 (owner, mockups)".
@@ -1995,10 +1995,11 @@ Updated 2026-12-05 (stage 5: the build).
     - Step 5.9's "All 2 repositories" is "All 3" after Step 5.7's scan;
     - 573 tests, not the plan's 571: the final fix wave's two tests;
     - the cap of 50 Jira pages and the group scan buttons' names, from the final review.
+- The owner check of the catalogue (the "Owner check" section), run at the owner's request from the main checkout on 2026-12-05 at 22:0x, the script verbatim (7 read-only GETs, nothing written): passed. 267 repositories over 3 Bitbucket pages, 26 Bitbucket projects, none without a project or `updated_on`; 279 Jira projects over 3 pages (`maxResultsAnswered` 100); no slug or key outside the patterns; the `products.secollab` scan answered 50 values, each a title and a branch name only; "the catalogue reads as planned". (`trackedMissing` was empty because the main checkout has no `tracked.json` yet.)
+- The PR review (stage 6, a fresh session, unattended), on ada77dd in a throwaway clone: `npm test` 573 tests, 571 pass, 2 skipped, 0 fail. Review Focus 1 to 6 checked deliberately: index.mjs's glue run again against a fake-Atlassian preload (the catalogue paged, a 429 in the middle of a scan of 5 answering 503 with the 4 scanned and dated, during the pause the cached catalogue 200, a refresh, a selection and a scan 503, a Save 200, nothing sent); the request-body names (`constructor`, `__proto__`, `toString`, `hasOwnProperty`, `../products.oslc`, `products.oslc?x`, a number, 101, empty, a list, `null`, a string) and the other writes (403 cross-site and same-site, 415 for six content types, 409, 400, 413), nothing sent, `tracked.json` unchanged; the start checks (an old `config.js` stops the start with the two lines, a kept `projects.js` is read once); 30 mutations, 28 caught at once (the store's queue, its identity checks, the order of a Save, the revision, the catalogue matches, the guards, the selection key); 19 browser checks in each theme, all passed (the fix wave's pause text without an end, group scan names and state icon; leaving with unsaved changes, Discard, Saves refused 400, 503, 500 and 409); two open dashboard tabs following a Save that untracks WEBCMN (the pinned one through the 404 path, the bare one adopting the new set, no history entry); the filter pass at 0.70 / 0.70 / 0.60, 0.70 / 0.60 / 0.70, 0.70 / 0.70 / 0.70 (medians, within 0.2 ms of the baseline). 0 critical, 0 important, 1 minor, fixed: the two surviving mutants (joinCatalogue's `missing` and the scan's `scanned` kept the #105 rule with no test pinning it) get a test, 7dc2a3a, red on each mutant (574 tests, 572 pass, 2 skipped, 0 fail); a scoped re-review of it (Sonnet): the test right, red on each mutant, nothing else touched. No issue filed.
 
 **Remains**
-- The PR review (stage 6), then the merge (the owner's; PR 2, #162, first: spec §9's landing order).
-- The owner check of the catalogue (the "Owner check" section), before PR 3 merges.
+- The merges (the owner's): PR 2, #162, first (spec §9's landing order), then #163, retargeted to `master` before #162 merges.
 - The owner's upgrade of the main checkout, in this order (the final review found it has no `tracked.json` yet and its `config.js` still requires `./projects`): run PR 2's server there once, so `tracked.json` is written from `projects.js`; copy `projects.js` aside if it was edited by hand (pulling PR 3 deletes it); pull PR 3; remove `const projects = require('./projects');` and `projects: projects,` from `config.js` (until then the start stops with a message naming them). Pulling PR 3 first starts with nothing tracked and empty mappings.
 - At release (the owner's): the version and the changelog (Decision 24).
 
@@ -2013,6 +2014,7 @@ Updated 2026-12-05 (stage 5: the build).
 - After a Save that changes the tracked names but not a dashboard tab's selection, the tab's title can lag until its next render (the panel follows at once).
 - A ticked repository waiting for its mapping stays waiting when a catalogue read (not a scan) brings the mapping; a later scan of it ticks its Jira projects.
 - `ageText` of an unparsable date reads "NaN days ago" (a hand-edited `updatedAt` only).
+- A scan the pause refuses still writes its per-repository performance line ("0 pull requests read"), and one repository reads "Scan of 1 repositories" (PR review: log wording only).
 - Kept by the final review's triage, each readable in place or harmless: no test of a strict Save failing while mappings are pending; the catalogue's request counter is per factory (reads never overlap); a failed half of the catalogue's two reads lets the other finish; body-parser's own errors answer 400; `apiFetch` drops headers on a GET (none sends any); `fixtureScan` with `constructor` untested; `isUnsaved` compares the summary's text.
 
 **By design**
