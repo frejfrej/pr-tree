@@ -1035,6 +1035,7 @@ test('a selection reads its repositories 4 at a time, joined in the selection\'s
     const data = await build;
     assert.equal(holding.mostAtOnce, 4);
     assert.deepEqual(data.pullRequests.map(pr => pr.destination.repository.name), names);
+});
 
 test('a scan sends one request, the first 50 open pull requests of a repository, titles and branches only, and answers the Jira projects of their keys, the title first (#160)', async () => {
     const { scanRepository, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[
@@ -1065,7 +1066,6 @@ test('scans share the 4 slots of the listings; a failed scan rejects, a rate-lim
     await assert.rejects(failing.scanRepository('repo-x', regex), /Request failed with status code 500/);
     const paused = setUp({ requests: [], fetch: async () => { throw new RateLimitError(); } });
     await assert.rejects(paused.scanRepository('repo-a', regex), RateLimitError);
-});
 });
 
 test('a selection without a Jira project sends no orphaned-issue search and no sprint request; the issues of its pull requests are searched in every tracked Jira project', async () => {
