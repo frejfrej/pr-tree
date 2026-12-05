@@ -15,6 +15,7 @@ const cache = new NodeCache({
 const CACHE_KEYS = {
     PROJECT_DATA: (projectName) => `project_${projectName}`,
     SYNC_STATUSES: (projectName) => `sync_statuses_${projectName}`,
+    SELECTION_DATA: (selectionKey) => `selection_${selectionKey}`,
     PROJECTS_LIST: 'projects_list',
     REPOSITORY: (repositoryName) => `repository_${repositoryName}`,
     BOARDS: (jiraProject) => `boards_${jiraProject}`
@@ -76,8 +77,7 @@ const boardsTtl = 3600;
 
 /**
  * The entries one build reads, and the earliest expiry among the repository
- * entries it read. The project entry is capped by it; PR 2's selection entry
- * (#157) reuses it.
+ * entries it read. The project entry and the selection entry are capped by it.
  * @returns {{ entries: { repository: (repositoryName: string, listPullRequests: () => Promise<object[]>) => Promise<object[]>, boards: (jiraProject: string, fetchBoards: () => Promise<{ id: number, name: string }[]>) => Promise<{ id: number, name: string }[]> }, firstRepositoryExpiry: () => number }}
  *   firstRepositoryExpiry in epoch ms, Infinity when no repository entry was read
  */
@@ -122,6 +122,41 @@ export async function getCachedProjectData(projectName, fetchProjectData) {
         const untilRepositories = Math.max(projectDataFloorTtl, Math.floor((firstRepositoryExpiry() - Date.now()) / 1000));
         return { data, ttl: Math.min(baseTtl, untilRepositories) };
     });
+}
+
+/**
+ * Get the data of a selection from cache or build it. The build gets the entries
+ * it reads its repositories and boards through. The data is kept for the default
+ * TTL, or for 30 seconds when it names gaps in `incomplete`, and never past the
+ * first expiry among the repository entries the build read, so that its Bitbucket
+ * data is never older than theirs. There is no floor: the SYNC route reads the
+ * repository entries, not this one (spec §6.1), so an entry whose repository
+ * entry expired during its build is not kept at all (the calls sharing the build
+ * still get it).
+ * @param {string} selectionKey - the selection's key
+ * @param {(entries: object) => Promise<Object>} build - builds the selection data on a miss, given the entries
+ * @returns {Promise<Object>} Selection data
+ */
+export async function getCachedSelectionData(selectionKey, build) {
+    return getOrBuild(CACHE_KEYS.SELECTION_DATA(selectionKey), async () => {
+        const { entries, firstRepositoryExpiry } = buildEntries();
+        const data = await build(entries);
+        const baseTtl = data?.incomplete?.length ? partialProjectDataTtl : defaultTtl;
+        const untilRepositories = Math.floor((firstRepositoryExpiry() - Date.now()) / 1000);
+        if (untilRepositories < 1) return { data, keep: false };
+        return { data, ttl: Math.min(baseTtl, untilRepositories) };
+    });
+}
+
+/**
+ * The open pull requests of a repository from the repository entry the
+ * selection builds read (the SYNC route shares them), or listed on a miss
+ * @param {string} repositoryName
+ * @param {() => Promise<object[]>} listPullRequests - lists them on a miss
+ * @returns {Promise<object[]>} The entry itself: never changed by the caller
+ */
+export async function getCachedRepository(repositoryName, listPullRequests) {
+    return buildEntries().entries.repository(repositoryName, listPullRequests);
 }
 
 /**

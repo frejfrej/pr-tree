@@ -3,8 +3,8 @@ import { RateLimitError } from './atlassian-fetch.mjs';
 import { createLimiter } from './limiter.mjs';
 
 /**
- * The data of a project as /api/pull-requests/:project answers it: the open
- * pull requests of its repositories (Bitbucket), the Jira issues they link
+ * The data of a selection of repositories and Jira projects, as /api/pull-requests
+ * answers it: the open pull requests of its repositories (Bitbucket), the Jira issues they link
  * with the parents those issues need, the active sprints and their issues,
  * the issues in review without a pull request, the parts a tolerated Jira
  * failure left out (`incomplete`), and the hash the frontend compares to
@@ -15,9 +15,9 @@ import { createLimiter } from './limiter.mjs';
  * and the credentials, and the logs are injected; the pure post-processing
  * (the issue map, the parents to fetch, the inheritance, the hash, the
  * response shape) is project-assembly.mjs, shared with the fixture generator.
- * The fixture-mode branch and the project lookup stay in index.mjs.
+ * The fixture-mode branch and the lookup of the selection stay in index.mjs.
  * A build reads a repository's open pull requests through the entries the
- * cache passes it (cache.mjs), shared by every project that lists the
+ * cache passes it (cache.mjs), shared by every selection that lists the
  * repository; it never changes what an entry holds. The commit counts are
  * remembered per repository, and a count being fetched is shared by the
  * builds that need it at once. A Jira project's boards are read through their
@@ -92,9 +92,10 @@ export function normalizeIssueLinks(issuelinks) {
  *   the orphaned issues have no approver
  * @param {{ access: (message: string) => void, error: (message: string) => void, performance: (message: string) => void }} options.log - the logs
  * @param {number} [options.maxConcurrentCommitRequests=10] - commit-count requests at once
+ * @param {number} [options.maxConcurrentListings=4] - repository listings at once
  * @param {number} [options.timeoutMs=30000] - the timeout of one request: concurrent requests for a project share its build (cache.mjs), so a request that hangs would hold them all
  */
-export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jiraAuth, approvalFields = {}, log, maxConcurrentCommitRequests = 10, timeoutMs = 30000 }) {
+export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jiraAuth, approvalFields = {}, log, maxConcurrentCommitRequests = 10, maxConcurrentListings = 4, timeoutMs = 30000 }) {
     // The commit counts known, by destination repository then by
     // "repo/destHash..sourceHash" (repo: the source repository): a count is
     // fetched again only when a commit of its pull request moved, whichever
@@ -109,6 +110,8 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     let sprintFieldId;
     let sprintFieldLookup = null;
     const commitsLimiter = createLimiter(maxConcurrentCommitRequests);
+    // The pull-request listings of the repositories at once: the selection build and the SYNC route list through it
+    const listingsLimiter = createLimiter(maxConcurrentListings);
 
     // One GET per API, with its credentials: the parsed body of an ok response,
     // otherwise an error with the status, the body drained first so the socket
@@ -229,14 +232,17 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     }
 
     // Every open pull request of a repository, every page: what its entry holds
-    async function listRepositoryPullRequests(repoName) {
-        const startTime = Date.now();
-        const baseUrl = `https://api.bitbucket.org/2.0/repositories/${workspace}/${repoName}/pullrequests?fields=%2Bvalues.*,%2Bvalues.properties*,%2Bvalues.rendered.*,-values.description,-values.summary&pagelen=50`;
-        const pullRequests = [];
-        const pages = await fetchPullRequests(baseUrl, pullRequests);
-        log.access(`Retrieved ${pullRequests.length} pull requests for repository: ${repoName}`);
-        log.performance(`Repository ${repoName}: ${pullRequests.length} pull requests, ${pages} pages - Duration: ${Date.now() - startTime}ms`);
-        return pullRequests;
+    // (at most maxConcurrentListings at once, whoever asks)
+    function listRepositoryPullRequests(repoName) {
+        return listingsLimiter(async () => {
+            const startTime = Date.now();
+            const baseUrl = `https://api.bitbucket.org/2.0/repositories/${workspace}/${repoName}/pullrequests?fields=%2Bvalues.*,%2Bvalues.properties*,%2Bvalues.rendered.*,-values.description,-values.summary&pagelen=50`;
+            const pullRequests = [];
+            const pages = await fetchPullRequests(baseUrl, pullRequests);
+            log.access(`Retrieved ${pullRequests.length} pull requests for repository: ${repoName}`);
+            log.performance(`Repository ${repoName}: ${pullRequests.length} pull requests, ${pages} pages - Duration: ${Date.now() - startTime}ms`);
+            return pullRequests;
+        });
     }
 
     // The linked issues in batches of 50, with their Jira links (their parents are fetchParentIssues' job)
@@ -455,7 +461,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     // every count is in, each repository of the build's pull requests gets its
     // known counts replaced by this build's, a failed count (null) left out so it
     // is retried, so a merged pull request's counts go.
-    async function addCommitCounts(projectName, pullRequests) {
+    async function addCommitCounts(selectionKey, pullRequests) {
         const countCommits = (repoName, include, exclude) => commitsLimiter(() => fetchCommitsDiff(repoName, include, exclude));
         // Per destination repository, in first-seen order: the counts to keep, and the tally logged
         const noted = new Map();
@@ -502,74 +508,77 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         }));
         for (const [repository, counts] of noted) commitCountsByRepository.set(repository, counts);
         const perRepository = [...tally].map(([repository, { fetched, shared, kept }]) => `${repository}: ${fetched} fetched, ${shared} shared, ${kept} kept`);
-        log.performance(`Commit counts for project ${projectName} - ${perRepository.length ? perRepository.join('; ') : 'no pull request'}`);
+        log.performance(`Commit counts for selection ${selectionKey} - ${perRepository.length ? perRepository.join('; ') : 'no pull request'}`);
         return withCounts;
     }
 
     // The open pull requests of the repositories with their commit counts, the
     // Jira issues they link, the issues in review no pull request links and the
     // parents of both; the counts are fetched alongside the Jira issues. The
-    // repositories are read through their entries one after the other, in the
-    // project's order; their pull requests are joined into a new array
-    async function fetchPullRequestsWithIssues(projectName, projectConfig, gaps, entries) {
-        const allPullRequests = [];
-        for (const repoName of projectConfig.repositories) {
-            allPullRequests.push(...await entries.repository(repoName, () => listRepositoryPullRequests(repoName)));
-        }
+    // repositories are read through their entries at once (the listings limiter
+    // lets 4 through; an entry cached, or being built by another selection,
+    // takes no slot); their pull requests are joined, in the selection's order,
+    // into a new array. A failed listing fails the build at once; the listings
+    // still in flight finish and are cached, each an entry of its own
+    async function fetchPullRequestsWithIssues(selectionKey, selection, gaps, entries) {
+        const perRepository = await Promise.all(selection.repositories.map(repoName => entries.repository(repoName, () => listRepositoryPullRequests(repoName))));
+        const allPullRequests = perRepository.flat();
 
-        const jiraIssuesMap = createJiraIssuesMap(allPullRequests, projectConfig.jiraRegex);
+        const jiraIssuesMap = createJiraIssuesMap(allPullRequests, selection.jiraRegex);
         const allJiraIssues = Array.from(jiraIssuesMap.values()).flat();
         log.access(`Total JIRA issues found: ${allJiraIssues.length}`);
 
         const [pullRequests, issues] = await Promise.all([
-            addCommitCounts(projectName, allPullRequests),
-            fetchIssues(projectConfig.jiraProjects, allJiraIssues, gaps)
+            addCommitCounts(selectionKey, allPullRequests),
+            fetchIssues(selection, allJiraIssues, gaps)
         ]);
         return { pullRequests, jiraIssuesMap, ...issues };
     }
 
     // The issues in review no pull request links, before the details so that one
     // request fetches their parents with the parents of the linked issues
-    async function fetchIssues(jiraProjects, allJiraIssues, gaps) {
-        const orphanedIssues = await fetchInReviewIssuesWithoutPR(jiraProjects, allJiraIssues);
-        const jiraIssuesDetails = await fetchJiraIssuesDetails(allJiraIssues, jiraProjects);
+    // (none for a selection without a Jira project: no search); the details of the
+    // linked issues are searched in every tracked Jira project when the selection names them
+    async function fetchIssues(selection, allJiraIssues, gaps) {
+        const orphanedIssues = selection.jiraProjects.length > 0 ? await fetchInReviewIssuesWithoutPR(selection.jiraProjects, allJiraIssues) : [];
+        const jiraIssuesDetails = await fetchJiraIssuesDetails(allJiraIssues, selection.trackedJiraProjects ?? selection.jiraProjects);
         const parents = await fetchParentIssues(missingParentKeys([...jiraIssuesDetails, ...orphanedIssues]), gaps);
         return { orphanedIssues, jiraIssuesDetails, parents };
     }
 
     // The active sprints of the Jira projects and their issues
-    async function fetchSprintsWithIssues(projectName, jiraProjects, gaps, entries) {
+    async function fetchSprintsWithIssues(selectionKey, jiraProjects, gaps, entries) {
         const sprints = await fetchJiraSprints(jiraProjects, gaps, entries);
-        log.access(`Retrieved ${sprints.length} sprints for project: ${projectName}`);
+        log.access(`Retrieved ${sprints.length} sprints for selection ${selectionKey}`);
         const sprintIssues = await fetchSprintIssues(sprints, jiraProjects, gaps);
         log.access(`Retrieved issues for ${Object.keys(sprintIssues).length} sprints`);
         return { sprints, sprintIssues };
     }
 
     /**
-     * The response of /api/pull-requests/:project for a project of projects.js.
+     * The response of /api/pull-requests for a selection of repositories and Jira projects.
      * The sprints, which depend on nothing else, are fetched alongside the rest;
      * the commit counts of a pull request are fetched only when one of its
-     * commits moved since the last build that showed it, whichever project that
+     * commits moved since the last build that showed it, whichever selection that
      * build was for. The repositories are read through `entries`: the cache's,
-     * shared by every project listing them (cache.mjs), or each read afresh
+     * shared by every selection listing them (cache.mjs), or each read afresh
      * when none are given; so are the boards of the Jira projects. The hash
      * covers the counts, so a count that changes (a failed one fetched again)
      * is rendered.
      * The parts left out by a tolerated Jira failure are named in `incomplete`
      * (cache.mjs keeps such a response for a short time only); the hash covers
      * them, so the page follows a change of completeness alone
-     * @param {string} projectName
-     * @param {{ repositories: string[], jiraProjects: string[], jiraRegex: RegExp }} projectConfig
-     * @param {{ repository: Function, boards: Function }} [entries] - the entries the build reads (cache.mjs's getCachedProjectData)
+     * @param {string} selectionKey
+     * @param {{ repositories: string[], jiraProjects: string[], jiraRegex: RegExp, trackedJiraProjects?: string[] }} selection - trackedJiraProjects: where the linked issues are searched (the jiraProjects by default)
+     * @param {{ repository: Function, boards: Function }} [entries] - the entries the build reads (cache.mjs's getCachedSelectionData)
      */
-    async function buildProjectData(projectName, projectConfig, entries = uncachedEntries) {
-        log.access(`Processing pull requests for project: ${projectName}`);
+    async function buildSelectionData(selectionKey, selection, entries = uncachedEntries) {
+        log.access(`Processing pull requests for selection ${selectionKey}`);
 
         const gaps = new Set();
         const [{ pullRequests, jiraIssuesMap, orphanedIssues, jiraIssuesDetails, parents }, { sprints, sprintIssues }] = await Promise.all([
-            fetchPullRequestsWithIssues(projectName, projectConfig, gaps, entries),
-            fetchSprintsWithIssues(projectName, projectConfig.jiraProjects, gaps, entries)
+            fetchPullRequestsWithIssues(selectionKey, selection, gaps, entries),
+            fetchSprintsWithIssues(selectionKey, selection.jiraProjects, gaps, entries)
         ]);
 
         const incomplete = gapParts.filter(part => gaps.has(part));
@@ -578,7 +587,8 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     }
 
     return {
-        buildProjectData,
+        buildSelectionData,
+        listRepositoryPullRequests,
         fetchPullRequests,
         fetchJiraIssuesDetails,
         fetchParentIssues,

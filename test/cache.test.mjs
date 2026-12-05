@@ -1,6 +1,6 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCachedProjects, getCachedProjectData, getCachedSyncStatuses, syncStatusesKeep, raiseAllCacheTtls, getCacheStats } from '../cache.mjs';
+import { getCachedProjects, getCachedProjectData, getCachedSelectionData, getCachedRepository, getCachedSyncStatuses, syncStatusesKeep, raiseAllCacheTtls, getCacheStats } from '../cache.mjs';
 import { RateLimitError } from '../atlassian-fetch.mjs';
 
 // The cache belongs to the module: every test uses project names of its own
@@ -246,6 +246,55 @@ test('a project entry expires with the first of the repository entries it read t
     } finally {
         mock.timers.reset();
     }
+});
+
+test('a selection entry expires with the first of the repository entries it read to expire, with no 30 s floor; one whose repository entry expired during its build is not kept', async () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    try {
+        let builds = 0;
+        const reading = (...repositories) => async entries => {
+            builds++;
+            for (const repository of repositories) await entries.repository(repository, async () => []);
+            return { incomplete: [] };
+        };
+        await getCachedSelectionData('SEL_FIRST', reading('SEL_R1')); // t=0: SEL_R1 until 120 s
+        mock.timers.tick(50 * 1000);
+        await getCachedSelectionData('SEL_SECOND', reading('SEL_R2', 'SEL_R1')); // t=50: kept until SEL_R1 expires, 70 s
+        mock.timers.tick(50 * 1000);
+        await getCachedSelectionData('SEL_SHORT', reading('SEL_R1')); // t=100: SEL_R1 has 20 s left, kept 20 s
+        assert.equal(builds, 3);
+        mock.timers.tick(19 * 1000); // t=119
+        await getCachedSelectionData('SEL_SHORT', reading());
+        await getCachedSelectionData('SEL_SECOND', reading());
+        assert.equal(builds, 3);
+        mock.timers.tick(2 * 1000); // t=121
+        await getCachedSelectionData('SEL_SHORT', reading());
+        await getCachedSelectionData('SEL_SECOND', reading());
+        assert.equal(builds, 5);
+
+        // A build longer than its repository entry (the first products.secollab build): shared, not kept
+        const longBuild = async entries => {
+            builds++;
+            await entries.repository('SEL_R3', async () => []);
+            mock.timers.tick(125 * 1000);
+            return { incomplete: [] };
+        };
+        const [first, second] = await Promise.all([getCachedSelectionData('SEL_DURING', longBuild), getCachedSelectionData('SEL_DURING', longBuild)]);
+        assert.equal(first, second);
+        assert.equal(builds, 6);
+        await getCachedSelectionData('SEL_DURING', reading());
+        assert.equal(builds, 7);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+test('the SYNC route reads the repository entry the selections read: no listing within its 120 s', async () => {
+    let listings = 0;
+    const list = async () => { listings++; return [{ id: 1 }]; };
+    const data = await getCachedSelectionData('SYNC_SHARE', async entries => ({ pullRequests: await entries.repository('SYNC_REPO', list) }));
+    assert.equal(await getCachedRepository('SYNC_REPO', list), data.pullRequests);
+    assert.equal(listings, 1);
 });
 
 test('a failed repository listing fails every build sharing it and is not kept: the next build lists it again', async () => {

@@ -2,11 +2,11 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createProjectData, normalizeIssueLinks } from '../project-data.mjs';
 import { RateLimitError } from '../atlassian-fetch.mjs';
-import { getCachedProjectData } from '../cache.mjs';
+import { getCachedSelectionData } from '../cache.mjs';
 
 /**
  * The project data against a fake Atlassian: the documented rules of
- * /api/pull-requests/:project (pagination, the Jira batches and parents,
+ * /api/pull-requests (pagination, the Jira batches and parents,
  * the fix versions inherited, the orphaned issues, the hash, the commit
  * counts remembered per repository and shared in flight, the entries of the cache). The fake answers Bitbucket and Jira by URL with real
  * Response objects and records every request.
@@ -136,13 +136,14 @@ const jqlOf = url => new URL(url).searchParams.get('jql');
 
 test('the pull requests of each repository are fetched 50 per page, following next, and the response has the documented shape', async () => {
     const a1 = pullRequest(1, { repo: 'repo-a' }), a2 = pullRequest(2, { repo: 'repo-a', title: 'OTHER-7 no proj key' }), b3 = pullRequest(3, { repo: 'repo-b', destination: 'develop' });
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[a1], [a2]], 'repo-b': [[b3]] },
         commits: (repo, include, exclude) => (include.startsWith('feat') ? 3 : 1),
         issues: [issue('PROJ-1'), issue('OTHER-7')]
     }));
-    const data = await buildProjectData('P', project);
-    assert.deepEqual(urlsMatching(requests, /pullrequests/), [pullRequestsUrl('repo-a'), `${pullRequestsUrl('repo-a')}&page=2`, pullRequestsUrl('repo-b')]);
+    const data = await buildSelectionData('P', project);
+    // Both repositories are listed at once: repo-b's first page goes out before repo-a's second
+    assert.deepEqual(urlsMatching(requests, /pullrequests/), [pullRequestsUrl('repo-a'), pullRequestsUrl('repo-b'), `${pullRequestsUrl('repo-a')}&page=2`]);
     const { signal, ...options } = requests[0].options;
     assert.deepEqual(options, { method: 'GET', headers: { 'Authorization': `Basic ${bbAuth}`, 'Accept': 'application/json' } });
     assert.ok(signal instanceof AbortSignal);
@@ -158,7 +159,7 @@ test('the pull requests of each repository are fetched 50 per page, following ne
     assert.ok(logs.access.includes('Total JIRA issues found: 3'));
     assert.match(logs.performance.find(line => line.startsWith('fetchPullRequests')), /^fetchPullRequests - URL: .* - Duration: \d+ms$/);
     assert.ok(logs.performance.some(line => /^Repository repo-a: 2 pull requests, 2 pages - Duration: \d+ms$/.test(line)));
-    assert.ok(logs.performance.includes('Commit counts for project P - repo-a: 2 fetched, 0 shared, 0 kept; repo-b: 1 fetched, 0 shared, 0 kept'));
+    assert.ok(logs.performance.includes('Commit counts for selection P - repo-a: 2 fetched, 0 shared, 0 kept; repo-b: 1 fetched, 0 shared, 0 kept'));
 });
 
 test('the Jira issues are fetched in batches of 50, then the parents that were not linked themselves', async () => {
@@ -167,8 +168,8 @@ test('the Jira issues are fetched in batches of 50, then the parents that were n
     // PROJ-1 and PROJ-2 have parents outside the linked issues (PROJ-500 twice, PROJ-501), PROJ-3 has a linked parent
     const issues = keys.map(key => issue(key, { parent: { 'PROJ-1': 'PROJ-500', 'PROJ-2': 'PROJ-500', 'PROJ-3': 'PROJ-4', 'PROJ-5': 'PROJ-501' }[key] ?? null }));
     const parents = [issue('PROJ-500', { type: 'Epic', fixVersions: [version('1.0')] }), issue('PROJ-501', { type: 'Story', parent: 'PROJ-600' })];
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [pullRequests] }, issues, parents }));
-    const data = await buildProjectData('P', project);
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [pullRequests] }, issues, parents }));
+    const data = await buildSelectionData('P', project);
     const searches = urlsMatching(requests, /search\/jql/).map(jqlOf).filter(jql => !jql.includes('In Review'));
     assert.equal(searches.length, 4);
     assert.deepEqual(searches.slice(0, 3).map(jql => jql.match(/^issueKey in \(([^)]*)\) AND project in \(PROJ,OTHER\)$/)[1].split(',').length), [50, 50, 20]);
@@ -194,18 +195,18 @@ test('an issue without fix versions inherits the fix versions of its parent, epi
     ];
     const parents = [issue('PROJ-1', { type: 'Epic', fixVersions: [v2] }), issue('PROJ-14', { type: 'Story', fixVersions: [] })];
     const pullRequests = [10, 11, 12, 13].map(n => pullRequest(n, { title: `PROJ-${n} change` }));
-    const { buildProjectData } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [pullRequests] }, issues, parents }));
-    const data = await buildProjectData('P', project);
+    const { buildSelectionData } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [pullRequests] }, issues, parents }));
+    const data = await buildSelectionData('P', project);
     const versions = Object.fromEntries(data.jiraIssuesDetails.map(i => [i.key, i.fields.fixVersions.map(v => v.name)]));
     assert.deepEqual(versions, { 'PROJ-10': ['2.0'], 'PROJ-11': ['2.0'], 'PROJ-12': ['3.0'], 'PROJ-13': [], 'PROJ-1': ['2.0'], 'PROJ-14': [] });
 });
 
 test('the orphaned issues are the ones in review without a pull request, every page of them, with the fields of the filters', async () => {
     const linked = issue('PROJ-1'), orphans = Array.from({ length: 119 }, (_, i) => issue(`OTHER-${i + 2}`));
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [linked], inReview: [linked, ...orphans]
     }));
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     // Both pages, in order, the linked one dropped; no approver without the approval fields configured
     assert.deepEqual(data.orphanedIssues, orphans.map(orphan => ({ ...orphan, fields: { ...orphan.fields, approvers: [], approvedBy: [], issueLinks: [] } })));
     const urls = urlsMatching(requests, /In%20Review/);
@@ -225,10 +226,10 @@ test('the approvers of the orphaned issues are requested through the configured 
     reviewed.fields.customfield_2 = [bob];
     unset.fields.customfield_1 = null; // Jira's value of an empty user picker
     unset.fields.customfield_2 = null;
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [issue('PROJ-1')], inReview: [reviewed, unset]
     }), { approvalFields: { approvers: 'customfield_1', approvedBy: 'customfield_2' } });
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     const [url] = urlsMatching(requests, /In%20Review/);
     assert.equal(new URL(url).searchParams.get('fields'), 'key,summary,status,priority,fixVersions,assignee,parent,issuetype,updated,issuelinks,customfield_1,customfield_2');
     assert.deepEqual(data.orphanedIssues.map(orphan => orphan.fields), [
@@ -237,7 +238,7 @@ test('the approvers of the orphaned issues are requested through the configured 
     ]); // the site's field ids are gone
     // An approval changes the hash: the page repaints
     reviewed.fields.customfield_2 = [ann, bob];
-    assert.notEqual((await buildProjectData('P', project)).dataHash, data.dataHash);
+    assert.notEqual((await buildSelectionData('P', project)).dataHash, data.dataHash);
 });
 
 test('a configured field that is not a list of users still gives arrays of users: a single user is a list of one, anything else is dropped (#146)', async () => {
@@ -247,10 +248,10 @@ test('a configured field that is not a list of users still gives arrays of users
     single.fields.customfield_2 = [ann, null, 'Bob'];
     text.fields.customfield_1 = 'Ann and Bob'; // a text field named by mistake
     text.fields.customfield_2 = { value: 'Yes' }; // a select field: an object, kept, and left out by the page for want of a name
-    const { buildProjectData } = setUp(fakeAtlassian({
+    const { buildSelectionData } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [issue('PROJ-1')], inReview: [single, text]
     }), { approvalFields: { approvers: 'customfield_1', approvedBy: 'customfield_2' } });
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     assert.deepEqual(data.orphanedIssues.map(orphan => [orphan.fields.approvers, orphan.fields.approvedBy]), [
         [[ann], [ann]],
         [[], [{ value: 'Yes' }]]
@@ -291,14 +292,14 @@ test('the links of the linked and the orphaned issues are normalized into issueL
     linkedIssue.fields.issuelinks = [{ type: blocks, inwardIssue: { key: 'PROJ-98', fields: { summary: 'Renderer', status: { name: 'To Do', statusCategory: { key: 'new' } } } } }];
     // orphan has no issuelinks field at all: a site with issue linking off
     const atlassian = fakeAtlassian({ pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [linkedIssue], inReview: [orphan] });
-    const { buildProjectData } = setUp(atlassian);
-    const data = await buildProjectData('P', project);
+    const { buildSelectionData } = setUp(atlassian);
+    const data = await buildSelectionData('P', project);
     const details = data.jiraIssuesDetails.find(i => i.key === 'PROJ-1');
     assert.equal('issuelinks' in details.fields, false);
     assert.deepEqual(details.fields.issueLinks, [{ type: 'Blocks', direction: 'inward', phrase: 'is blocked by', key: 'PROJ-98', summary: 'Renderer', status: { name: 'To Do', statusCategory: { key: 'new' } } }]);
     assert.deepEqual(data.orphanedIssues[0].fields.issueLinks, []);
     linkedIssue.fields.issuelinks.push({ type: blocks, outwardIssue: { key: 'PROJ-130', fields: { summary: 'Mail' } } });
-    assert.notEqual((await buildProjectData('P', project)).dataHash, data.dataHash);
+    assert.notEqual((await buildSelectionData('P', project)).dataHash, data.dataHash);
 });
 
 test('the parents of the orphaned issues are fetched with the parents of the linked issues, once, and their fix versions inherited', async () => {
@@ -313,10 +314,10 @@ test('the parents of the orphaned issues are fetched with the parents of the lin
         issue('PROJ-200', { type: 'Story', fixVersions: [] }),
         issue('PROJ-300', { type: 'Epic', fixVersions: [version('4.0')] })
     ];
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [linked], parents, inReview: [linked, ...orphans]
     }));
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     const searches = urlsMatching(requests, /search\/jql/).map(jqlOf);
     assert.deepEqual(searches.filter(jql => jql.startsWith('key IN')), ['key IN (PROJ-100,PROJ-200,PROJ-300)']); // one request, each parent once
     // The orphaned search runs before the details: that is what lets one parent request serve both
@@ -332,10 +333,10 @@ test('a parent that is itself an orphaned issue is not requested again nor added
     // The story PROJ-50 is in review with no pull request while its sub-task PROJ-1 has one
     const linked = issue('PROJ-1', { type: 'Sub-task', parent: 'PROJ-50', fixVersions: [] });
     const story = issue('PROJ-50', { type: 'Story', parent: 'PROJ-900', fixVersions: [version('5.0')] });
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [linked], parents: [issue('PROJ-900', { type: 'Epic' })], inReview: [story]
     }));
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     const searches = urlsMatching(requests, /search\/jql/).map(jqlOf);
     assert.deepEqual(searches.filter(jql => jql.startsWith('key IN')), ['key IN (PROJ-900)']); // the story's epic, not the story
     assert.deepEqual(data.jiraIssuesDetails.map(i => i.key), ['PROJ-1', 'PROJ-900']);
@@ -345,11 +346,11 @@ test('a parent that is itself an orphaned issue is not requested again nor added
 
 test('a failed parent request is logged and leaves the issues without their parents', async () => {
     const linked = issue('PROJ-1', { type: 'Sub-task', parent: 'PROJ-100', fixVersions: [] });
-    const { buildProjectData, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, logs } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [linked],
         intercept: url => (jqlOf(url)?.startsWith('key IN') ? new Response('', { status: 502 }) : undefined)
     }));
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     assert.deepEqual(data.jiraIssuesDetails.map(i => i.key), ['PROJ-1']); // no parent-only entry, the build goes on
     assert.deepEqual(data.jiraIssuesDetails[0].fields.fixVersions, []);
     assert.deepEqual(data.incomplete, ['parents']);
@@ -361,8 +362,8 @@ test('the parents are read page by page: more than a page of them all come back'
     const pullRequests = keys.map((key, i) => pullRequest(i + 1, { title: `${key} change` }));
     const issues = keys.map((key, i) => issue(key, { parent: `PROJ-${1001 + i}` }));
     const parents = keys.map((key, i) => issue(`PROJ-${1001 + i}`, { type: 'Epic' }));
-    const { buildProjectData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [pullRequests] }, issues, parents }));
-    const data = await buildProjectData('P', project);
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [pullRequests] }, issues, parents }));
+    const data = await buildSelectionData('P', project);
     const parentUrls = urlsMatching(requests, /search\/jql/).filter(url => jqlOf(url).startsWith('key IN'));
     assert.deepEqual(parentUrls.map(url => [new URL(url).searchParams.get('maxResults'), new URL(url).searchParams.get('nextPageToken')]), [['100', null], ['100', 'page-100']]);
     assert.equal(data.jiraIssuesDetails.length, 240); // 120 linked issues, then their 120 parents
@@ -378,7 +379,7 @@ test('a rate-limit pause ends the build from a fetcher that otherwise goes on af
         'commit counts': url => url.includes('/commits?')
     };
     for (const [name, matches] of Object.entries(fetchers)) {
-        const { buildProjectData, logs } = setUp(fakeAtlassian({
+        const { buildSelectionData, logs } = setUp(fakeAtlassian({
             pullRequests: { 'repo-a': [[pullRequest(1)]] },
             issues: [issue('PROJ-1', { parent: 'PROJ-100' })],
             parents: [issue('PROJ-100', { type: 'Epic' })],
@@ -390,20 +391,20 @@ test('a rate-limit pause ends the build from a fetcher that otherwise goes on af
                 return undefined;
             }
         }));
-        await assert.rejects(buildProjectData('P', project), RateLimitError, name);
+        await assert.rejects(buildSelectionData('P', project), RateLimitError, name);
         assert.deepEqual(logs.error, [], name);
     }
 });
 
 test('the active sprints of every scrum board of each Jira project, once each, and their issues from one search, 100 at a time, each issue in the active sprints its field lists', async () => {
     const shared = { id: 7, name: 'Sprint 7', state: 'active' };
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
         boards: { PROJ: [{ id: 1, name: 'Board 1' }, { id: 2, name: 'Board 2' }], OTHER: [{ id: 3, name: 'Board 3' }] },
         sprints: { 1: [shared, { id: 8, name: 'Sprint 8' }], 2: [shared], 3: [{ id: 9, name: 'Sprint 9' }] },
         // PROJ-3 is in sprints 7 and 8; PROJ-4 was in sprint 99, closed; sprint 9 has no issue
         sprintIssues: { 7: Array.from({ length: 150 }, (_, i) => `PROJ-${i}`), 8: ['OTHER-1', 'PROJ-3'], 99: ['PROJ-4'] }
     }));
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     assert.deepEqual(urlsMatching(requests, /agile/), [
         `${jira}/rest/agile/1.0/board?projectKeyOrId=PROJ&type=scrum`,
         `${jira}/rest/agile/1.0/board/1/sprint?state=active`,
@@ -427,27 +428,27 @@ test('the active sprints of every scrum board of each Jira project, once each, a
 });
 
 test('the sprint field is looked up once, at the first build with an active sprint, and shared by the builds at once', async () => {
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }, sprintIssues: { 7: ['PROJ-1'] }
     }));
     const lookups = () => urlsMatching(requests, /\/rest\/api\/3\/field$/).length;
-    const noSprint = await buildProjectData('P', { ...project, jiraProjects: ['OTHER'] }); // no board, no sprint
+    const noSprint = await buildSelectionData('P', { ...project, jiraProjects: ['OTHER'] }); // no board, no sprint
     assert.deepEqual(noSprint.sprintIssues, {});
     assert.equal(lookups(), 0);
     assert.equal(urlsMatching(requests, /sprint%20(in|%3D)%20/).length, 0); // no search either
-    await Promise.all([buildProjectData('P', project), buildProjectData('Q', project)]);
-    await buildProjectData('P', project);
+    await Promise.all([buildSelectionData('P', project), buildSelectionData('Q', project)]);
+    await buildSelectionData('P', project);
     assert.equal(lookups(), 1);
     assert.equal(urlsMatching(requests, /sprint%20in%20/).length, 3);
 });
 
 test('a site without the sprint field: looked up once, logged once, every build searches sprint by sprint', async () => {
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
         fields: [{ id: 'summary', name: 'Summary', custom: false, schema: { type: 'string', system: 'summary' } }],
         boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }, { id: 8, name: 'Sprint 8' }] }, sprintIssues: { 7: ['PROJ-1'] }
     }));
-    const first = await buildProjectData('P', project);
-    await buildProjectData('P', project);
+    const first = await buildSelectionData('P', project);
+    await buildSelectionData('P', project);
     assert.equal(urlsMatching(requests, /\/rest\/api\/3\/field$/).length, 1);
     assert.deepEqual(urlsMatching(requests, /sprint%20%3D/).map(jqlOf), [
         'sprint = 7 AND project in (PROJ,OTHER)', 'sprint = 8 AND project in (PROJ,OTHER)',
@@ -468,7 +469,7 @@ test('sprint by sprint, the fallback: every page of each sprint, 100 at a time; 
     }));
 
     const paged = site();
-    const data = await paged.buildProjectData('P', project);
+    const data = await paged.buildSelectionData('P', project);
     const params = url => ['jql', 'nextPageToken', 'maxResults'].map(name => new URL(url).searchParams.get(name));
     assert.deepEqual(urlsMatching(paged.requests, /sprint%20%3D/).map(params), [
         ['sprint = 7 AND project in (PROJ,OTHER)', null, '100'],
@@ -479,7 +480,7 @@ test('sprint by sprint, the fallback: every page of each sprint, 100 at a time; 
     assert.deepEqual(data.incomplete, []);
 
     const failing = site(url => (url.includes('sprint%20%3D%207') && url.includes('nextPageToken') ? new Response('', { status: 502 }) : undefined));
-    const partial = await failing.buildProjectData('P', project);
+    const partial = await failing.buildSelectionData('P', project);
     assert.deepEqual(partial.sprintIssues, { 7: Array.from({ length: 100 }, (_, i) => `PROJ-${i}`), 8: ['OTHER-1'] });
     assert.deepEqual(partial.incomplete, ['sprints']);
     assert.deepEqual(failing.logs.error, [noSprintField, 'Error fetching issues for sprint 7: Request failed with status code 502']);
@@ -488,39 +489,39 @@ test('sprint by sprint, the fallback: every page of each sprint, 100 at a time; 
         if (url.includes('sprint%20%3D%208')) throw new RateLimitError();
         return undefined;
     });
-    await assert.rejects(paused.buildProjectData('P', project), RateLimitError);
+    await assert.rejects(paused.buildSelectionData('P', project), RateLimitError);
     assert.deepEqual(paused.logs.error, [noSprintField]); // the lookup's line only: no error line for the pause
 });
 
 test('a failed lookup of the sprint field falls back to one search per sprint for that build, no gap, and is tried again at the next build', async () => {
     let failures = 1;
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
         boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }, sprintIssues: { 7: ['PROJ-1'] },
         intercept: url => (url.endsWith('/rest/api/3/field') && failures-- > 0 ? new Response('', { status: 503 }) : undefined)
     }));
-    const first = await buildProjectData('P', project);
+    const first = await buildSelectionData('P', project);
     assert.deepEqual(first.sprintIssues, { 7: ['PROJ-1'] });
     assert.deepEqual(first.incomplete, []);
     assert.deepEqual(logs.error, ['Error looking up the sprint field: Request failed with status code 503']);
     assert.equal(urlsMatching(requests, /sprint%20%3D/).length, 1);
-    const second = await buildProjectData('P', project);
+    const second = await buildSelectionData('P', project);
     assert.equal(urlsMatching(requests, /\/rest\/api\/3\/field$/).length, 2);
     assert.equal(urlsMatching(requests, /sprint%20in%20/).length, 1);
     assert.equal(second.dataHash, first.dataHash); // the same data either way
 });
 
 test('a sprint field whose values name none of the sprints searched is dropped until a restart: that build and the next search sprint by sprint', async () => {
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
         boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }, sprintIssues: { 7: ['PROJ-1', 'PROJ-2'] },
         // The field of an older Jira: text, not objects
         intercept: url => (jqlOf(url)?.startsWith('sprint in')
             ? new Response(JSON.stringify({ issues: [{ key: 'PROJ-1', fields: { [sprintFieldId]: ['com.atlassian.greenhopper.service.sprint.Sprint@1[id=7,state=ACTIVE]'] } }], isLast: true }), { status: 200 })
             : undefined)
     }));
-    const first = await buildProjectData('P', project);
+    const first = await buildSelectionData('P', project);
     assert.deepEqual(first.sprintIssues, { 7: ['PROJ-1', 'PROJ-2'] });
     assert.deepEqual(first.incomplete, []);
-    await buildProjectData('P', project);
+    await buildSelectionData('P', project);
     assert.equal(urlsMatching(requests, /sprint%20in%20/).length, 1);
     assert.equal(urlsMatching(requests, /sprint%20%3D/).length, 2);
     assert.equal(urlsMatching(requests, /\/rest\/api\/3\/field$/).length, 1);
@@ -533,13 +534,13 @@ test('the boards of a Jira project are read through their entry, as { id, name }
         repository: (name, list) => list(),
         boards: async (jiraProject, fetchBoards) => stored[jiraProject] ?? (stored[jiraProject] = await fetchBoards())
     };
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         boards: { PROJ: [{ id: 1, name: 'Board 1', type: 'scrum', self: 'https://example.test/board/1' }] },
         sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }
     }));
-    await buildProjectData('P', project, entries);
+    await buildSelectionData('P', project, entries);
     assert.deepEqual(stored, { PROJ: [{ id: 1, name: 'Board 1' }], OTHER: [] });
-    await buildProjectData('P', project, entries);
+    await buildSelectionData('P', project, entries);
     assert.equal(urlsMatching(requests, /board\?projectKeyOrId/).length, 2); // PROJ and OTHER, once each
     assert.equal(urlsMatching(requests, /board\/1\/sprint/).length, 2); // the active sprints at each build
 });
@@ -554,8 +555,8 @@ test('§10 figures, Jira: a SECOLLAB build sends 4 grouped searches for 367 spri
     const secollab = { repositories: [], jiraProjects: ['SECOLLAB', 'PRDOSLC', 'WEBCMN'], jiraRegex: /(SECOLLAB-\d+|PRDOSLC-\d+|WEBOSLC-\d+|WEBCMN-\d+)/gi };
     mock.timers.enable({ apis: ['Date'], now: Date.now() });
     try {
-        const { buildProjectData, requests } = setUp(fakeAtlassian({ boards, sprints, sprintIssues }));
-        const build = () => getCachedProjectData('FIGURE_JIRA', entries => buildProjectData('FIGURE_JIRA', secollab, entries));
+        const { buildSelectionData, requests } = setUp(fakeAtlassian({ boards, sprints, sprintIssues }));
+        const build = () => getCachedSelectionData('FIGURE_JIRA', entries => buildSelectionData('FIGURE_JIRA', secollab, entries));
         const first = await build();
         mock.timers.tick(121 * 1000); // the project entry expired, the boards entries kept
         await build();
@@ -566,7 +567,7 @@ test('§10 figures, Jira: a SECOLLAB build sends 4 grouped searches for 367 spri
         assert.equal(Object.values(first.sprintIssues).flat().length, 367);
 
         const perSprint = setUp(fakeAtlassian({ boards, sprints, sprintIssues, fields: [] })); // today's way
-        await perSprint.buildProjectData('FIGURE_JIRA', secollab);
+        await perSprint.buildSelectionData('FIGURE_JIRA', secollab);
         assert.equal(urlsMatching(perSprint.requests, /sprint%20%3D/).length, 7);
     } finally {
         mock.timers.reset();
@@ -576,18 +577,18 @@ test('§10 figures, Jira: a SECOLLAB build sends 4 grouped searches for 367 spri
 const commitsUrls = requests => urlsMatching(requests, /\/commits\?/);
 
 test('the commit counts are remembered per repository: a project sharing a repository with another fetches none for its pull requests', async () => {
-    const { buildProjectData, requests, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1, { repo: 'repo-a' })]], 'repo-b': [[pullRequest(2, { repo: 'repo-b' })]], 'repo-c': [[pullRequest(3, { repo: 'repo-c' })]] },
         commits: (repo, include) => (include.startsWith('feat') ? 4 : 1)
     }));
     const projectA = { ...project, repositories: ['repo-a', 'repo-c'] }, projectB = { ...project, repositories: ['repo-b', 'repo-c'] };
-    const first = await buildProjectData('A', projectA);
+    const first = await buildSelectionData('A', projectA);
     assert.equal(commitsUrls(requests).length, 4);
-    await buildProjectData('B', projectB);
+    await buildSelectionData('B', projectB);
     assert.equal(commitsUrls(requests).length, 6); // repo-b's pull request only: repo-c's counts are known
-    assert.ok(logs.performance.includes('Commit counts for project B - repo-b: 1 fetched, 0 shared, 0 kept; repo-c: 0 fetched, 0 shared, 1 kept'));
+    assert.ok(logs.performance.includes('Commit counts for selection B - repo-b: 1 fetched, 0 shared, 0 kept; repo-c: 0 fetched, 0 shared, 1 kept'));
     await new Promise(resolve => setTimeout(resolve, 2));
-    const third = await buildProjectData('A', projectA);
+    const third = await buildSelectionData('A', projectA);
     assert.equal(commitsUrls(requests).length, 6); // B replaced repo-b's and repo-c's counts, never repo-a's
     assert.notEqual(third, first); // a new response each build, with a new time
     assert.ok(Date.parse(third.lastRefreshTime) > Date.parse(first.lastRefreshTime));
@@ -599,9 +600,9 @@ test('a Jira change alone fetches no commit count; a moved commit fetches the co
     let count = 2;
     const pullRequests = { 'repo-a': [[pullRequest(1), pullRequest(2)]] };
     const issues = [issue('PROJ-1'), issue('PROJ-2')];
-    const { buildProjectData, requests } = setUp(fakeAtlassian({ pullRequests, issues, commits: () => count }));
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({ pullRequests, issues, commits: () => count }));
     const oneRepository = { ...project, repositories: ['repo-a'] };
-    const first = await buildProjectData('P', oneRepository);
+    const first = await buildSelectionData('P', oneRepository);
     assert.deepEqual(commitsUrls(requests).sort(), [
         `${bitbucket('repo-a')}/commits?include=feat-1&exclude=master&pagelen=100`,
         `${bitbucket('repo-a')}/commits?include=feat-2&exclude=master&pagelen=100`,
@@ -612,14 +613,14 @@ test('a Jira change alone fetches no commit count; a moved commit fetches the co
     // An issue moved: the hash changes, the counts stay
     count = 5;
     issues[0] = issue('PROJ-1', { summary: 'Moved to review' });
-    const second = await buildProjectData('P', oneRepository);
+    const second = await buildSelectionData('P', oneRepository);
     assert.notEqual(second.dataHash, first.dataHash);
     assert.equal(commitsUrls(requests).length, 4);
     assert.deepEqual(second.pullRequests.map(pr => [pr.commitsAhead, pr.commitsBehind]), [[2, 2], [2, 2]]);
 
     // A push to the source branch of the first pull request: its two counts only
     pullRequests['repo-a'][0][0] = pullRequest(1, { hash: 's1-moved' });
-    const third = await buildProjectData('P', oneRepository);
+    const third = await buildSelectionData('P', oneRepository);
     assert.deepEqual(commitsUrls(requests).slice(4), [
         `${bitbucket('repo-a')}/commits?include=feat-1&exclude=master&pagelen=100`,
         `${bitbucket('repo-a')}/commits?include=master&exclude=feat-1&pagelen=100`
@@ -631,26 +632,26 @@ test('a failed count is fetched again at the next build, and so is a pull reques
     let failures = 1;
     const withoutHashes = pullRequest(2);
     delete withoutHashes.destination.commit;
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1), withoutHashes]] },
         commits: () => 3,
         intercept: url => (url.includes('include=feat-1') && failures-- > 0 ? new Response('', { status: 500 }) : undefined)
     }));
     const oneRepository = { ...project, repositories: ['repo-a'] };
-    const first = await buildProjectData('P', oneRepository);
+    const first = await buildSelectionData('P', oneRepository);
     assert.deepEqual(first.pullRequests.map(pr => [pr.commitsAhead, pr.commitsBehind]), [[null, 3], [3, 3]]);
-    const second = await buildProjectData('P', oneRepository);
+    const second = await buildSelectionData('P', oneRepository);
     assert.deepEqual(second.pullRequests.map(pr => [pr.commitsAhead, pr.commitsBehind]), [[3, 3], [3, 3]]);
     assert.notEqual(second.dataHash, first.dataHash); // the hash covers the counts: the page renders the count fetched again
     assert.equal(commitsUrls(requests).length, 8); // both pull requests twice
-    await buildProjectData('P', oneRepository);
+    await buildSelectionData('P', oneRepository);
     assert.equal(commitsUrls(requests).filter(url => url.includes('feat-1')).length, 4); // the first one is now remembered
     assert.equal(commitsUrls(requests).filter(url => url.includes('feat-2')).length, 6); // not the one without hashes
 });
 
 test('a build ended by a rate-limit pause keeps the counts it fetched for the next build', async () => {
     let paused = true;
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1), pullRequest(2), pullRequest(3)]] },
         commits: () => 1,
         intercept: url => {
@@ -659,20 +660,20 @@ test('a build ended by a rate-limit pause keeps the counts it fetched for the ne
         }
     }), { maxConcurrentCommitRequests: 1 });
     const oneRepository = { ...project, repositories: ['repo-a'] };
-    await assert.rejects(buildProjectData('P', oneRepository), RateLimitError);
+    await assert.rejects(buildSelectionData('P', oneRepository), RateLimitError);
     paused = false;
     const before = commitsUrls(requests).length;
-    const data = await buildProjectData('P', oneRepository);
+    const data = await buildSelectionData('P', oneRepository);
     assert.deepEqual(commitsUrls(requests).slice(before).map(url => new URL(url).searchParams.get('include')), ['feat-3', 'master']);
     assert.deepEqual(data.pullRequests.map(pr => pr.commitsAhead), [1, 1, 1]);
 });
 
 test('the branch names are escaped in the commits requests', async () => {
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1, { source: 'fix/a&b#1+c', destination: 'release/2.0' })]] },
         commits: (repo, include) => (include === 'fix/a&b#1+c' ? 2 : 0)
     }));
-    const data = await buildProjectData('P', { ...project, repositories: ['repo-a'] });
+    const data = await buildSelectionData('P', { ...project, repositories: ['repo-a'] });
     assert.deepEqual(commitsUrls(requests), [
         `${bitbucket('repo-a')}/commits?include=fix%2Fa%26b%231%2Bc&exclude=release%2F2.0&pagelen=100`,
         `${bitbucket('repo-a')}/commits?include=release%2F2.0&exclude=fix%2Fa%26b%231%2Bc&pagelen=100`
@@ -688,8 +689,8 @@ test('a request that hangs fails the build after the timeout instead of holding 
             ? new Promise((resolve, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason)))
             : atlassian.fetch(url, options))
     };
-    const { buildProjectData } = setUp(hanging, { timeoutMs: 20 });
-    await assert.rejects(buildProjectData('P', project), { name: 'TimeoutError' });
+    const { buildSelectionData } = setUp(hanging, { timeoutMs: 20 });
+    await assert.rejects(buildSelectionData('P', project), { name: 'TimeoutError' });
 });
 
 test('no more commit requests at once than the limit', async () => {
@@ -706,22 +707,22 @@ test('no more commit requests at once than the limit', async () => {
             return atlassian.fetch(url, options);
         }
     };
-    const { buildProjectData, requests } = setUp(tracked, { maxConcurrentCommitRequests: 3 });
-    await buildProjectData('P', { ...project, repositories: ['repo-a'] });
+    const { buildSelectionData, requests } = setUp(tracked, { maxConcurrentCommitRequests: 3 });
+    await buildSelectionData('P', { ...project, repositories: ['repo-a'] });
     assert.equal(commitsUrls(requests).length, 20);
     assert.equal(maxInFlight, 3);
 });
 
 test('a repository\'s known counts are replaced by those of its pull requests in the build: a merged pull request\'s counts go', async () => {
     const listed = [pullRequest(1), pullRequest(2)];
-    const { buildProjectData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [listed] }, commits: () => 2 }));
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [listed] }, commits: () => 2 }));
     const oneRepository = { ...project, repositories: ['repo-a'] };
-    await buildProjectData('P', oneRepository);
+    await buildSelectionData('P', oneRepository);
     listed.pop(); // pull request 2 merged
-    await buildProjectData('P', oneRepository);
+    await buildSelectionData('P', oneRepository);
     assert.equal(commitsUrls(requests).length, 4);
     listed.push(pullRequest(2)); // listed again with the same commits
-    await buildProjectData('P', oneRepository);
+    await buildSelectionData('P', oneRepository);
     assert.equal(commitsUrls(requests).length, 6);
 });
 
@@ -753,10 +754,10 @@ test('a count in flight is shared: two builds at once send one pair of requests 
         pullRequests: { 'repo-a': [[pullRequest(1, { repo: 'repo-a' })]], 'repo-b': [[pullRequest(2, { repo: 'repo-b' })]], 'repo-c': [[pullRequest(3, { repo: 'repo-c' }), withoutHashes]] },
         commits: () => 3
     }));
-    const { buildProjectData, requests, logs } = setUp(holding, { maxConcurrentCommitRequests: 20 });
+    const { buildSelectionData, requests, logs } = setUp(holding, { maxConcurrentCommitRequests: 20 });
     const builds = Promise.all([
-        buildProjectData('A', { ...project, repositories: ['repo-a', 'repo-c'] }),
-        buildProjectData('B', { ...project, repositories: ['repo-b', 'repo-c'] })
+        buildSelectionData('A', { ...project, repositories: ['repo-a', 'repo-c'] }),
+        buildSelectionData('B', { ...project, repositories: ['repo-b', 'repo-c'] })
     ]);
     await untilHeld(holding, 10); // A: 1, 3, 4; B: 2, 4 (3 shared)
     holding.release();
@@ -765,7 +766,7 @@ test('a count in flight is shared: two builds at once send one pair of requests 
     assert.equal(commitsUrls(requests).filter(url => url.includes('feat-3')).length, 2);
     assert.equal(commitsUrls(requests).filter(url => url.includes('feat-4')).length, 4); // no key, nothing shared
     assert.deepEqual([a, b].map(data => data.pullRequests.find(pr => pr.id === 3)).map(pr => [pr.commitsAhead, pr.commitsBehind]), [[3, 3], [3, 3]]);
-    assert.ok(logs.performance.includes('Commit counts for project B - repo-b: 1 fetched, 0 shared, 0 kept; repo-c: 1 fetched, 1 shared, 0 kept'));
+    assert.ok(logs.performance.includes('Commit counts for selection B - repo-b: 1 fetched, 0 shared, 0 kept; repo-c: 1 fetched, 1 shared, 0 kept'));
 });
 
 test('a failed count in flight reaches every build awaiting it, none sends it again, the next build does', async () => {
@@ -775,15 +776,15 @@ test('a failed count in flight reaches every build awaiting it, none sends it ag
         commits: () => 3,
         intercept: url => (url.includes('include=feat-3') && failures-- > 0 ? new Response('', { status: 500 }) : undefined)
     }));
-    const { buildProjectData, requests } = setUp(holding);
+    const { buildSelectionData, requests } = setUp(holding);
     const projectA = { ...project, repositories: ['repo-a', 'repo-c'] };
-    const builds = Promise.all([buildProjectData('A', projectA), buildProjectData('B', { ...project, repositories: ['repo-b', 'repo-c'] })]);
+    const builds = Promise.all([buildSelectionData('A', projectA), buildSelectionData('B', { ...project, repositories: ['repo-b', 'repo-c'] })]);
     await untilHeld(holding, 6);
     holding.release();
     const [a, b] = await builds;
     assert.deepEqual([a, b].map(data => data.pullRequests.find(pr => pr.id === 3)).map(pr => [pr.commitsAhead, pr.commitsBehind]), [[null, 3], [null, 3]]);
     assert.equal(commitsUrls(requests).filter(url => url.includes('include=feat-3')).length, 1);
-    await buildProjectData('A', projectA);
+    await buildSelectionData('A', projectA);
     assert.equal(commitsUrls(requests).filter(url => url.includes('include=feat-3')).length, 2);
 });
 
@@ -799,10 +800,10 @@ test('a rate-limit pause in a count in flight ends every build awaiting it, and 
                 return undefined;
             }
         }));
-        const { buildProjectData, logs } = setUp(holding);
+        const { buildSelectionData, logs } = setUp(holding);
         const builds = Promise.allSettled([
-            buildProjectData('A', { ...project, repositories: ['repo-a', 'repo-c'] }),
-            buildProjectData('B', { ...project, repositories: ['repo-b', 'repo-c'] })
+            buildSelectionData('A', { ...project, repositories: ['repo-a', 'repo-c'] }),
+            buildSelectionData('B', { ...project, repositories: ['repo-b', 'repo-c'] })
         ]);
         await untilHeld(holding, 6);
         holding.release();
@@ -823,12 +824,12 @@ test('a build reads each repository through the entries given, in the project\'s
         repository: async (name, list) => { read.push(name); return stored[name] ?? (stored[name] = await list()); },
         boards: (jiraProject, fetchBoards) => fetchBoards()
     };
-    const { buildProjectData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[pullRequest(1)], [pullRequest(2)]] }, commits: () => 1 }));
-    const first = await buildProjectData('P', project, entries);
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[pullRequest(1)], [pullRequest(2)]] }, commits: () => 1 }));
+    const first = await buildSelectionData('P', project, entries);
     assert.deepEqual(read, ['repo-a', 'repo-b']);
     assert.deepEqual(urlsMatching(requests, /pullrequests/), [pullRequestsUrl('repo-a'), `${pullRequestsUrl('repo-a')}&page=2`]); // repo-b came from its entry
     assert.deepEqual(first.pullRequests.map(pr => pr.id), [1, 2, 7]);
-    const second = await buildProjectData('P', project, entries);
+    const second = await buildSelectionData('P', project, entries);
     assert.equal(urlsMatching(requests, /pullrequests/).length, 2);
     for (const pr of [...stored['repo-a'], ...stored['repo-b']]) assert.equal('commitsAhead' in pr, false); // the counts went on copies
     assert.notEqual(second.pullRequests[0], stored['repo-a'][0]);
@@ -851,27 +852,27 @@ test('§10 figures, Bitbucket: with SECOLLAB and OSLC open, a refresh lists 7 pa
     const oslc = { ...jiraPart, repositories: ['products.web.oslc', 'products.web.common', 'products.oslc'] };
 
     const today = setUp(fakeAtlassian({ pullRequests: listings })); // no entries: every listing at every build
-    await today.buildProjectData('SECOLLAB', secollab);
-    await today.buildProjectData('OSLC', oslc);
+    await today.buildSelectionData('SECOLLAB', secollab);
+    await today.buildSelectionData('OSLC', oslc);
     assert.equal(urlsMatching(today.requests, /pullrequests/).length, 8);
 
     const cached = setUp(fakeAtlassian({ pullRequests: listings }));
-    await getCachedProjectData('FIGURE_SECOLLAB', entries => cached.buildProjectData('FIGURE_SECOLLAB', secollab, entries));
+    await getCachedSelectionData('FIGURE_SECOLLAB', entries => cached.buildSelectionData('FIGURE_SECOLLAB', secollab, entries));
     assert.equal(commitsUrls(cached.requests).length, 206); // 103 pull requests, two counts each
-    await getCachedProjectData('FIGURE_OSLC', entries => cached.buildProjectData('FIGURE_OSLC', oslc, entries));
+    await getCachedSelectionData('FIGURE_OSLC', entries => cached.buildSelectionData('FIGURE_OSLC', oslc, entries));
     assert.equal(urlsMatching(cached.requests, /pullrequests/).length, 7);
     assert.equal(urlsMatching(cached.requests, /\/products\.web\.oslc\/pullrequests/).length, 1);
     assert.equal(commitsUrls(cached.requests).length, 210); // products.web.common's and products.oslc's only
 });
 
 test('the sprints are fetched alongside the pull requests and the issues, not after them', async () => {
-    const { buildProjectData, requests } = setUp(fakeAtlassian({
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)], [pullRequest(2)]] },
         boards: { PROJ: [{ id: 1, name: 'Board 1' }] },
         sprints: { 1: [{ id: 7, name: 'Sprint 7' }] },
         sprintIssues: { 7: ['PROJ-1'] }
     }));
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     const urls = requests.map(request => request.url);
     assert.ok(urls.findIndex(url => url.includes('/agile/')) < urls.findIndex(url => url.includes('&page=2')));
     assert.deepEqual(data.sprintIssues, { 7: ['PROJ-1'] });
@@ -882,14 +883,15 @@ test('a failed commits request leaves the count null and is logged; a failed pul
         pullRequests: { 'repo-a': [[pullRequest(1)]] },
         intercept: url => (url.includes('/commits?include=feat-1') ? new Response('', { status: 500, statusText: 'Internal Server Error' }) : undefined)
     });
-    const { buildProjectData, logs } = setUp(failing);
-    const data = await buildProjectData('P', project);
+    const { buildSelectionData, logs } = setUp(failing);
+    const data = await buildSelectionData('P', project);
     assert.deepEqual([data.pullRequests[0].commitsAhead, data.pullRequests[0].commitsBehind], [null, 0]);
     assert.deepEqual(logs.error, ['Error fetching commits ahead for feat-1 compared to master in repo-a: Request failed with status code 500']);
 
     const broken = setUp(fakeAtlassian({ intercept: url => (url.includes('/pullrequests') ? new Response('', { status: 401 }) : undefined) }));
-    await assert.rejects(broken.buildProjectData('P', project), { message: 'Request failed with status code 401' });
-    assert.deepEqual(broken.logs.error, ['Error in fetchPullRequests: Request failed with status code 401']);
+    await assert.rejects(broken.buildSelectionData('P', project), { message: 'Request failed with status code 401' });
+    // Both repositories are listed at once, both fail
+    assert.deepEqual(broken.logs.error, ['Error in fetchPullRequests: Request failed with status code 401', 'Error in fetchPullRequests: Request failed with status code 401']);
 });
 
 test('a Jira failure: the sprints of a project are skipped and logged, a failed sprint page ends that sprint, a failed orphan search fails the build', async () => {
@@ -904,7 +906,7 @@ test('a Jira failure: the sprints of a project are skipped and logged, a failed 
             return undefined;
         }
     }));
-    const data = await skipped.buildProjectData('P', project);
+    const data = await skipped.buildSelectionData('P', project);
     assert.deepEqual(data.sprints, [{ id: 9, name: 'Sprint 9' }]);
     assert.equal(data.sprintIssues[9].length, 100); // the first page is kept, the failed second one ends the sprint
     assert.deepEqual(data.incomplete, ['sprints']);
@@ -912,18 +914,18 @@ test('a Jira failure: the sprints of a project are skipped and logged, a failed 
     assert.ok(skipped.logs.access.includes('Retrieved a total of 100 issues for sprint 9'));
 
     const orphans = setUp(fakeAtlassian({ intercept: url => (url.includes('In%20Review') ? new Response('', { status: 403 }) : undefined) }));
-    await assert.rejects(orphans.buildProjectData('P', project), { message: 'Request failed with status code 403' });
+    await assert.rejects(orphans.buildSelectionData('P', project), { message: 'Request failed with status code 403' });
     assert.deepEqual(orphans.logs.error, ['Error fetching orphaned issues: Request failed with status code 403']);
 });
 
 test('a boards response without a list skips the project\'s sprints and the build goes on', async () => {
-    const { buildProjectData, logs } = setUp(fakeAtlassian({
+    const { buildSelectionData, logs } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] },
         boards: { OTHER: [{ id: 3, name: 'Board 3' }] },
         sprints: { 3: [{ id: 9, name: 'Sprint 9' }] },
         intercept: url => (url.includes('projectKeyOrId=PROJ') ? new Response('{"total":0}', { status: 200 }) : undefined)
     }));
-    const data = await buildProjectData('P', project);
+    const data = await buildSelectionData('P', project);
     assert.deepEqual(data.sprints, [{ id: 9, name: 'Sprint 9' }]);
     assert.deepEqual(data.incomplete, []); // no board is no failure
     assert.deepEqual(logs.error, []);
@@ -936,13 +938,13 @@ test('a failed sprints request of one board skips that board only and is logged;
         sprints: { 1: [{ id: 7, name: 'Sprint 7' }], 2: [{ id: 8, name: 'Sprint 8' }], 3: [{ id: 9, name: 'Sprint 9' }] },
         intercept: url => (url.includes('/board/2/sprint') ? new Response('', { status: 502 }) : undefined)
     }));
-    const data = await skipped.buildProjectData('P', project);
+    const data = await skipped.buildSelectionData('P', project);
     assert.deepEqual(data.sprints, [{ id: 7, name: 'Sprint 7' }, { id: 9, name: 'Sprint 9' }]); // the other boards keep their sprints
     assert.deepEqual(data.incomplete, ['sprints']);
     assert.deepEqual(skipped.logs.error, ['Error fetching the sprints of board Board 2 (project PROJ): Request failed with status code 502']);
 
     const long = setUp(fakeAtlassian({ intercept: url => (url.includes('In%20Review') ? new Response('x'.repeat(500), { status: 500 }) : undefined) }));
-    await assert.rejects(long.buildProjectData('P', project), { message: `Request failed with status code 500: ${'x'.repeat(200)}` });
+    await assert.rejects(long.buildSelectionData('P', project), { message: `Request failed with status code 500: ${'x'.repeat(200)}` });
 });
 
 test('a commits request that throws gives a null count; a failed Jira batch fails the build with the body; a failed parents fetch is logged and the build goes on', async () => {
@@ -950,7 +952,7 @@ test('a commits request that throws gives a null count; a failed Jira batch fail
         pullRequests: { 'repo-a': [[pullRequest(1)]] },
         intercept: url => { if (url.includes('/commits?include=master')) throw new Error('socket hang up'); }
     }));
-    const data = await thrown.buildProjectData('P', project);
+    const data = await thrown.buildSelectionData('P', project);
     assert.deepEqual([data.pullRequests[0].commitsAhead, data.pullRequests[0].commitsBehind], [0, null]);
     assert.deepEqual(data.incomplete, []); // a failed count is fetched again at the next build anyway
     assert.deepEqual(thrown.logs.error, ['Error fetching commits ahead for master compared to feat-1 in repo-a: socket hang up']);
@@ -959,7 +961,7 @@ test('a commits request that throws gives a null count; a failed Jira batch fail
         pullRequests: { 'repo-a': [[pullRequest(1)]] },
         intercept: url => (url.includes('issueKey%20in') ? new Response('{"errorMessages":["bad jql"]}', { status: 400, statusText: 'Bad Request' }) : undefined)
     }));
-    await assert.rejects(batch.buildProjectData('P', project), { message: 'Request failed with status code 400: {"errorMessages":["bad jql"]}' });
+    await assert.rejects(batch.buildSelectionData('P', project), { message: 'Request failed with status code 400: {"errorMessages":["bad jql"]}' });
     assert.deepEqual(batch.logs.error, ['Error in fetchJiraIssuesDetails: Request failed with status code 400: {"errorMessages":["bad jql"]}']);
 
     const parents = setUp(fakeAtlassian({
@@ -967,7 +969,7 @@ test('a commits request that throws gives a null count; a failed Jira batch fail
         issues: [issue('PROJ-1', { parent: 'PROJ-500' })],
         intercept: url => { if (url.includes('key%20IN')) throw new Error('Jira unreachable'); }
     }));
-    const withoutParents = await parents.buildProjectData('P', project);
+    const withoutParents = await parents.buildSelectionData('P', project);
     assert.deepEqual(withoutParents.jiraIssuesDetails.map(i => i.key), ['PROJ-1']);
     assert.deepEqual(withoutParents.incomplete, ['parents']);
     assert.deepEqual(parents.logs.error, ['Error fetching parent issues: Jira unreachable']);
@@ -976,7 +978,7 @@ test('a commits request that throws gives a null count; a failed Jira batch fail
 test('the gaps of a build are named in a fixed order, belong to that build only, and change the hash on their own', async () => {
     // A board whose sprints another board lists too: the data is the same with or without the failure
     let failing = true;
-    const { buildProjectData } = setUp(fakeAtlassian({
+    const { buildSelectionData } = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] },
         issues: [issue('PROJ-1', { parent: 'PROJ-500' })],
         parents: [issue('PROJ-500', { type: 'Epic' })],
@@ -988,17 +990,96 @@ test('the gaps of a build are named in a fixed order, belong to that build only,
             return undefined;
         }
     }));
-    const partial = await buildProjectData('P', project);
+    const partial = await buildSelectionData('P', project);
     assert.deepEqual(partial.incomplete, ['parents', 'sprints']);
     failing = false;
-    const complete = await buildProjectData('P', project);
+    const complete = await buildSelectionData('P', project);
     assert.deepEqual(complete.incomplete, []);
     assert.deepEqual(complete.sprints, partial.sprints);
     failing = true;
-    const sprintsOnly = await buildProjectData('P', { ...project, jiraRegex: /(OTHER-\d+)/g }); // no linked issue, no parent to fetch
+    const sprintsOnly = await buildSelectionData('P', { ...project, jiraRegex: /(OTHER-\d+)/g }); // no linked issue, no parent to fetch
     assert.deepEqual(sprintsOnly.incomplete, ['sprints']);
     failing = false;
-    const sprintsComplete = await buildProjectData('P', { ...project, jiraRegex: /(OTHER-\d+)/g });
+    const sprintsComplete = await buildSelectionData('P', { ...project, jiraRegex: /(OTHER-\d+)/g });
     assert.deepEqual(sprintsComplete.sprints, sprintsOnly.sprints);
     assert.notEqual(sprintsComplete.dataHash, sprintsOnly.dataHash); // the page re-renders when only the completeness changed
+});
+
+// Holds every pull-request listing until released, counting those held at once
+function holdingListings(atlassian) {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    const state = { held: 0, mostAtOnce: 0, release, requests: atlassian.requests };
+    state.fetch = async (url, options) => {
+        if (url.includes('/pullrequests?')) {
+            state.held++;
+            state.mostAtOnce = Math.max(state.mostAtOnce, state.held);
+            await released;
+            state.held--;
+        }
+        return atlassian.fetch(url, options);
+    };
+    return state;
+}
+
+test('a selection reads its repositories 4 at a time, joined in the selection\'s order', async () => {
+    const names = ['repo-1', 'repo-2', 'repo-3', 'repo-4', 'repo-5', 'repo-6'];
+    const holding = holdingListings(fakeAtlassian({ pullRequests: Object.fromEntries(names.map((name, i) => [name, [[pullRequest(i + 1, { repo: name })]]])) }));
+    const { buildSelectionData } = setUp(holding);
+    const build = buildSelectionData('S', { ...project, repositories: names });
+    for (let turn = 0; holding.held < 4 && turn < 1000; turn++) await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(holding.held, 4);
+    holding.release();
+    const data = await build;
+    assert.equal(holding.mostAtOnce, 4);
+    assert.deepEqual(data.pullRequests.map(pr => pr.destination.repository.name), names);
+});
+
+test('a selection without a Jira project sends no orphaned-issue search and no sprint request; the issues of its pull requests are searched in every tracked Jira project', async () => {
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[pullRequest(1)]] }, issues: [{ key: 'PROJ-1', fields: { summary: 'One' } }] }));
+    const data = await buildSelectionData('repo-a|', { ...project, repositories: ['repo-a'], jiraProjects: [], trackedJiraProjects: ['OTHER', 'PROJ'] });
+    assert.deepEqual(urlsMatching(requests, /agile/), []);
+    assert.equal(urlsMatching(requests, /In%20Review/).length, 0);
+    assert.deepEqual(urlsMatching(requests, /issueKey%20in/).map(jqlOf), ['issueKey in (PROJ-1) AND project in (OTHER,PROJ)']);
+    assert.deepEqual([data.orphanedIssues, data.sprints, data.sprintIssues], [[], [], {}]);
+    assert.equal(data.jiraIssuesDetails.length, 1);
+});
+
+test('a selection without a repository: the sprints and the orphaned issues of its Jira projects, no Bitbucket request', async () => {
+    const { buildSelectionData, requests } = setUp(fakeAtlassian({ boards: { PROJ: [{ id: 1, name: 'Board 1' }] }, sprints: { 1: [{ id: 7, name: 'Sprint 7' }] }, sprintIssues: { 7: ['PROJ-9'] } }));
+    const data = await buildSelectionData('|PROJ', { ...project, repositories: [], jiraProjects: ['PROJ'] });
+    assert.deepEqual(urlsMatching(requests, /bitbucket/), []);
+    assert.deepEqual(data.pullRequests, []);
+    assert.deepEqual(data.sprints, [{ id: 7, name: 'Sprint 7' }]);
+    assert.deepEqual(urlsMatching(requests, /In%20Review/).map(jqlOf), ['project in (PROJ) AND status = "In Review" ORDER BY priority DESC, updated DESC']);
+});
+
+test('§10 figures, PR 2: one tab showing everything tracked lists 7 pages; a second tab, then a selection sharing its repositories, list none within 120 s', async () => {
+    // The cache is the module's, and the §10 test of PR 1 cached these repositories less than 120 s
+    // ago in this process: the clock starts past their expiry
+    mock.timers.enable({ apis: ['Date'], now: Date.now() + 121 * 1000 });
+    try {
+        const prs = (repo, from, count) => Array.from({ length: count }, (_, i) => pullRequest(from + i, { repo }));
+        const listings = {
+            'products.oslc': [prs('products.oslc', 1, 9)],
+            'products.secollab': [prs('products.secollab', 1, 50), prs('products.secollab', 51, 50)],
+            'products.secollab.client': [prs('products.secollab.client', 1, 2)],
+            'products.secollab.packaging': [[]],
+            'products.web.common': [prs('products.web.common', 1, 5)],
+            'products.web.oslc': [prs('products.web.oslc', 1, 10)]
+        };
+        const jiraPart = { jiraProjects: ['FIGURE_PR2'], jiraRegex: /(FIGURE_PR2-\d+)/gi };
+        const everything = { ...jiraPart, repositories: Object.keys(listings) };
+        const secollab = { ...jiraPart, repositories: ['products.secollab', 'products.secollab.client', 'products.secollab.packaging', 'products.web.oslc'] };
+        const { buildSelectionData, requests } = setUp(fakeAtlassian({ pullRequests: listings }));
+        const build = (key, selection) => getCachedSelectionData(key, entries => buildSelectionData(key, selection, entries));
+        await build('FIGURE_PR2_ALL', everything);
+        assert.equal(urlsMatching(requests, /pullrequests/).length, 7);
+        await build('FIGURE_PR2_ALL', everything); // a second tab: the selection entry
+        await build('FIGURE_PR2_SECOLLAB', secollab); // another selection: its repository entries
+        assert.equal(urlsMatching(requests, /pullrequests/).length, 7);
+    } finally {
+        mock.timers.reset();
+    }
 });

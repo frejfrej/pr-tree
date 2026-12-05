@@ -208,7 +208,7 @@ async function buildProjectData(projectName, entries) {
     if (fixtureSource) {
         return fixtureSource.buildProjectData(projectName);
     }
-    return projectData.buildProjectData(projectName, projectConfig, entries);
+    return projectData.buildSelectionData(projectName, projectConfig, entries);
 }
 
 app.get('/api/pull-requests/:project', async (req, res) => {
