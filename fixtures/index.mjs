@@ -7,13 +7,16 @@
  *
  * No config.js is needed: the credentials are placeholders. The tracked set
  * (the repositories, the Jira projects, the mappings) comes from the
- * generator: nothing reads or writes tracked.json. The scale factor
+ * generator and lives in memory (a Save changes it until the server stops):
+ * nothing reads or writes tracked.json. The catalogue and the scan come from
+ * the generator too. The scale factor
  * multiplies the number of pull requests, sprint issues and orphaned issues;
  * the chain depth is the length of the deepest stack of pull requests (24 in
  * the real SECOLLAB project).
  */
 
-import { generateSelectionData, generateSyncStatuses, fixtureWorld, fixtureMappings, trackedRepositories, trackedJiraProjects, workspace, jiraSiteName, deepChain } from './generate.mjs';
+import { createMemoryTrackedStore } from '../tracked.mjs';
+import { generateSelectionData, fixtureCatalogue, fixtureScan, generateSyncStatuses, fixtureWorld, fixtureMappings, trackedRepositories, trackedJiraProjects, workspace, jiraSiteName, deepChain } from './generate.mjs';
 
 export function parseFixtureOptions(argv = process.argv, env = process.env) {
     const enabled = argv.includes('--fixtures') || ['1', 'true', 'yes'].includes(String(env.PR_TREE_FIXTURES).toLowerCase());
@@ -38,31 +41,26 @@ export function fixtureConfig() {
 }
 
 /**
- * The data of fixture mode: the tracked set, in the shape of the store of
- * tracked.mjs but fixed (addMappings writes nothing), and the selections,
+ * The data of fixture mode: the tracked set, a memory store of tracked.mjs
+ * (one per source), the catalogue and the scan, and the selections,
  * each generated once, its lastRefreshTime set at each call, and their SYNC
  * statuses.
  */
 export function createFixtureSource({ scale = 1, chainDepth = deepChain.depth } = {}) {
     const options = { scale, chainDepth };
-    const tracked = {
-        repositories: new Set(trackedRepositories),
-        jiraProjects: new Set(trackedJiraProjects),
-        body() {
-            const mappings = fixtureMappings();
-            return {
-                repositories: trackedRepositories.map(name => ({ name, jiraProjects: mappings[name] })),
-                jiraProjects: [...trackedJiraProjects]
-            };
-        },
-        addMappings: async () => false
-    };
+    const createdAt = Date.now();
+    const tracked = createMemoryTrackedStore({
+        version: 1,
+        repositories: trackedRepositories,
+        jiraProjects: trackedJiraProjects,
+        mappings: Object.fromEntries(Object.entries(fixtureMappings()).map(([name, jiraProjects]) => [name, { jiraProjects }]))
+    });
     const selectionData = new Map();
 
-    function getSelectionData(selection) {
-        const key = `${selection.repositories}|${selection.jiraProjects}`;
+    function getSelectionData(selection, trackedKeys) {
+        const key = `${selection.repositories}|${selection.jiraProjects}|${trackedKeys}`;
         if (!selectionData.has(key)) {
-            selectionData.set(key, generateSelectionData(selection, options));
+            selectionData.set(key, generateSelectionData(selection, { ...options, trackedJiraProjects: trackedKeys }));
         }
         const data = selectionData.get(key);
         data.lastRefreshTime = new Date().toISOString();
@@ -73,7 +71,9 @@ export function createFixtureSource({ scale = 1, chainDepth = deepChain.depth } 
         scale,
         chainDepth,
         tracked,
-        buildSelectionData: async (selection) => getSelectionData(selection),
+        readCatalogue: () => fixtureCatalogue(createdAt),
+        scanRepository: async (name, jiraRegex) => fixtureScan(name, jiraRegex, options),
+        buildSelectionData: async (selection, { trackedJiraProjects: trackedKeys = trackedJiraProjects } = {}) => getSelectionData(selection, trackedKeys),
         buildSyncStatuses: async (repositories) => {
             const { pullRequestsByRepository } = fixtureWorld(options);
             return generateSyncStatuses({ pullRequests: repositories.flatMap(name => pullRequestsByRepository.get(name) ?? []) });
