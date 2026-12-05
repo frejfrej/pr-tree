@@ -23,14 +23,14 @@
 
 - `cache.mjs`, `index.mjs`, `.gitignore`, `package-lock.json` and `public/multi-select.js` are CRLF (pitfall 17); `cache.mjs` has no newline after its last `}`. After each edit: `grep -c $'\r$' <file>` equals `wc -l < <file>`, and `git diff --stat <file>` counts only the lines meant. `public/multi-select.js` is not touched by this plan.
 - Every Atlassian request goes through the injected `fetch` (`atlassianFetch`); a tolerant fetcher rethrows `RateLimitError` (pitfall 3). No command reads `config.js` to call Bitbucket or Jira.
-- A repository or Jira project name from a request reaches an Atlassian URL only after an exact match against the tracked set (anti-goal; #105: a `Set`, so `constructor` and `__proto__` are names like any other). The names of `tracked.json` match `^[A-Za-z0-9._-]+$` (repository) and `^[A-Z][A-Z0-9_]*$` (Jira project key), or the file is invalid.
+- A repository or Jira project name from a request reaches an Atlassian URL only after an exact match against the tracked set (anti-goal; #105: a `Set`, so `constructor` and `__proto__` are names like any other). The names of `tracked.json` match `^(?!\.\.?$)[A-Za-z0-9._-]+$` (repository: never `.` or `..`) and `^[A-Z][A-Z0-9_]*$` (Jira project key), or the file is invalid.
 - Bitbucket and Jira names reach the page as text: DOM nodes and `textContent`, or `escapeHtml` (pitfall 2, NFR-SEC7). The panel's markup has no inline style, script or handler (pitfall 14, CSP).
 - Colours are tokens in both `:root` and `:root[data-theme="dark"]` (pitfall 15); text on `--primary-color` is `--on-accent-text`.
 - Each control is named by its visible text or label, each icon is `aria-hidden` (pitfall 16); no `outline: none`.
 - Values from the spec: `tracked.json` shape `{ version: 1, repositories, jiraProjects, mappings: { <repository>: { jiraProjects, updatedAt? } } }` (§6.3); key boundary `(?<![A-Za-z0-9])`, keys escaped, case-insensitive, upper-cased (§6.3); routes `GET /api/tracked`, `GET /api/pull-requests?repository=…&jira=…`, `GET /api/sync-statuses?repository=…` (§6.4); 404 body `{ error: 'Not tracked', name }`, 400 when no name (§6.4); selection entry 120 s, 30 s when partial, never past its first repository entry, `keep: false` when that entry expired during the build, no floor (§6.1, §6.4); `mappings` on a copy of each answer, outside the hash (§6.4); URL: bare = everything tracked, explicit lists, nothing = `?repository=` (§6.5); localStorage `prTree.collapsed` (§6.5).
 - Fixture mode never reads nor writes `tracked.json` (§6.3).
 - No version, no changelog entry (Decision 15).
-- Commits `type: description (#159)`, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`; files added by name; in this worktree one git command per Bash call. `npm test` passes before every commit.
+- Commits `type: description (#159)`, ending with the `Co-Authored-By:` line the session's attribution reminder gives (relay.md); files added by name; in this worktree one git command per Bash call. `npm test` passes before every commit.
 
 ## Review Focus
 
@@ -42,22 +42,22 @@
 
 ## Decisions
 
-Numbered for the plan review; each has its recommendation, taken unless the review objects. **Open** marks those the plan review should weigh.
+Numbered for the plan review; each has its recommendation, taken unless the review objects. The plan review (2026-12-05) ruled the four that were open: 1, 2 and 18 kept, 7 changed to follow the owner's mockup.
 
-1. **Open (PR 1's Decision 4, for selections): a selection reads its repositories in parallel, at most 4 listings at a time.** The limiter wraps the listing itself (`listRepositoryPullRequests`), not the entry: an entry already cached or being built by another selection takes no slot. The pull requests are joined in the selection's order. The SYNC route lists through the same limited function. Measured in the rehearsal with the fake Atlassian of `project-data.test.mjs`, every Bitbucket request answering after 50 ms, and the fixture volumes of everything tracked (6 repositories, 7 pages, 126 pull requests, 252 count requests 10 at a time). Three runs each:
+1. **(PR 1's Decision 4, for selections; kept by the plan review) A selection reads its repositories in parallel, at most 4 listings at a time.** The limiter wraps the listing itself (`listRepositoryPullRequests`), not the entry: an entry already cached or being built by another selection takes no slot. The pull requests are joined in the selection's order. The SYNC route lists through the same limited function. Measured in the rehearsal with the fake Atlassian of `project-data.test.mjs`, every Bitbucket request answering after 50 ms, and the fixture volumes of everything tracked (6 repositories, 7 pages, 126 pull requests, 252 count requests 10 at a time). Three runs each:
 
 | Listings | Runs (ms) | Median |
 |---|---|---|
 | one after the other | 1726, 1715, 1722 | 1722 ms |
 | 4 at a time | 1469, 1459, 1459 | 1459 ms |
 
-That is 7 rounds of listing against 2. The counts, about 1.3 s, dominate both and follow the listings either way. The gap grows with the number of repositories: PR 3's tracked sets are larger. Two existing tests change with it (Task 2), and a failed listing no longer stops the others: they finish and are cached. Cost if wrong: Bitbucket sees up to 4 listings at once where it saw 1; the requests per hour are the same.
-2. **Open (spec §8): PR 2 is not split.** The routes and the page change together: the page stops reading `/api/pull-requests/:project` when the server stops answering it. A split (server first, page second) would need the old routes kept, answering from selections, then removed, plus one more plan review, build and PR review. Seven tasks, two halves: Tasks 1 to 4 (server, fixtures) and 5 to 7 (page, documents). If the plan review splits it, it splits there: PR 2a keeps the project routes on top of selections, and the server test's `selects.length` line (Task 4) moves with Task 6. The rehearsal of PR 2's plan touched 18 files with +1262/−600 lines in Tasks 1 to 4, and 20 files with +1193/−322 in Tasks 5 and 6. Cost if wrong: one long PR review.
+That is 7 rounds of listing against 2. The counts, about 1.3 s, dominate both and follow the listings either way. The gap grows with the number of repositories: PR 3's tracked sets are larger. Two existing tests change with it (Task 2), and a failed listing no longer stops the others: they finish and are cached. Cost if wrong: Bitbucket sees up to 4 listings at once where it saw 1; the requests per hour are the same, and `maxConcurrentListings: 1` undoes it. The plan review measured it again: 1726 ms one after the other, 1459 ms 4 at a time; with real Bitbucket answers, hundreds of milliseconds a page, the gap is larger.
+2. **(spec §8; kept by the plan review) PR 2 is not split.** The routes and the page change together: the page stops reading `/api/pull-requests/:project` when the server stops answering it. A split (server first, page second) would need the old routes kept, answering from selections, then removed, plus one more plan review, build and PR review. Seven tasks, two halves: Tasks 1 to 4 (server, fixtures) and 5 to 7 (page, documents). If the plan review splits it, it splits there: PR 2a keeps the project routes on top of selections, and the server test's `selects.length` line (Task 4) moves with Task 6. The rehearsal of PR 2's plan touched 18 files with +1262/−600 lines in Tasks 1 to 4, and 20 files with +1193/−322 in Tasks 5 and 6. The plan review kept it whole: the one cut that keeps every task green without new code (after Task 3, the bridges in place) still leaves the routes and the page, the larger and riskier half, in one PR, and adds a build and a PR review. Cost if wrong: one long PR review, read commit by commit.
 3. **The selection build is PR 1's build, renamed and generalized.** `buildProjectData` becomes `buildSelectionData(selectionKey, selection, entries)`, where `selection = { repositories, jiraProjects, jiraRegex, trackedJiraProjects = jiraProjects }`. The details search `project in (<trackedJiraProjects>)` (an issue of a pull request shown always shows, §6.4); the orphaned issues and the sprints use `jiraProjects` (the selected ones). Without a selected Jira project, no orphaned search and no sprint request is sent (`project in ()` is invalid JQL). The 40 existing build tests keep their `project` object; the rename is mechanical. Cost if wrong: none (a name).
 4. **`tracked.json` is written at the first start**, from the union of `projects.js`, not at the first mapping growth. That way §9's landing order holds (PR 2 run once leaves the file PR 3 needs), even with no build. The names are validated by pattern at every read: a name reaches an Atlassian URL, and the file is hand-edited before PR 3. Cost if wrong: none.
 5. **The durable write is shared.** `sync-cache.mjs`'s temporary file, fsync, rename, directory sync and stale-temporary cleanup move to `durable-file.mjs`, used by `sync-cache.mjs` and `tracked.mjs`. Two copies of the fsync rule (#106) would drift. `sync-cache.test.mjs` passes unchanged. Cost if wrong: one more module.
 6. **A mapping grown by a build has no `updatedAt`.** Only PR 3's scan dates a mapping (§6.6: "replaced … and dated"); the admin can then tell a scanned mapping from a grown one. `mappings` in the answers and `/api/tracked`'s `repositories` list each tracked repository with the tracked Jira projects of its mapping, sorted (`[{ name, jiraProjects }]`). An untracked Jira project a scan found stays in the file. Cost if wrong: a field.
-7. **Open (owner-visible, a detail of the chosen mockup): the button's Jira part says the key when one is ticked, "All N Jira projects" when all, "k of N Jira projects" otherwise.** The mockup's table had "3 of 6 repositories · 2 of 3 Jira projects" for some, but "products.secollab · SECOLLAB, WEBCMN" for one repository: two rules for two Jira projects. One rule keeps the button short in the banner. Repositories part: the name when one is ticked (even when it is the only one tracked), "All N repositories" when all of two or more, "k of N repositories" otherwise, "No repository" when none; the Jira part "no Jira project" when none; nothing at all reads "Nothing selected". The tab title follows the same order: one name first, then "All repositories". Cost if wrong: one function's strings.
+7. **The button's text follows every row of the owner's mockup** (*changed on 2026-12-05, plan review*: the plan first proposed one count rule for the Jira part, "k of N Jira projects" for two of them, which would have shown "products.secollab · 2 of 3 Jira projects" where the owner chose on "products.secollab · SECOLLAB, WEBCMN"). Repositories part: the name when one is ticked (even when it is the only one tracked), "All N repositories" when all of two or more, "k of N repositories" otherwise, "No repository" when none. Jira part, the first that applies: "no Jira project" when none; "All N Jira projects" when all of two or more; the keys joined by ", " when one is ticked or when the repositories part is one name; "k of N Jira projects" otherwise. Nothing at all reads "Nothing selected". The mockup's rows: everything `All 6 repositories · All 3 Jira projects`, some `3 of 6 repositories · 2 of 3 Jira projects`, one `products.secollab · SECOLLAB, WEBCMN`, Jira only `No repository · PRDOSLC`, nothing `Nothing selected`. The tab title follows the same order: one name first, then "All repositories". Cost if wrong: a long button for one repository whose Jira projects are many, cut by its ellipsis (the full text in its `title`).
 8. **Fixture tables, re-keyed from the real logs.** The orphaned issues are all SECOLLAB's 13: the real OSLC (PRDOSLC, WEBCMN) had none, so the real 13 cannot be PRDOSLC or WEBCMN issues. The sprint issue counts are per sprint and Jira project, read off SECOLLAB's and OSLC's real counts. The counts SECOLLAB sees and OSLC does not are SECOLLAB's own:
 
    | Sprint (board's Jira project) | SECOLLAB | PRDOSLC | WEBCMN | Total |
@@ -80,7 +80,7 @@ That is 7 rounds of listing against 2. The counts, about 1.3 s, dominate both an
 15. **No version, no changelog in PR 2** (§6.9; the target version is the owner's call at release). Cost if wrong: one line at release.
 16. **The panel is a non-modal `role="dialog"`** named "Repositories and Jira projects", with a `<fieldset>` and `<legend>` per list and checkboxes in `<label>`s built as DOM nodes. On open the focus goes to the search box; on close it goes back to the button. Apply calls `onApply` only when the draft differs from the selection applied. Cost if wrong: an accessibility detail the manual check finds.
 17. **The query is read with `URLSearchParams`** on `req.originalUrl`, not `req.query`: repeated and empty values come out the same whatever Express's query parser. Cost if wrong: none.
-18. **Open: index.mjs's two compositions outside fixture mode are read, not tested.** `buildSelection` grows the mappings from the build's `jiraIssuesMap`, and the SYNC route lists the repositories through `getCachedRepository` and the limited `listRepositoryPullRequests`. Fixture mode bypasses both, and no test starts the server against a fake Atlassian. Each piece is tested on its own (`jiraProjectsByRepository`, `addMappings`, `getCachedRepository`, the limited listing), and the glue is three lines each. Recommendation: the PR review reads them; a factory moving the routes out of index.mjs is a refactor of its own, not PR 2's. Cost if wrong: a wiring slip found at the owner's first start (the mappings not growing, or the SYNC load listing again).
+18. **(kept by the plan review) index.mjs's two compositions outside fixture mode are read, not tested.** `buildSelection` grows the mappings from the build's `jiraIssuesMap`, and the SYNC route lists the repositories through `getCachedRepository` and the limited `listRepositoryPullRequests`. Fixture mode bypasses both, and no test starts the server against a fake Atlassian. Each piece is tested on its own (`jiraProjectsByRepository`, `addMappings`, `getCachedRepository`, the limited listing), and the glue is three lines each. Recommendation: the PR review reads them; a factory moving the routes out of index.mjs is a refactor of its own, not PR 2's. Cost if wrong: a wiring slip found at the owner's first start (the mappings not growing, or the SYNC load listing again). The plan review read the rehearsal's glue (the answer's `jiraIssuesMap` is a plain object, so `new Map(Object.entries(…))` is right), and started the server with a pre-PR 2 `config.js` and no `tracked.json`: the file was written and nothing sent. No seam starts the non-fixture server against a fake: the Atlassian hosts are fixed, and `config.js` is read from the project directory, where the owner's real one lives.
 
 ---
 
@@ -102,7 +102,7 @@ That is 7 rounds of listing against 2. The counts, about 1.3 s, dominate both an
 
 - [ ] **Step 1: Write the failing tests**
 
-In `test/project-assembly.test.mjs`: import `issueKeyRegex` and `jiraProjectsByRepository`. Replace the test `every project of projects.js reads its keys whatever their case…` (and the `projects` import) with:
+In `test/project-assembly.test.mjs`: import `issueKeyRegex` and `jiraProjectsByRepository`. Replace the test `every project of projects.js reads its keys whatever their case…` (and the `createRequire` import and the `projects` line, which nothing else in the file uses) with:
 
 ```js
 test('issueKeyRegex reads the keys of the Jira projects given, at the start or after a character that is neither a letter nor a digit, whatever their case', () => {
@@ -184,6 +184,7 @@ test('an invalid tracked.json stops the start with the file name and the reason,
         ['{ "version": 2, "repositories": [], "jiraProjects": [] }', /^tracked\.json: version 2, not 1/],
         ['{ "version": 1, "repositories": "products.oslc", "jiraProjects": [] }', /^tracked\.json: repositories is not a list/],
         ['{ "version": 1, "repositories": ["../secrets"], "jiraProjects": [] }', /^tracked\.json: "\.\.\/secrets" is not a repository name/],
+        ['{ "version": 1, "repositories": [".."], "jiraProjects": [] }', /^tracked\.json: "\.\." is not a repository name/],
         ['{ "version": 1, "repositories": [], "jiraProjects": ["SECOLLAB) OR (1=1"] }', /^tracked\.json: "SECOLLAB\) OR \(1=1" is not a Jira project key/],
         ['{ "version": 1, "repositories": [], "jiraProjects": [], "mappings": { "products.oslc": { "jiraProjects": "PRDOSLC" } } }', /^tracked\.json: the mapping of "products\.oslc"/]
     ]) {
@@ -202,6 +203,7 @@ test('the mappings grow from the builds: written only when something was added, 
     const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log });
     const before = readFileSync(filePath, 'utf8');
     assert.equal(await store.addMappings(new Map([['products.oslc', ['PRDOSLC']]])), false);
+    assert.equal(await store.addMappings(new Map([['products oslc', ['PRDOSLC']], ['products.oslc', ['prdoslc', 'PRD-OSLC']]])), false); // outside the patterns: skipped
     assert.equal(readFileSync(filePath, 'utf8'), before);
     const edited = readJson(filePath);
     edited.repositories.push('products.web.common'); // read at the next start only
@@ -310,9 +312,9 @@ Expected: FAIL: each file fails to load as a whole (a missing named import fails
 - `durable-file.mjs`: header comment (a file replaced durably: a crash or a power loss leaves the old content or the new, never a truncated one; what a stopped process left behind is removed). Move `write` (as `writeFileDurably`), `syncDirectory`, `temporaryFile`, `removeTemporaryFilesOfStoppedProcesses` and `isRunning` out of `sync-cache.mjs`. In `sync-cache.mjs`, `write(content)` becomes `try { await writeFileDurably(filePath, content, { fileSystem }) } catch (error) { dirty = true; throw error; }` followed by `return true` (`save()` resolves whether it wrote; without it 9 tests of `sync-cache.test.mjs` fail). The header keeps its wording, and `sync-cache.test.mjs` is not changed.
 - `project-assembly.mjs`: `issueKeyRegex` and `jiraProjectsByRepository` as in Interfaces; the header and `extractJiraIssues`' comment say the regex is the tracked keys' (`issueKeyRegex`), no more `projects.js`.
 - `tracked.mjs`, header comment: the tracked repositories and Jira projects (read at start, edited by hand until PR 3's admin), their mappings (grown by the builds, written durably), and the names a request may carry. It does not fetch anything.
-  - Validation (`parseTracked(text, source)`, internal) throws `TrackedFileError` with `` `${source}: ${reason}` ``, where `source` is `path.basename(filePath)`, or `projects.js` for the union built at a first start. The reasons, in this order: `not JSON (<JSON.parse message>)`; `not an object`; `version <v>, not 1`; `repositories is not a list`; `jiraProjects is not a list`; `"<name>" is not a repository name` (`^[A-Za-z0-9._-]+$`, for a tracked repository and for a mapping's repository alike); `"<key>" is not a Jira project key` (`^[A-Z][A-Z0-9_]*$`); `mappings is not an object` (absent is `{}`); `the mapping of "<name>" does not list Jira project keys` (a mapping is an object whose `jiraProjects` is a list of keys; `updatedAt`, when present, is a string). Fields not known are kept as read.
+  - Validation (`parseTracked(text, source)`, internal) throws `TrackedFileError` with `` `${source}: ${reason}` ``, where `source` is `path.basename(filePath)`, or `projects.js` for the union built at a first start. The reasons, in this order: `not JSON (<JSON.parse message>)`; `not an object`; `version <v>, not 1`; `repositories is not a list`; `jiraProjects is not a list`; `"<name>" is not a repository name` (`^(?!\.\.?$)[A-Za-z0-9._-]+$`: never `.` or `..`, which a URL path reads as a step; for a tracked repository and for a mapping's repository alike); `"<key>" is not a Jira project key` (`^[A-Z][A-Z0-9_]*$`); `mappings is not an object` (absent is `{}`); `the mapping of "<name>" does not list Jira project keys` (a mapping is an object whose `jiraProjects` is a list of keys; `updatedAt`, when present, is a string). Fields not known are kept as read.
   - `openTrackedStore`: `removeTemporaryFilesOfStoppedProcesses(filePath)`; read the file with `fileSystem.readFile` (default `fs/promises`). When it is missing (`ENOENT`): the union of `readProjects()`'s `repositories` and `jiraProjects`, sorted, `mappings: {}`, validated with the source `projects.js`, then written with `writeFileDurably` (`JSON.stringify(value, null, 2) + '\n'`, awaited). On success `log.access('tracked.json written from projects.js: <n> repositories, <m> Jira projects')`; a failure is logged `Error writing tracked.json: <message>` with `log.error`, and the store opens all the same. Any other read failure throws `TrackedFileError` with the reason `cannot be read (<message>)`; an invalid content throws as above.
-  - `addMappings(found)`: memory holds each repository's mapping as read at start, plus what was added since; `pending` holds the additions not written yet. For each repository, the Jira projects not in memory are added to memory and to `pending` **at once, before any `await`**: index.mjs reads `body()` right after calling `addMappings` without awaiting it, and the answer of the build that found a mapping must carry it. Nothing new resolves `false`. Otherwise the write is queued behind the one in flight (one at a time, a promise chain that never rejects). The write reads the file again:
+  - `addMappings(found)`: memory holds each repository's mapping as read at start, plus what was added since; `pending` holds the additions not written yet. A repository name or a Jira key outside the patterns is skipped: written, it would make the file invalid at the next start (a build's names are its pull requests' repository names and the keys the tracked keys' regex read). For each repository, the Jira projects not in memory are added to memory and to `pending` **at once, before any `await`**: index.mjs reads `body()` right after calling `addMappings` without awaiting it, and the answer of the build that found a mapping must carry it. Nothing new resolves `false`. Otherwise the write is queued behind the one in flight (one at a time, a promise chain that never rejects). The write reads the file again:
     - missing: it writes the start's sets with the memory's mappings;
     - invalid: it logs `` `${message}: the mappings are written at the next change` `` with `log.error`, keeps `pending`, and resolves `false`;
     - valid: it adds `pending` (not the whole memory) to the file's mapping of each repository (sorted; the file's `updatedAt` and other fields kept), writes, and on success clears what it wrote from `pending`. A mapping or Jira project removed by hand while the server runs stays removed, unless a build finds it after the next start.
@@ -404,7 +406,7 @@ test('the SYNC route reads the repository entry the selections read: no listing 
 });
 ```
 
-`test/project-data.test.mjs`: replace `buildProjectData` by `buildSelectionData` and `getCachedProjectData` by `getCachedSelectionData` everywhere (`sed`), and `Commit counts for project` by `Commit counts for selection` in the expected log lines. In the two §10 figure tests, the selections keep their names (`FIGURE_SECOLLAB`, `FIGURE_OSLC`, `FIGURE_JIRA`). The `project` fixture object of the file stays as it is: a selection whose `trackedJiraProjects` defaults to its `jiraProjects`. Two existing tests change with Decision 1, since the repositories are now listed at once:
+`test/project-data.test.mjs`: replace `buildProjectData` by `buildSelectionData` and `getCachedProjectData` by `getCachedSelectionData` everywhere (`sed -i ''` on macOS), the header comment's `/api/pull-requests/:project` by `/api/pull-requests`, and `Commit counts for project` by `Commit counts for selection` in the expected log lines. In the two §10 figure tests, the selections keep their names (`FIGURE_SECOLLAB`, `FIGURE_OSLC`, `FIGURE_JIRA`). The `project` fixture object of the file stays as it is: a selection whose `trackedJiraProjects` defaults to its `jiraProjects`. Two existing tests change with Decision 1, since the repositories are now listed at once:
 - `the pull requests of each repository are fetched 50 per page, following next…`: the listing URLs come in the order `[pullRequestsUrl('repo-a'), pullRequestsUrl('repo-b'), \`${pullRequestsUrl('repo-a')}&page=2\`]` (repo-b's first page goes out before repo-a's second), with a comment saying so;
 - `a failed commits request leaves the count null…`: both repositories are listed at once, so the `Error in fetchPullRequests: Request failed with status code 401` line is expected twice.
 
@@ -545,7 +547,7 @@ git commit -m "feat: one cache entry per selection, never past its repository en
 ### Task 3: The fixtures per repository, Jira project and sprint (`fixtures/generate.mjs`, `fixtures/index.mjs`)
 
 **Files:**
-- Modify: `fixtures/generate.mjs`, `fixtures/index.mjs`, `index.mjs` (CRLF, four lines: the bridge until Task 4)
+- Modify: `fixtures/generate.mjs`, `fixtures/index.mjs`, `index.mjs` (CRLF: one import added and three lines replaced, the bridge until Task 4)
 - Test: `test/fixtures.test.mjs`, `test/app-render.test.mjs` (the test `renderRepositories renders every pull request of the fixture projects once…`)
 
 **Interfaces:**
@@ -561,7 +563,7 @@ git commit -m "feat: one cache entry per selection, never past its repository en
 
 - [ ] **Step 1: Write the failing tests**
 
-`test/fixtures.test.mjs`: imports `generateSelectionData, fixtureSelections, trackedJiraProjects, generateSyncStatuses, repositoryVolumes, shareIssueKeys` and `issueKeyRegex` (no `projects.js`; `fixtureConfig` is no longer imported). The calls change as follows:
+`test/fixtures.test.mjs`: imports `generateSelectionData, fixtureSelections, trackedJiraProjects, generateSyncStatuses, repositoryVolumes, shareIssueKeys` from the generator, `parseFixtureOptions, createFixtureSource` from `fixtures/index.mjs` (`fixtureConfig` is no longer imported), `extractJiraIssues, issueKeyRegex` from `project-assembly.mjs`, and `pullRequestKey` as today; the `createRequire` import and the `projects` line go. The calls change as follows:
 - `generateProjectData('SECOLLAB', projects.SECOLLAB[, options])` becomes `generateSelectionData(fixtureSelections.SECOLLAB[, options])`, and the same for OSLC;
 - the loops `for (const [name, config] of Object.entries(projects))` become loops over `Object.entries(fixtureSelections)`, with `generateProjectData(name, config)` becoming `generateSelectionData(config)` (3 places);
 - the SYNC-statuses test's `generateProjectData(projectName, projects[projectName])` becomes `generateSelectionData(fixtureSelections[projectName])`;
@@ -642,7 +644,7 @@ test('the fixture source tracks the six repositories and three Jira projects wit
 });
 ```
 
-The test `generation is deterministic…` compares two `generateSelectionData(fixtureSelections.SECOLLAB)`. In `test/app-render.test.mjs`, the test `renderRepositories renders every pull request of the fixture projects once, deep stack included` loops over `Object.entries(fixtureSelections)` with `generateSelectionData(selection)`; its `if (name === 'SECOLLAB')` stays.
+The test `generation is deterministic…` compares two `generateSelectionData(fixtureSelections.SECOLLAB)`. In `test/app-render.test.mjs`, the test `renderRepositories renders every pull request of the fixture projects once, deep stack included` loops over `Object.entries(fixtureSelections)` as `[name, selection]` with `generateSelectionData(selection)`; its `if (name === 'SECOLLAB')` stays. The file's imports lose `createRequire` and the `projects` line, and `generateProjectData` becomes `generateSelectionData, fixtureSelections`.
 
 - [ ] **Step 2: Run the tests to see them fail**
 
@@ -655,11 +657,11 @@ Expected: FAIL: `generateSelectionData` and `fixtureSelections` not exported.
 - `fixtureWorld({ scale, chainDepth })`, memoized per `scale@chainDepth` (Decision 9):
   1. every tracked repository's `repositoryData` (unchanged: seeded `repo-<name>`, `shared-keys-<name>`);
   2. `knownIssues`: the epics, every repository's issues and parent issues;
-  3. the world's issue map `createJiraIssuesMap(all pull requests in trackedRepositories order, issueKeyRegex(trackedJiraProjects))`, and its details: each key once, first seen, known, `structuredClone`;
-  4. the orphaned issues per Jira project, in `trackedJiraProjects` order. Each Jira project draws from `createRandom(\`orphans-${jiraProject}-${scale}\`)` with numbering block 9, and its approvals from `createRandom(\`approvals-${jiraProject}-${scale}\`)`; the loop body is today's, the project fixed instead of picked;
+  3. the world's issue map `createJiraIssuesMap(all pull requests in trackedRepositories order, issueKeyRegex(trackedJiraProjects))`, and its details: each key once, first seen, known, `structuredClone` (step 5 then changes these clones; a selection clones them again);
+  4. the orphaned issues per Jira project, in `trackedJiraProjects` order. Each Jira project draws from `createRandom(\`orphans-${jiraProject}-${scale}\`)` with one numbering, block 9, made once and shared by the Jira projects (its counters are per Jira project), and its approvals from `createRandom(\`approvals-${jiraProject}-${scale}\`)`; the loop body is today's, the project fixed instead of picked;
   5. the links: `addIssueLinks(createRandom(\`links-${scale}\`), worldDetails, worldOrphans, worldIssueMap)`, once;
   6. the parents of the world (`missingParentKeys` over the world's details and orphans, known);
-  7. the sprint issues per sprint, then per Jira project, in `sprintDefinitions` order then `trackedJiraProjects` order. Each pair draws from `createRandom(\`sprint-${sprint.id}-${jiraProject}-${scale}\`)`, and the fillers come from one numbering, block 10, shared in that order. A pair's keys come first from the world's details and parents of that Jira project (`random() < 0.5`), then from its orphans (`random() < 0.35`), then fillers, up to `Math.round(count * scale)`.
+  7. the sprint issues per sprint, then per Jira project, in `sprintDefinitions` order then `trackedJiraProjects` order. Each pair draws from `createRandom(\`sprint-${sprint.id}-${jiraProject}-${scale}\`)`, and the fillers come from one numbering, block 10, shared in that order. A pair's keys come first from the world's details, then its parents, of that Jira project (`random() < 0.5`), then from its orphans (`random() < 0.35`), then fillers, up to `Math.round(count * scale)`.
 - `generateSelectionData(selection, options)`: the world, then:
   - the pull requests of the selected repositories in the selection's order;
   - the issue map with `issueKeyRegex(trackedJiraProjects)`;
@@ -765,7 +767,22 @@ test('fixture mode neither reads nor writes tracked.json', () => {
 - The cache statistics test: its title says "the counters of node-cache"; the comment above `stats.keys >= 2` says "selection data at least"; the key assertion becomes `assert.ok(keys.some(key => key.startsWith('selection_')), keys.join(', '));`.
 - `every select and multi-select of the app has an accessible name (#62)`: `selects.length >= 2, 'the Work and SYNC selects'` (Task 6 removes the project select; the assertion holds for both).
 
-In `test/cache.test.mjs`: the import drops `getCachedProjects` and `getCachedProjectData`. Every test calling `getCachedProjectData` calls `getCachedSelectionData` with the same arguments, "project data", "project entry" and "project build" becoming "selection data", "selection entry" and "selection build" in its title ("a Jira project" stays). The test `the project data is kept 120 seconds, the projects list 300` keeps its selection half, titled `the selection data is kept 120 seconds`. The test `a project entry expires with the first of the repository entries it read to expire, never under 30 s…` is removed: Task 2's selection test replaces it, without the floor.
+In `test/cache.test.mjs`: the import drops `getCachedProjects` and `getCachedProjectData`. Every test calling `getCachedProjectData` calls `getCachedSelectionData` with the same arguments, "project data", "project entry" and "project build" becoming "selection data", "selection entry" and "selection build" in its title ("a Jira project" stays). The test `the project data is kept 120 seconds, the projects list 300` becomes the test below (the projects list goes with its route). The test `a project entry expires with the first of the repository entries it read to expire, never under 30 s…` is removed: Task 2's selection test replaces it, without the floor.
+
+```js
+test('the selection data is kept 120 seconds', async () => {
+    mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    try {
+        await getCachedSelectionData('TTL', async () => 'first');
+        mock.timers.tick(100 * 1000);
+        assert.equal(await getCachedSelectionData('TTL', async () => 'again'), 'first');
+        mock.timers.tick(30 * 1000);
+        assert.equal(await getCachedSelectionData('TTL', async () => 'again'), 'again');
+    } finally {
+        mock.timers.reset();
+    }
+});
+```
 
 - [ ] **Step 2: Run the tests to see them fail**
 
@@ -781,7 +798,7 @@ Expected: FAIL, 9 tests or so: 404 on `/api/tracked` and `/api/pull-requests?…
 - `index.mjs`:
   - drop `config.projects` and its null-prototype line, the `/api/projects` route, the local `buildProjectData`, both `:project` routes, and Task 3's bridge (`fixtureSelections` is no longer imported);
   - imports: `createRequire` from `module`; `openTrackedStore`, `selectionFromRequest`, `TrackedFileError` from `./tracked.mjs`; `issueKeyRegex`, `jiraProjectsByRepository` from `./project-assembly.mjs`; `getCachedSelectionData`, `getCachedRepository` from `./cache.mjs` (no more `getCachedProjects`, `getCachedProjectData`);
-  - after the log streams: the tracked store, `fixtureSource.tracked` in fixture mode, else `await openTrackedStore({ filePath: path.join(__dirname, 'tracked.json'), readProjects: () => createRequire(import.meta.url)('./projects.js'), log: { access, error } })`. A `TrackedFileError` is logged to error.log as `` `${error.message}: fix the file or remove it (projects.js is read when it is missing), then start again` ``, then `process.exit(1)`; any other error is rethrown;
+  - after the log streams, `log` and `projectData` (a top-level `await` is allowed in this module; the rehearsal put it just before the `/api/cache/stats` route): the tracked store, `fixtureSource.tracked` in fixture mode, else `await openTrackedStore({ filePath: path.join(__dirname, 'tracked.json'), readProjects: () => createRequire(import.meta.url)('./projects.js'), log: { access, error } })`. A `TrackedFileError` is logged to error.log as `` `${error.message}: fix the file or remove it (projects.js is read when it is missing), then start again` ``, or as `` `${error.message}: fix projects.js, then start again` `` when the message starts with `projects.js` (a first start whose union fails the patterns), then `process.exit(1)`; any other error is rethrown;
   - `const trackedIssueKeys = issueKeyRegex([...tracked.jiraProjects].sort())` and `trackedJiraProjects` (sorted), computed once;
   - `buildSelection(selection, entries)`: fixture mode gives `fixtureSource.buildSelectionData(selection)`. Otherwise `projectData.buildSelectionData(selection.key, { repositories, jiraProjects, jiraRegex: trackedIssueKeys, trackedJiraProjects }, entries)`, then `tracked.addMappings(jiraProjectsByRepository(new Map(Object.entries(data.jiraIssuesMap))))` (not awaited: it never rejects and logs its own failures), then the data;
   - `GET /api/tracked`: `res.json(tracked.body())`;
@@ -808,9 +825,9 @@ git commit -m "feat: the routes of a selection and /api/tracked; tracked.json re
 - [ ] **Step 6: Check the start on real code paths that send nothing (after the commit)**
 
 In a scratch copy of the commit just made: `git clone --no-hardlinks . <scratchpad>/start-check`, then `npm ci` there. Every start below is stopped (Ctrl+C or `kill`) before any page is opened, so nothing is sent to Atlassian:
-1. A dummy `config.js` (`cp config.js.default config.js`: placeholders, nothing sent at start) and `printf '{ "version": 2 }' > tracked.json`. `PORT=3102 node index.mjs` exits with code 1. Its last line is `tracked.json: version 2, not 1: fix the file or remove it (projects.js is read when it is missing), then start again`, and the file is left as it was.
+1. A dummy `config.js` (`cp config.js.default config.js`: placeholders, nothing sent at start) and `printf '{ "version": 2 }' > tracked.json`. `PORT=3102 node index.mjs` exits with code 1. Its last line ends with (after the log's timestamp) `tracked.json: version 2, not 1: fix the file or remove it (projects.js is read when it is missing), then start again`, and the file is left as it was.
 2. `rm tracked.json`: the server starts and logs `tracked.json written from projects.js: 6 repositories, 3 Jira projects`, and the file holds them, sorted, with `mappings: {}`.
-3. A `config.js` as users have it before PR 2 (`git show 088ed48:config.js.default > config.js`, with its `require('./projects')` and `projects:`): the server starts all the same (§6.3).
+3. `rm tracked.json` and a `config.js` as users have it before PR 2 (`git show 088ed48:config.js.default > config.js`, with its `require('./projects')` and `projects:`): the server starts all the same and writes `tracked.json` from `projects.js`, as at the owner's first start (§6.3).
 
 Delete the copy.
 
@@ -916,6 +933,8 @@ test('the name of the view: the tab title, the phrase of the messages and the bu
         [everything, 'All repositories', 'all repositories', 'All 4 repositories · All 3 Jira projects'],
         [{ repositories: ['products.oslc', 'products.web.oslc'], jiraProjects: ['PRDOSLC', 'WEBCMN'] }, '2 repositories', '2 repositories', '2 of 4 repositories · 2 of 3 Jira projects'],
         [{ repositories: ['products.secollab'], jiraProjects: ['SECOLLAB'] }, 'products.secollab', 'products.secollab', 'products.secollab · SECOLLAB'],
+        [{ repositories: ['products.secollab'], jiraProjects: ['SECOLLAB', 'WEBCMN'] }, 'products.secollab', 'products.secollab', 'products.secollab · SECOLLAB, WEBCMN'], // the mockup's row
+        [{ repositories: ['products.web.oslc'], jiraProjects: ['PRDOSLC', 'SECOLLAB', 'WEBCMN'] }, 'products.web.oslc', 'products.web.oslc', 'products.web.oslc · All 3 Jira projects'],
         [{ repositories: ['products.oslc'], jiraProjects: [] }, 'products.oslc', 'products.oslc', 'products.oslc · no Jira project'],
         [{ repositories: [], jiraProjects: ['PRDOSLC'] }, 'PRDOSLC', 'PRDOSLC', 'No repository · PRDOSLC'],
         [{ repositories: [], jiraProjects: ['PRDOSLC', 'WEBCMN'] }, '2 Jira projects', '2 Jira projects', 'No repository · 2 of 3 Jira projects'],
@@ -942,12 +961,12 @@ In `test/app-url.test.mjs`:
 - remove the three `projectFromUrl` tests and `the project survives a round trip through the URL`;
 - the test `values with spaces and special characters survive the round trip` loses its `projectFromUrl` line and its `project: 'A & B'`;
 - in every other test, `urlWithFilters` takes `{ filters }` (no `project`), and no expected URL has `project=`. That covers the four tests that expect `?project=P…` (`filtersFromUrl hides the drafts…`, `urlWithFilters removes the people parameters…`, `urlWithFilters writes the work value only…`, `urlWithFilters writes the parameters in sidebar order…`) and three that pass an unused `project:`;
-- `urlWithFilters writes the project and the active filters only…` becomes `urlWithFilters writes the active filters only, drops project= and keeps the other parameters`. `urlWithFilters without a project drops the project parameter` keeps its input URL with `project=` and expects it dropped;
+- `urlWithFilters writes the project and the active filters only…` becomes `urlWithFilters writes the active filters only, drops project= and keeps the other parameters`. its input URL gains `project=OLD`, so the title holds. `urlWithFilters without a project drops the project parameter` keeps its input URL with `project=` and expects it dropped;
 - the `filterUrlParams` test drops its `.filter(key => key !== 'project')`.
 
 In `test/app-shell.test.mjs`: the three title tests call `buildDocumentTitle({ view, attentionCount })` with `view: 'All repositories'` where they had a project.
 
-In `test/local-storage.test.mjs`, add:
+In `test/local-storage.test.mjs`, add `storageKeys` to the file's import, and:
 
 ```js
 test('storageKeys lists the keys with a prefix, none when the storage throws', t => {
@@ -968,7 +987,7 @@ In `test/tree-toggle.test.mjs` (its tests name the projects `'P'` and `'Q'`):
 - `a page load restores what was stored: … in the project it was made in` loses its assertion that `storedToggleStates('Q')` is empty and the end of its title (one entry now);
 - `withStorageAndTree`'s fake storage gains `get length() { return map.size; }` and `key: index => [...map.keys()][index] ?? null`, which `storageKeys` reads.
 
-Add:
+Add `migrateCollapseStates` to the file's import, and:
 
 ```js
 test('the old entries per project are merged into the one entry at the first load, then removed', t => {
@@ -999,18 +1018,17 @@ Expected: FAIL:
 - the module `selection.js` is missing;
 - `storageKeys` and `migrateCollapseStates` are not exported;
 - two of the three title tests fail (the one without a view passes already);
-- the special-characters URL test fails (`projectFromUrl is not defined`);
-- the edited strings of the pause and stale-page tests fail.
+- in `test/atlassian-pause.test.mjs`, the test listing `pauseIndicatorTitle`'s new text.
 
-The other edited URL tests pass already: the old `urlWithFilters` drops `project` when it is not given.
+The edited URL tests pass already, the special-characters one included once its `projectFromUrl` line is gone: the old `urlWithFilters` drops `project` when it is not given. The stale-page test passes too: `pageUpdatedStateText` takes any phrase.
 
 - [ ] **Step 3: Implement**
 
 - `public/selection.js`, header comment: the selection of the view (which tracked repositories and Jira projects are fetched and shown), its URL forms (§6.5: bare, explicit, nothing), the linked ticks (the owner's choice: "vice versa" one step), and its names. Pure, no DOM. Rules not pinned by the tests:
-  - `selectionFromUrl`: explicit when `repository` or `jira` is present. Names are taken through `URLSearchParams.getAll`, empty values dropped, each kept once if tracked; `rewrite` is true when a name was dropped (untracked or repeated) or `project` is present.
+  - `selectionFromUrl`: explicit when `repository` or `jira` is present. Names are taken through `URLSearchParams.getAll`, empty values dropped without a rewrite (`?repository=` is nothing, `rewrite: false`), each name kept once if tracked; `rewrite` is true when a name was dropped (untracked or repeated) or `project` is present.
   - `urlWithViewSelection`: rebuild the search with the selection's parameters first, then every other parameter of the URL in order, except `repository`, `jira` and `project`. "Everything" means every tracked repository and every tracked Jira project.
   - The ticks keep both lists sorted and never add an untracked name. The mapping is `tracked.repositories[].jiraProjects`, restricted to `tracked.jiraProjects`.
-  - Names: Decision 7's rule for the button. The title and the phrase: repositories ticked gives the one name, or "All repositories" ("all repositories" in the phrase) when every tracked repository is ticked, or "N repositories". With none ticked, the Jira part: the one key, or "N Jira projects". Nothing: `null` for the title, `''` for the phrase.
+  - Names: Decision 7's rule for the button (the Jira part names the keys after one repository's name). The title and the phrase: repositories ticked gives the one name, or "All repositories" ("all repositories" in the phrase) when every tracked repository is ticked, or "N repositories". With none ticked, the Jira part: the one key, or "N Jira projects". Nothing: `null` for the title, `''` for the phrase.
   - `panelColumns`: tracked order (sorted); a repository's `hint` is its mapping joined by `, `, a Jira project's is `''`; the search is trimmed and case-insensitive, over the names only.
 - `public/app-url.js`: remove `projectFromUrl`; `urlWithFilters(url, { filters })` deletes `project` and writes no project. The header comment says the selection's parameters are `selection.js`'s.
 - `public/app-shell.js`: `buildDocumentTitle({ view, attentionCount })`, the `view` in place of the project.
@@ -1019,7 +1037,7 @@ The other edited URL tests pass already: the old `urlWithFilters` drops `project
 - `public/tree-toggle.js`:
   - `collapseStateStorageKey` becomes the constant;
   - the three storage functions drop their `project` argument;
-  - `pruneStoredToggleStates({ selectedRepositories, trackedRepositories })`, per kind: `pullRequests` keeps a key unless its repository (before the first `/`) is untracked, or is selected and the key is not rendered; `rootBranches` and `repositories` keep every key (Decision 10);
+  - `pruneStoredToggleStates({ selectedRepositories, trackedRepositories })`, per kind: `pullRequests` keeps a key unless its repository (before the first `/`; the whole key when it has none, as the old `'45'` of a test) is untracked, or is selected and the key is not rendered; `rootBranches` and `repositories` keep every key (Decision 10); `collapsibleKinds`' `prunable` and its comment go, read by nothing any more;
   - `migrateCollapseStates()`: for each `storageKeys('prTree.collapsed.')`, merge its kinds (union, order of first sight, the current entry first) into `prTree.collapsed`, then `removeStorage` it;
   - the header comment says one entry for every selection (#157), and "per project" goes.
 
@@ -1080,8 +1098,8 @@ Expected: FAIL: `projectSelect` is in the page, `selection-panel.js` is missing.
 - `public/selection-panel.js`, header comment: the one control choosing the view's repositories and Jira projects (owner's mockup, 2026-12-05). A draft is edited, Apply applies it, any other close drops it. It is not a filter, so Clear filters and the badge ignore it. The markup written at construction (static text, no name in it):
 
   ```html
-  <button type="button" id="selectionButton" class="selection-button" aria-expanded="false" aria-controls="selectionDropdown">
-      <span class="selection-button-text">Nothing selected</span>
+  <button type="button" id="selectionButton" class="selection-button" aria-expanded="false" aria-controls="selectionDropdown" disabled>
+      <span class="selection-button-text">Loading…</span>
       <i class="fas fa-chevron-down selection-button-arrow" aria-hidden="true"></i>
   </button>
   <div id="selectionDropdown" class="selection-dropdown" role="dialog" aria-label="Repositories and Jira projects" hidden>
@@ -1104,7 +1122,7 @@ Expected: FAIL: `projectSelect` is in the page, `selection-panel.js` is missing.
   - A checkbox `change` applies `tickRepository`/`untickRepository`/`tickJiraProject`/`untickJiraProject` to the draft. `changed` is the names whose state changed, minus the one clicked. The re-render keeps the focus on the clicked checkbox (as `multi-select.js` does).
   - Clear all empties the draft (`changed` empty). Apply: `onApply(draft)` when `selectionKey(draft) !== selectionKey(applied)`, then close.
   - Cancel, Escape (anywhere in the panel, and on the page body while open), a click outside the panel, and the button: close without applying. Closing sets `hidden`, `aria-expanded="false"` and focuses the button, except after a click outside.
-  - `setTracked` re-renders the hints of an open panel (its draft kept) and the button text. `setApplied(null)` means nothing.
+  - Until the first `setTracked`, the button is disabled and reads "Loading…" (it would read "Nothing selected" while the page loads, or next to the `/api/tracked` failure). `setTracked` enables it, re-renders the hints of an open panel (its draft kept) and the button text. `setApplied(null)` means nothing.
   - The button's text is `selectionButtonText(applied, tracked)`, with its `title` the same.
 - `public/styles.css` (section 3, replacing `.project-select`):
   - `.selection-panel { position: relative; min-width: 0; }`;
@@ -1128,8 +1146,8 @@ Expected: FAIL: `projectSelect` is in the page, `selection-panel.js` is missing.
   - `applySelection(selection)` (the panel's `onApply`): `cancelSelectionWrite()`; `history.pushState({}, '', urlWithSelection(urlWithViewSelection(new URL(location), selection, tracked), wantedRowKey))` (the filters kept, and the row the user selected last, even one whose 250 ms write was still waiting; Safari's throw caught as elsewhere); then `loadSelection(selection)`.
   - `handlePopState`: `selectionFromUrl` (on `rewrite`, `replaceState` first). If `selectionKey` differs from the current one (nothing counts as `'|'`), `loadSelection`; otherwise today's path.
   - `fetchData(selection)`: `` apiFetch(`/api/pull-requests?${selectionQuery(selection)}`) ``. Before `readProjectResponse`, a 404 whose JSON is `{ error: 'Not tracked' }` returns `{ notTracked: true }`.
-  - On `{ notTracked }`, in a load or a check (after the generation check): `refreshTracked()` fetches `/api/tracked` again, updates `tracked` and the panel, checks the generation again, and reads `selectionFromUrl`. When it asks for a rewrite, or the selection it gives differs from the one sent (`selectionKey`; a bare URL never asks for a rewrite, but its "everything" shrank): `replaceState` on a rewrite, then `loadSelection` (Decision 12). Otherwise, the error message over nothing rendered; a tree already shown stays, and the failure is logged to the console. A check does not await this path, so the refresh icon stops at once.
-  - Every answer with data (load and check, the hash unchanged included): `tracked = { ...tracked, repositories: data.mappings }` when `data.mappings` is a list, then `selectionPanel.setTracked(tracked)` (§6.4).
+  - On `{ notTracked }`, in a load or a check (after the generation check): `refreshTracked()` fetches `/api/tracked` again, updates `tracked` and the panel, checks the generation again, and reads `selectionFromUrl`. When it asks for a rewrite, or the selection it gives differs from the one sent (`selectionKey`; a bare URL never asks for a rewrite, but its "everything" shrank): `replaceState` on a rewrite, then `loadSelection` (Decision 12). Otherwise, the error message over nothing rendered; a tree already shown stays, and the failure is logged to the console. A load that ends there still starts the periodic checks, as after any failed load: the message says "The next automatic check will retry", and a check meeting the 404 again runs this path again (one request every 2 minutes). A check does not await this path, so the refresh icon stops at once.
+  - Every answer with data (load and check, the hash unchanged included): `tracked = { ...tracked, repositories: data.mappings }` when `data.mappings` is a list, then `selectionPanel.setTracked(tracked)` (§6.4). `mappings` lists every tracked repository, not only the selected ones (Task 4's server test compares it with `/api/tracked` for a four-repository selection): the pruning reads its names as the tracked set, and a shorter list would drop the folds of every repository not selected.
   - Names: `updateDocumentTitle({ view: selectionTitle(currentSelection ?? empty, tracked), attentionCount })`. `showLoadingState` says `` `Loading ${selectionPhrase(…)}…` `` ("Loading all repositories…", "Loading products.oslc…"). `showErrorState` (outside a pause: `` `Could not load ${phrase}. The next automatic check will retry.` ``), `failedDuringPauseText` and `pageUpdatedStateText` get the phrase; `pausedStateText` gets the title (Task 5).
   - Collapse: `migrateCollapseStates()` once at `DOMContentLoaded`, before `loadTracked()`. `storedToggleStates()` and `storeToggleStates()` take no argument. `pruneStoredToggleStates({ selectedRepositories: currentSelection.repositories, trackedRepositories: tracked.repositories.map(r => r.name) })`.
   - `initializeSyncControls({ getRepositories: () => currentSelection?.repositories ?? [], … })`.
@@ -1210,7 +1228,7 @@ git commit -m "feat: one banner panel chooses the repositories and Jira projects
   - `/api/pull-requests?repository=…&jira=…` (120s at most, 30s with `incomplete`, never past its repository entries, not kept when one expired during the build; `mappings` outside the hash);
   - `/api/sync-statuses?repository=…`.
 
-  The paragraph after the table says "a selection" and "a name not tracked gets a 404 `{ error: 'Not tracked', name }`, no name a 400". §7.4's project-data line becomes the selection data's (no floor).
+  The paragraph after the table says "a selection" and "a name not tracked gets a 404 `{ error: 'Not tracked', name }`, no name a 400". §7.4's project-data line becomes the selection data's (no floor). Every other PRD line where "project" means the dashboard's project (`grep -n -i project PRD.md`, Jira projects aside) follows: F1's description and acceptance criteria, F2.10 (one entry for every selection), F2.12, F4.15, the "Partial data" and reload lines, the "Project Configuration" section (the `tracked.json` shape instead of `projects.js`'s), §7.4's repository line ("every selection") and its "Projects list: 300 seconds" (removed), and the banner of the UI layout table (`Repositories ▾`).
 - README.md, every other line above "Changelog" where "project" means the dashboard's project (`grep -n -i project README.md`): "selection", or "the repositories shown"; a Jira project stays a Jira project. The Changelog is not touched.
 - CLAUDE.md (`grep -n ':project\|projects.js\|project switch\|selectProject\|per project' CLAUDE.md` finds each line):
   - "Project": "the open Bitbucket pull requests of the repositories selected, among those tracked"; "`config.js` and `projects.js` are CommonJS" stays (projects.js is read once, PR 3 removes it);
@@ -1281,4 +1299,5 @@ Updated 2026-12-05 (stage 3: plan).
 - None.
 
 **By design**
+- PR 2 matches the tracked repository names against `destination.repository.name`, the name a pull request gives its repository (its key, the collapse keys, the mappings). The code already relies on that name being the slug: the commit counts and SYNC put `repository.name` in Bitbucket URLs. If a name differed from its slug (its case, say), the tree header would show it, and that repository's mappings and folds would not follow (plan review).
 - Fixture mode has a fixed tracked set: the 404 "Not tracked" of a check after a restart cannot be reproduced there (Decision 12).

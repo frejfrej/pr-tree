@@ -268,8 +268,9 @@ Anti-goals (any of these makes it a failure, even if it works):
   2026-12-05, spec review*). Invalid means not JSON, not the shape
   above, or another `version`. *Changed on 2026-12-05 (plan of PR 2,
   Decision 4)*: a name that is not a repository slug
-  (`^[A-Za-z0-9._-]+$`) or a Jira project key (`^[A-Z][A-Z0-9_]*$`)
-  makes the file invalid too, since the names reach Atlassian URLs;
+  (`^[A-Za-z0-9._-]+$`, never `.` or `..`: *changed on 2026-12-05,
+  plan review of PR 2*, a URL path reads them as a step) or a Jira
+  project key (`^[A-Z][A-Z0-9_]*$`) makes the file invalid too, since the names reach Atlassian URLs;
   and the file is written at the first start, not at the first
   mapping growth. Before PR 3 the file is edited by hand,
   so a typo is likely. A mapping write that finds the file invalid when
@@ -778,3 +779,20 @@ settled, in its Decisions:
   source repository, which for a fork is never tracked, and pruning it
   would drop a fork's fold at every render. The pull-request keys of
   such a repository are pruned, as §6.5 says.
+
+*Changed on 2026-12-05 (plan review of PR 2)*: the plan review (stage 4,
+unattended) carried out the plan in a throwaway copy and ruled its
+open Decisions:
+- Decision 1 kept: a selection reads its repositories 4 listings at a
+  time (measured again: 1726 ms one after the other, 1459 ms 4 at a
+  time, on the fake Atlassian at 50 ms a request);
+- Decision 2 kept: PR 2 is not split;
+- Decision 7 changed: the button's Jira part names the keys after one
+  repository's name ("products.secollab · SECOLLAB, WEBCMN"), as the
+  owner's mockup showed, and counts them otherwise;
+- Decision 18 kept: index.mjs's glue outside fixture mode is read by
+  the PR review, not tested;
+- §6.3: a repository name is never `.` or `..`; a name outside the
+  patterns is never written to the mappings; and PR 2 relies on a pull
+  request's `destination.repository.name` being the tracked slug, as the
+  commit counts and SYNC already do.
