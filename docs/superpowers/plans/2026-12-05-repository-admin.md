@@ -47,7 +47,7 @@
 
 Numbered for the plan review; each has its recommendation, taken unless the review objects. Open ones are marked.
 
-1. **(open) PR 3 is not split.** Eight tasks: 1 to 4 the server (the store, the catalogue and the scan, the fixtures, the routes and `projects.js`), 5 to 7 the page (the pure model, the dashboard, the admin page), 8 the documents. If the plan review splits it, the cut is after Task 4: PR 3a ships the routes with `tracked` and `mappings` both in the answers (the page still reads `mappings`), and keeps `projects.js` until PR 3b, which ships the page, drops `mappings`, removes `projects.js` and the documents. Recommendation: one PR, as PR 2's plan review ruled for PR 2: the write routes are four tests away from the page that sends to them, and a split adds a plan review, a build and a PR review. Between Task 4 and Task 6 the answers carry `tracked` and no `mappings`: app.js's `Array.isArray` guard skips the missing field, so an open tab's panel hints wait for a reload; harmless inside one PR. Cost if wrong: one long PR review; the security part (Task 4) is one commit, read on its own.
+1. **PR 3 is not split** (*ruled 2026-12-05, plan review: kept*; the rehearsal went through every task at the planned counts). Eight tasks: 1 to 4 the server (the store, the catalogue and the scan, the fixtures, the routes and `projects.js`), 5 to 7 the page (the pure model, the dashboard, the admin page), 8 the documents. If the plan review splits it, the cut is after Task 4: PR 3a ships the routes with `tracked` and `mappings` both in the answers (the page still reads `mappings`), and keeps `projects.js` until PR 3b, which ships the page, drops `mappings`, removes `projects.js` and the documents. Recommendation: one PR, as PR 2's plan review ruled for PR 2: the write routes are four tests away from the page that sends to them, and a split adds a plan review, a build and a PR review. Between Task 4 and Task 6 the answers carry `tracked` and no `mappings`: app.js's `Array.isArray` guard skips the missing field, so an open tab's panel hints wait for a reload; harmless inside one PR. Cost if wrong: one long PR review; the security part (Task 4) is one commit, read on its own.
 2. **One store, two documents.** `tracked.mjs`'s logic runs over a document: the file (durable write, read again before each write to keep hand edits, as in PR 2) or memory (fixture mode, `createMemoryTrackedStore`). Fixture mode runs the same code, never touches `tracked.json`, and a fixture Save holds until the server stops. Cost if wrong: a seam in one module.
 3. **`save` changes the Sets in place, after the write succeeded,** queued with the mapping writes on the one write queue; it rejects (`TrackedFileError` for an invalid or unreadable file, which is never overwritten; `Error` for a failed write or a name outside the patterns) and the sets stay as they were. The route answers 500 with the reason, which the admin page shows. Cost if wrong: none.
 4. **A scan's mapping (`replaceMappings`) is written into memory before any await,** dated, and supersedes a pending growth of the same repository; a growth after it adds to it and keeps its date. Never rejects (it logs, as `addMappings`). Cost if wrong: a mapping one build's growth behind.
@@ -67,14 +67,14 @@ Numbered for the plan review; each has its recommendation, taken unless the revi
 13. **The admin's linked ticks are selection.js's,** over a universe built from the catalogue (`adminUniverse`: every repository with the catalogue's Jira projects of its mapping, every Jira project of the catalogue): the same "vice versa" (one step) as the view, as §6.6 says. Ticking a Jira project ticks every repository of the catalogue whose known mapping names it, tracked or not. Cost if wrong: none (one rule for two places).
 14. **"Never scanned" is a repository whose mapping has no `updatedAt`** (unknown, or grown by the builds): those are the scan buttons' candidates (2A). **Ticking a repository whose mapping is unknown** (`null`: nothing read, nothing grown) ticks it at once and scans it alone; when the scan answers and the repository is still ticked, its Jira projects tick and are highlighted, as a tick of a known repository would. Cost if wrong: a grown mapping (partial) is offered for scanning, which reads it whole.
 15. **The page scans in batches of 5 names,** one request at a time, so the progress moves and Stop takes effect after the batch in flight (5 requests at most). While a batch scan runs the other scan buttons are disabled (2A); a tick's own scan is sent at once, outside the batches. Cost if wrong: the progress moves by 5.
-16. **Tracked names the catalogue lacks** (`missing`: a repository deleted or renamed, a Jira project archived) cannot be saved (a Save names the catalogue only), so the page drops them from its draft at load: the footer shows them as removed ("Unsaved: 1 repository removed"), and a note above the lists names them: "Not found in Bitbucket or Jira, so unticked: products.old. Save to stop tracking them." A state the mockups did not show (*My call*). Cost if wrong: one note, worded again.
+16. **Tracked names the catalogue lacks** (*plan review: kept*; a deleted repository left tracked would fail every build that lists it, so one Save drops it) (`missing`: a repository deleted or renamed, a Jira project archived) cannot be saved (a Save names the catalogue only), so the page drops them from its draft at load: the footer shows them as removed ("Unsaved: 1 repository removed"), and a note above the lists names them: "Not found in Bitbucket or Jira, so unticked: products.old. Save to stop tracking them." A state the mockups did not show (*My call*). Cost if wrong: one note, worded again.
 17. **"Tracked only" shows the items ticked in the draft and those the last tick changed,** so an untick stays in sight until the next tick; it is a view of the lists, not a tick. Cost if wrong: an unticked row stays one tick longer.
-18. **Groups:** sorted by Bitbucket project key (a repository without one in a last group, "No Bitbucket project"), the repositories by name. With a search (trimmed, any case: a repository's name, a Jira project's key or name), every group with a match is open and the others are hidden. Without one, a group is open when the user opened it, closed when the user closed it, and otherwise when it holds a ticked or changed repository; its toggle is a button with `aria-expanded`. The counts read the draft. Cost if wrong: a fold rule.
-19. **"← Dashboard"** goes to the page that opened the admin page when it is this server's dashboard (`document.referrer`, same origin, path `/` or `/index.html`: the view and its filters come back), else to `./`. It is a link: the browser's own "Leave site?" applies to it (3A). Cost if wrong: the bare dashboard after an admin page opened directly.
-20. **The admin page reuses the dashboard's shell:** `theme-bootstrap.js`, app-shell.js's theme toggle and help (two functions exported: `initializeTheme`, `initializeHelpModal`), the help `<dialog>` markup, and the page-updated indicator (a stale admin tab offers the reload; a write it sends gets the 409). Cost if wrong: two exports.
-21. **Nothing tracked:** `selectionButtonText` says "Nothing tracked" when the tracked set is empty, the panel's button is disabled, and the main pane shows the message of 5A with a "Choose what to track" link styled as the primary button. Unlike "nothing selected" (a message only, the owner's PR 2 choice), it has a link: the admin page is the only way forward. Cost if wrong: one message.
+18. **Groups:** sorted by Bitbucket project key (a repository without one in a last group, "No Bitbucket project"), the repositories by name. With a search (trimmed, any case: a repository's name, a Jira project's key or name), the groups without a match are hidden. A group is open when the user opened it, closed when the user closed it, and otherwise, with a search, open, without one, open when it holds a ticked or changed repository; its toggle is a button with `aria-expanded`. The toggles of a search are kept apart from the others and forgotten when the search text changes (*changed on 2026-12-05, plan review*: a toggle did nothing during a search, then folded its group once the search was cleared), so a search opens every group with a match and leaves the folds made without it as they were. The counts read the draft. Cost if wrong: a fold rule.
+19. **"← Dashboard"** goes to the dashboard view the gear was clicked from: the gear's `click` stores the dashboard's URL in the tab's sessionStorage (`prTree.dashboardView`), and the admin page takes it when it is this server's dashboard (same origin, path `/` or `/index.html`: the view and its filters come back), else `./`. *Changed on 2026-12-05, plan review*: it read `document.referrer`, which is always empty, the server sending `Referrer-Policy: no-referrer` (NFR-SEC8, #110, kept). It is a link: the browser's own "Leave site?" applies to it (3A). Cost if wrong: the bare dashboard after an admin page opened in a tab whose gear was never clicked (a middle click, a bookmark); in a tab whose gear was, the last view it stored.
+20. **The admin page reuses the dashboard's shell:** `theme-bootstrap.js`, app-shell.js's theme toggle and help (two functions exported: `initializeTheme`, `initializeHelpModal`), the help `<dialog>` markup, and the page-updated indicator (a stale admin tab offers the reload; a write it sends gets the 409), its tooltip the admin page's own (*plan review*: the dashboard's spoke of the selection and the SYNC statuses; `initializePageUpdatedButton` takes a `title`). Cost if wrong: two exports.
+21. **Nothing tracked:** `selectionButtonText` says "Nothing tracked" when the tracked set is empty, the panel's button is disabled, and the main pane shows the message of 5A with a "Choose what to track" link styled as the primary button. Unlike "nothing selected" (a message only, the owner's PR 2 choice), it has a link: the admin page is the only way forward. Such a tab has no selection, so no check: when it is shown again it reads `/api/tracked` (`checkTrackedSet`: one read at a time, an answer a load made late dropped) and adopts it (`adoptTracked`), so a Save made in another tab reaches it and an unchanged set leaves the message as it is (*plan review*: it never did). Cost if wrong: one message; one `/api/tracked` request each time such a tab is shown.
 22. **The ages are the page's,** computed from `readAt` and `updatedAt` against the page's clock and written again every minute: "just now", "N minutes ago", "N hours ago", "N days ago" (singular for 1). Cost if wrong: an age off by the clocks' difference.
-23. **(open) index.mjs's composition outside fixture mode is read and started, not tested,** as PR 2's Decision 18: the config message, the catalogue wiring, the scan through `projectData.scanRepository`. Fixture mode runs every route end to end (Task 4's server tests), and the start check of Task 4 Step 6 runs the config paths. Recommendation: the PR review reads the glue and runs it against the fake-Atlassian preload PR 2's review used. Cost if wrong: a wiring slip found at the owner's first scan.
+23. **index.mjs's composition outside fixture mode is read and started, not tested** (*ruled 2026-12-05, plan review: kept*; a test would have to write config.js into the project directory, which no test may; the plan review ran it against the fake-Atlassian preload: the catalogue paged, a 429 in the middle of a scan answering 503 with what was scanned written and nothing sent after it, the pause, a Save), as PR 2's Decision 18: the config message, the catalogue wiring, the scan through `projectData.scanRepository`. Fixture mode runs every route end to end (Task 4's server tests), and the start check of Task 4 Step 6 runs the config paths. Recommendation: the PR review reads the glue and runs it against the fake-Atlassian preload PR 2's review used. Cost if wrong: a wiring slip found at the owner's first scan.
 24. **No version, no changelog in PR 3** (§6.9; the version is the owner's call at release). Cost if wrong: one line at release.
 
 ---
@@ -554,7 +554,7 @@ Expected: FAIL: each file fails to load (`Cannot find module '../catalogue.mjs'`
   - Jira: `https://${jiraSiteName}.atlassian.net/rest/api/3/project/search?maxResults=100&startAt=${startAt}`, `startAt` growing by the values read, until `isLast` is true or a page is empty; each value → `{ key, name }`.
   - Both at once (`Promise.all`); then the names failing `isRepositoryName` / `isJiraProjectKey` left out, one `log.error` line `Catalogue: left out, not names tracked.json can hold: "a", "b"` (repositories first, each JSON-quoted) when any; both lists sorted (`localeCompare`-free: `a < b`); `log.performance(`Catalogue: ${r} repositories, ${j} Jira projects, ${requests} requests - Duration: ${ms}ms`)` (`requests` counted per read, not over the factory's life).
   - `joinCatalogue(catalogue, store)`: `const mappings = store.allMappings()`; repositories each `{ ...entry, tracked: store.repositories.has(name), mapping: mappings.get(name) ?? null }`; Jira projects each `{ ...entry, tracked: store.jiraProjects.has(key) }`; `missing`: the tracked names (sorted) not in the catalogue (a `Set` of its names); the answer is `{ ...catalogue, repositories, jiraProjects, missing }` (the catalogue's other fields, `readAt`, kept).
-  - `scanRepositories({ names, jiraRegex, scanRepository, store, now = () => new Date() })` (imports `RateLimitError` from `./atlassian-fetch.mjs`): the names once each (`[...new Set(names)]`), `Promise.allSettled` of `scanRepository(name, jiraRegex)`; a fulfilled one into `found` (a `Map`), a `RateLimitError` sets `rateLimited` (the circuit breaker refuses the scans still queued without sending them), any other rejection into `failed` (the scan logged it); when `found` is not empty, `store.replaceMappings(found, updatedAt)` with `updatedAt = now().toISOString()`, not awaited (memory is updated at once, the write logs its own failure); resolves `{ scanned: { [name]: { jiraProjects, updatedAt } }, failed, rateLimited }`. JSDoc as the function's role: the work of `POST /api/scan` once the route checked the names.
+  - `scanRepositories({ names, jiraRegex, scanRepository, store, now = () => new Date() })` (imports `RateLimitError` from `./atlassian-fetch.mjs`): the names once each (`[...new Set(names)]`), `Promise.allSettled` of `scanRepository(name, jiraRegex)`; a fulfilled one into `found` (a `Map`), a `RateLimitError` sets `rateLimited` (the circuit breaker refuses the scans still queued without sending them), any other rejection into `failed` (the scan logged it); when `found` is not empty, `store.replaceMappings(found, updatedAt)` with `updatedAt = now().toISOString()`, not awaited (memory is updated at once, the write logs its own failure); resolves `{ scanned: { [name]: { jiraProjects, updatedAt } }, failed, rateLimited }`, `scanned` built with `Object.fromEntries` (an own property for any name: assigned, a repository named `__proto__` would become the object's prototype and leave the answer). JSDoc as the function's role: the work of `POST /api/scan` once the route checked the names.
 - `cache.mjs` (CRLF):
   - `getOrBuild(key, build, { fresh = false } = {})`: with `fresh` it skips `cache.get` (a build in flight is still shared).
   - `CACHE_KEYS.CATALOGUE: 'catalogue'`; `const catalogueTtl = 3600;`
@@ -935,7 +935,7 @@ Delete the copy.
     - `jiraRows({ catalogue, universe, draft, changed, search, trackedOnly })` → `{ key, name, checked, changed, hint }[]`;
     - `recentScan(catalogue, now)` → `{ names, total }`; `recentScanText({ names, total })`; `groupScanText(count)`;
     - `unsavedSummary(saved, draft)`, `isUnsaved(saved, draft)`, `savedText(body, date)`;
-    - `dashboardHref(referrer, origin)`; `scanBatches(names, size = 5)`; `applyScan(catalogue, scanned)`.
+    - `dashboardHref(stored, origin)` (`stored`: the dashboard URL the gear put in the tab's sessionStorage, or null); `scanBatches(names, size = 5)`; `applyScan(catalogue, scanned)`.
   - `selection.js`: `selectionButtonText` says `Nothing tracked` for an empty tracked set; `trackedNamesChanged(before, after)` → boolean (the repository names or the Jira projects differ; the mappings do not count; `before` null counts as changed).
 
 - [ ] **Step 1: Write the failing tests**
@@ -1033,7 +1033,7 @@ test('mappingHint and the ages: the mapping\'s keys and where it comes from', ()
     assert.equal(catalogueAgeText(catalogue.readAt, now), 'Catalogue read 12 minutes ago');
 });
 
-test('repositoryGroups: by Bitbucket project, the counts of the draft, open when holding a ticked or changed repository or opened by the user; a search opens every group with a match and hides the others', () => {
+test('repositoryGroups: by Bitbucket project, the counts of the draft, open when holding a ticked or changed repository or opened by the user; a search opens every group with a match unless folded during it, and hides the others', () => {
     const { draft } = trackedSets(catalogue);
     const groups = repositoryGroups({ catalogue, draft, changed: noChange(), search: '', trackedOnly: false, opened: new Map(), now });
     assert.deepEqual(groups.map(({ key, name, total, ticked, changedCount, open, scan }) => ({ key, name, total, ticked, changedCount, open, scan })), [
@@ -1050,8 +1050,11 @@ test('repositoryGroups: by Bitbucket project, the counts of the draft, open when
     const opened = new Map([['SEC_CORE', false]]);
     assert.deepEqual(repositoryGroups({ catalogue, draft, changed, search: '', trackedOnly: false, opened, now }).map(group => [group.key, group.open, group.changedCount]),
         [['SEC_CORE', false, 0], ['SEC_EILD_OSLC', true, 0], ['', true, 1]]);
-    const searched = repositoryGroups({ catalogue, draft, changed: noChange(), search: '  DOCS ', trackedOnly: false, opened, now });
+    const searched = repositoryGroups({ catalogue, draft, changed: noChange(), search: '  DOCS ', trackedOnly: false, opened: new Map(), now });
     assert.deepEqual(searched.map(group => [group.key, group.open, group.repositories.map(row => row.name)]), [['SEC_CORE', true, ['products.secollab.docs']]]);
+    // A group folded during the search (admin.js keeps the toggles of a search in a map of their own)
+    const foldedInSearch = repositoryGroups({ catalogue, draft, changed: noChange(), search: 'docs', trackedOnly: false, opened, now });
+    assert.deepEqual(foldedInSearch.map(group => [group.key, group.open, group.repositories.length]), [['SEC_CORE', false, 1]]);
     assert.deepEqual(repositoryGroups({ catalogue, draft, changed: noChange(), search: 'zzz', trackedOnly: false, opened, now }), []);
     const trackedOnly = repositoryGroups({ catalogue, draft, changed, search: '', trackedOnly: true, opened: new Map(), now });
     assert.deepEqual(trackedOnly.map(group => [group.key, group.total, group.repositories.map(row => row.name)]),
@@ -1099,12 +1102,12 @@ test('the unsaved summary, and what Save says', () => {
     assert.equal(savedText({ repositories: [{ name: 'a', jiraProjects: [] }], jiraProjects: [] }, new Date(2026, 11, 5, 14, 32)), 'Saved at 14:32: 1 repository and 0 Jira projects tracked. Open dashboard tabs follow at their next check.');
 });
 
-test('dashboardHref: the dashboard page that opened the admin page, with its view; anything else is the bare dashboard', () => {
+test('dashboardHref: the dashboard URL the gear stored, with its view; anything else is the bare dashboard', () => {
     const origin = 'http://localhost:3000';
     assert.equal(dashboardHref('http://localhost:3000/?repository=products.oslc&q=fix', origin), 'http://localhost:3000/?repository=products.oslc&q=fix');
     assert.equal(dashboardHref('http://localhost:3000/index.html?jira=X', origin), 'http://localhost:3000/index.html?jira=X');
-    for (const referrer of ['', 'http://localhost:3000/admin.html', 'https://evil.example/?x', 'http://localhost:3001/', 'not a url']) {
-        assert.equal(dashboardHref(referrer, origin), './', referrer);
+    for (const stored of [null, '', 'http://localhost:3000/admin.html', 'https://evil.example/?x', 'http://localhost:3001/', 'not a url']) {
+        assert.equal(dashboardHref(stored, origin), './', String(stored));
     }
 });
 
@@ -1135,12 +1138,12 @@ Expected: FAIL: `test/admin-model.test.mjs` fails to load (`Cannot find module '
   - `missingNote`: `null` with nothing missing; else `` `Not found in Bitbucket or Jira, so unticked: ${[...repositories, ...jiraProjects].join(', ')}. Save to stop tracking them.` ``.
   - `ageText(iso, now)`: `seconds = Math.floor((now - Date.parse(iso)) / 1000)`; under 60 (a future time included) `just now`; under 3600 the minutes; under 86400 the hours; else the days; `1 minute ago`, `N minutes ago` (and hours, days alike). `catalogueAgeText` = `` `Catalogue read ${ageText(readAt, now)}` ``.
   - `mappingHint`: `null` → `{ keys: '', origin: 'not scanned' }`; else `keys` = the keys joined by `, `, or `no Jira key` when none; `origin` = `` `scanned ${ageText(updatedAt, now)}` `` with an `updatedAt`, else `from the dashboard's loads`.
-  - `repositoryGroups`: the needle is `search.trim().toLowerCase()`; a row is shown when its name contains the needle and, with `trackedOnly`, it is checked or changed. Groups by `project?.key ?? ''` (name `project.name`, or `No Bitbucket project`), sorted by key with `''` last, rows by name. Per group: `total` (all its repositories), `ticked` (in the draft), `changedCount` (in `changed.repositories`), `scan` (its repositories whose mapping has no `updatedAt`, by name: whatever the search), `open` (a needle: true; else `opened.get(key)` when it has one; else `ticked + changedCount > 0`), `repositories` (the rows shown: `checked`, `changed`, `keys` and `origin` from `mappingHint`, `neverScanned` = no `updatedAt`, `unknown` = mapping `null`). A group with no row shown is left out.
+  - `repositoryGroups`: the needle is `search.trim().toLowerCase()`; a row is shown when its name contains the needle and, with `trackedOnly`, it is checked or changed. Groups by `project?.key ?? ''` (name `project.name`, or `No Bitbucket project`), sorted by key with `''` last, rows by name. Per group: `total` (all its repositories), `ticked` (in the draft), `changedCount` (in `changed.repositories`), `scan` (its repositories whose mapping has no `updatedAt`, by name: whatever the search), `open` (`opened.get(key)` when it has one: the user's choice, admin.js passing the toggles of the search typed or those made without a search, Decision 18; else, with a needle, true; else `ticked + changedCount > 0`), `repositories` (the rows shown: `checked`, `changed`, `keys` and `origin` from `mappingHint`, `neverScanned` = no `updatedAt`, `unknown` = mapping `null`). A group with no row shown is left out.
   - `jiraRows`: the catalogue's Jira projects, shown when the key or the name contains the needle and, with `trackedOnly`, checked or changed; `hint` from the count of `universe.repositories` naming the key: `none known`, `1 repository`, `N repositories`.
   - `recentScan`: the repositories with no `updatedAt` (mapping `null` included) and `now - Date.parse(updatedOn) <= 90 days`, sorted by `updatedOn` newest first (then name), `names` the first 100, `total` all of them. `recentScanText`: `''` for none; one: `Scan the repository updated in the last 90 days and never scanned · 1 request`; up to 100: `` `Scan the ${n} repositories updated in the last 90 days and never scanned · ${n} requests` ``; more: `` `Scan 100 of the ${total} repositories updated in the last 90 days and never scanned · 100 requests` ``. `groupScanText(n)`: `` `Scan ${n} · ${n} request${n === 1 ? '' : 's'}` ``.
   - `unsavedSummary`: added and removed per kind (set differences); each side a phrase `N repository|repositories` and `N Jira project(s)` joined by ` and ` (a kind with 0 left out), suffixed ` added` / ` removed`, the two sides joined by `, `, prefixed `Unsaved: `; nothing: `No unsaved change`. `isUnsaved`: any difference.
   - `savedText(body, date)`: `` `Saved at ${HH}:${MM}: ${repositories} and ${jiraProjects} tracked. Open dashboard tabs follow at their next check.` `` with the local hours and minutes on two digits and the counts phrased as above (`0 Jira projects`).
-  - `dashboardHref(referrer, origin)`: `new URL(referrer)` in a `try`; its `origin` equal to `origin` and its `pathname` `/` or `/index.html`: `referrer`; anything else (empty, malformed, another origin or page): `'./'`.
+  - `dashboardHref(stored, origin)`: `new URL(stored)` in a `try`; its `origin` equal to `origin` and its `pathname` `/` or `/index.html`: `stored`; anything else (null, empty, malformed, another origin or page): `'./'`.
   - `scanBatches(names, size = 5)`; `applyScan(catalogue, scanned)`: a new object whose `repositories` replaces the `mapping` of each scanned name with `scanned[name]` (a new entry object), the other entries the same objects; `scanned` read with `Object.hasOwn` (a name `constructor` is a name).
 
 - [ ] **Step 4: Run the tests to see them pass**
@@ -1163,13 +1166,33 @@ git commit -m "feat: the admin page's pure parts: the catalogue's linked ticks, 
 ### Task 6: The dashboard: the gear link, nothing tracked, the tracked set of each answer (`public/index.html`, `public/app.js`, `public/selection-panel.js`)
 
 **Files:**
-- Modify: `public/index.html`, `public/app.js`, `public/selection-panel.js`, `public/styles.css`, `test/server.test.mjs`
+- Modify: `public/index.html`, `public/app.js`, `public/app-shell.js`, `public/selection-panel.js`, `public/local-storage.js`, `public/styles.css`, `test/server.test.mjs`, `test/local-storage.test.mjs`
 
 **Interfaces:**
 - Consumes: `trackedNamesChanged`, `selectionButtonText` (Task 5); the `tracked` field of the answers (Task 4).
-- Produces: the banner's `#adminLink`; `adoptTracked(next): boolean` in app.js (not exported: app.js is not loaded by a test).
+- Produces: the banner's `#adminLink`; `adoptTracked(next): boolean` in app.js (not exported: app.js is not loaded by a test); `readSessionStorage(key): string | null`, `writeSessionStorage(key, value)` (local-storage.js); `DASHBOARD_VIEW_STORAGE_KEY` (app-shell.js, `'prTree.dashboardView'`).
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Write the failing tests**
+
+In `test/local-storage.test.mjs`, the import gains `readSessionStorage, writeSessionStorage`; at the end:
+
+```js
+test('readSessionStorage and writeSessionStorage go to the tab\'s sessionStorage, and never throw (#160)', t => {
+    const previous = globalThis.sessionStorage;
+    t.after(() => { globalThis.sessionStorage = previous; });
+    const map = new Map();
+    globalThis.sessionStorage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)) };
+    assert.equal(readSessionStorage('prTree.dashboardView'), null);
+    writeSessionStorage('prTree.dashboardView', 'http://localhost:3000/?repository=products.oslc');
+    assert.equal(readSessionStorage('prTree.dashboardView'), 'http://localhost:3000/?repository=products.oslc');
+    const blocked = () => { throw new Error('SecurityError'); };
+    globalThis.sessionStorage = { getItem: blocked, setItem: blocked };
+    assert.equal(readSessionStorage('prTree.dashboardView'), null);
+    assert.doesNotThrow(() => writeSessionStorage('prTree.dashboardView', 'x'));
+    delete globalThis.sessionStorage;
+    assert.equal(readSessionStorage('prTree.dashboardView'), null);
+});
+```
 
 In `test/server.test.mjs`, after the test of the selection panel (#159):
 
@@ -1180,10 +1203,10 @@ test('the banner links to the admin page with a gear named for screen readers, b
 });
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [ ] **Step 2: Run them to see them fail**
 
-Run: `node --test test/server.test.mjs`
-Expected: FAIL: this test only (no `adminLink`).
+Run: `node --test test/server.test.mjs test/local-storage.test.mjs`
+Expected: FAIL: the gear test only in server.test.mjs (no `adminLink`); `test/local-storage.test.mjs` fails to load (`does not provide an export named 'readSessionStorage'`).
 
 - [ ] **Step 3: Implement**
 
@@ -1193,6 +1216,8 @@ Expected: FAIL: this test only (no `adminLink`).
     <i class="fas fa-cog" aria-hidden="true"></i>
   </a>
   ```
+- `public/local-storage.js`: `readSessionStorage(key)` and `writeSessionStorage(key, value)`, the tab's sessionStorage read and written without throwing as the localStorage ones (null when absent or unavailable); the header names "in the tab's sessionStorage the dashboard view the admin page goes back to".
+- `public/app-shell.js`: the import from `./local-storage.js` gains `writeSessionStorage`; `export const DASHBOARD_VIEW_STORAGE_KEY = 'prTree.dashboardView';` with a comment (the dashboard URL the gear stores when clicked: the admin page's "← Dashboard" goes back to it; the server sends no Referer, NFR-SEC8); `initializeAppShell` adds `document.getElementById('adminLink').addEventListener('click', () => writeSessionStorage(DASHBOARD_VIEW_STORAGE_KEY, window.location.href))` (a click, Enter included; a middle click opens a new tab, which has its own sessionStorage, and stores nothing: Decision 19).
 - `public/selection-panel.js`: `setTracked` closes an open panel and disables the button when the tracked set is empty (`tracked.repositories.length === 0 && tracked.jiraProjects.length === 0`: a dialog left open over a disabled button would give the focus back to it), and enables it otherwise; the header says so.
 - `public/app.js`:
   - `showStateMessage(iconClass, text, modifier = '', action = null)`: with `action` (`{ href, text }`), an `<a class="button button-primary state-message-action">` after the label, its `href` and `textContent` set (no markup).
@@ -1202,17 +1227,19 @@ Expected: FAIL: this test only (no `adminLink`).
   - `checkForUpdates`: after the `notTracked` branch, `if (result.data && adoptTracked(result.data.tracked)) return;` before `takeAnswer`.
   - `takeAnswer`: the `mappings` block goes (adoptTracked took it); its comment loses "and the mappings of the tracked repositories". The comment of the `tracked` declaration says "the tracked set every answer with data carries (adoptTracked)" instead of the mappings.
   - The import from `./selection.js` gains `trackedNamesChanged`.
+  - `checkTrackedSet()` (Decision 21), with a comment: no check runs without a selection, so a tab with nothing tracked reads the tracked set when it is shown again. A call while one is in flight does nothing (a `trackedCheckInFlight` flag, cleared in a `finally`); it keeps `loadGeneration`, sends `apiFetch('/api/tracked')`, and drops the answer when it is `null` (a stale page), not ok, or late (`generation !== loadGeneration`, pitfall 9); otherwise `adoptTracked(answer)`: unchanged names do nothing (the message, and the focus on its link, stay), changed ones load the selection the URL now gives. A failure goes to the console.
+  - The `visibilitychange` listener: a tab shown again with no selection and nothing tracked (`tracked` holding no repository and no Jira project) calls `checkTrackedSet()`.
 - `public/styles.css`: `.state-message-action { margin-top: 8px; text-decoration: none; }` (with `.state-message`'s rules: the message is a column of its icon, its text and the action; without the reset the link button is underlined).
 
 - [ ] **Step 4: Run the tests to see them pass**
 
 Run: `npm test`
-Expected: PASS, 568 tests (567 + 1), 2 skipped.
+Expected: PASS, 569 tests (567 + 2), 2 skipped.
 
 - [ ] **Step 5: Commit**
 
 ```bash
-git add public/index.html public/app.js public/selection-panel.js public/styles.css test/server.test.mjs
+git add public/index.html public/app.js public/app-shell.js public/selection-panel.js public/local-storage.js public/styles.css test/server.test.mjs test/local-storage.test.mjs
 git commit -m "feat: the dashboard links to the admin page, says when nothing is tracked, and follows the tracked set of each answer (#160)"
 ```
 
@@ -1222,10 +1249,10 @@ git commit -m "feat: the dashboard links to the admin page, says when nothing is
 
 **Files:**
 - Create: `public/admin.html`, `public/admin.js`
-- Modify: `public/styles.css`, `public/app-shell.js` (two exports), `test/server.test.mjs`, `test/styles.test.mjs` (if a rule it enumerates is added)
+- Modify: `public/styles.css`, `public/app-shell.js` (two exports), `public/page-updated.js` (the reload button's tooltip), `test/server.test.mjs`, `test/page-updated.test.mjs`, `test/styles.test.mjs` (if a rule it enumerates is added)
 
 **Interfaces:**
-- Consumes: Task 5's model, selection.js's tick functions, `apiFetch` with request options (Task 4), `GET /api/catalogue`, `POST /api/scan`, `PUT /api/tracked` (Task 4), app-shell.js's `initializeTheme` and `initializeHelpModal` (exported here), page-updated.js's `initializePageUpdatedButton`, atlassian-pause.js's `parsePauseEnd` and `formatPauseEnd`.
+- Consumes: Task 5's model, selection.js's tick functions, `apiFetch` with request options (Task 4), `GET /api/catalogue`, `POST /api/scan`, `PUT /api/tracked` (Task 4), app-shell.js's `initializeTheme` and `initializeHelpModal` (exported here) and `DASHBOARD_VIEW_STORAGE_KEY`, local-storage.js's `readSessionStorage` (Task 6), page-updated.js's `initializePageUpdatedButton` (with a `title`, here), atlassian-pause.js's `parsePauseEnd` and `formatPauseEnd`.
 - Produces: the page `admin.html`. No DOM at import in `admin.js` (its work starts at `DOMContentLoaded`).
 
 - [ ] **Step 1: Write the failing test**
@@ -1263,18 +1290,36 @@ test('the admin page is served from public/, loads local files only, names every
 });
 ```
 
-Also, in the same file, the two page-wide scans read the admin page too:
+In `test/page-updated.test.mjs`, before `the main pane names the selection that waits for the reload`:
+
+```js
+test('the reload button\'s tooltip is the one its page gave: the admin page names the changes lost, the dashboard keeps its own (#160)', async t => {
+    t.after(resetPageBuild);
+    const elements = fakeIndicator();
+    // the dashboard's tooltip back, while the fake document is still there (the hooks run in order)
+    t.after(() => initializePageUpdatedButton());
+    withDocument(t, elements);
+    initializePageUpdatedButton({ title: 'Reload: the changes not saved are lost.' });
+    const server = fakeFetch('aaaa', 'bbbb');
+    await apiFetch('/api/catalogue', server);
+    await apiFetch('/api/catalogue', server);
+    assert.equal(elements.button.title, 'Reload: the changes not saved are lost.');
+});
+```
+
+Also, in `test/server.test.mjs`, the two page-wide scans read the admin page too:
 - `the page loads nothing from another origin…`: the tags of `/admin.html` are checked as those of `/` (a loop over both pages, the assertion that the page links `vendor/fontawesome/css/all.min.css` included: admin.html links it too).
 - `the page has nothing the policy would block…`: `sources` gains `'admin.html': withoutComments(await (await fetch(`${baseUrl}/admin.html`)).text())`.
 
 - [ ] **Step 2: Run it to see it fail**
 
-Run: `node --test test/server.test.mjs`
-Expected: FAIL: the new test (`/admin.html` answers 404) and the other-origin scan (the 404 page links no Font Awesome); the policy scan passes on the 404 text.
+Run: `node --test test/server.test.mjs test/page-updated.test.mjs`
+Expected: FAIL: the new server test (`/admin.html` answers 404) and the other-origin scan (the 404 page links no Font Awesome); the policy scan passes on the 404 text; the tooltip test (the `title` given is ignored: the dashboard's tooltip shows).
 
 - [ ] **Step 3: Implement**
 
 - `public/app-shell.js`: `export` `initializeTheme` and `initializeHelpModal` (JSDoc: the admin page uses them too); nothing else changes.
+- `public/page-updated.js`: `initializePageUpdatedButton({ reload = …, title = pageUpdatedTitle } = {})` keeps `title` in a module variable, which `showPageUpdatedIndicator` writes on the button instead of `pageUpdatedTitle` (Decision 20); the JSDoc says the admin page gives its own.
 - `public/admin.html` (the comments of index.html's `<head>` apply):
 
   ```html
@@ -1343,23 +1388,23 @@ Expected: FAIL: the new test (`/admin.html` answers 404) and the other-origin sc
   ```
   then index.html's `<dialog id="helpModal" …>…</dialog>` block, copied as it is, then `<script type="module" src="admin.js"></script>`, `</body>`, `</html>`.
 - `public/admin.js`, header comment: the admin page (the owner's mockup, 2026-12-05: 1A, 2A, 3A, 6A): the catalogue, the tracked set's draft edited with the view's linked ticks, the scans, Save. It draws the names as text (DOM nodes and `textContent`: 546 names come from Atlassian, NFR-SEC7), sends through `apiFetch`, and never imports app.js. Its state:
-  - `catalogue` (the answer of `/api/catalogue`, then each scan applied: `applyScan`), `universe` (`adminUniverse(catalogue)`, rebuilt with it), `saved` and `draft` (`trackedSets`), `changed` (the names the last tick changed besides the one clicked), `search`, `trackedOnly`, `opened` (a `Map` of the groups the user folded or opened), `scan` (`null`, or `{ total, done, stopping }`), `inFlight` (the names being scanned), `failed` (the names whose last scan failed), `saving`, `reading` (a catalogue read in flight).
-  - **Start** (`DOMContentLoaded`): `initializeTheme()`, `initializeHelpModal()`, `initializePageUpdatedButton()`; `#dashboardLink`'s `href` = `dashboardHref(document.referrer, location.origin)`; the listeners below; `loadCatalogue()`; `setInterval(render, 60000)` (the ages, Decision 22); `beforeunload`: when `catalogue && isUnsaved(saved, draft)`, `event.preventDefault()` and `event.returnValue = ''` (3A: the browser's own question).
+  - `catalogue` (the answer of `/api/catalogue`, then each scan applied: `applyScan`), `universe` (`adminUniverse(catalogue)`, rebuilt with it), `saved` and `draft` (`trackedSets`), `changed` (the names the last tick changed besides the one clicked), `search`, `trackedOnly`, `opened` (a `Map` of the groups the user folded or opened without a search) and `searchOpened` (those of the search typed, a new `Map` at each change of the search text: Decision 18), `scan` (`null`, or `{ total, done, stopping }`), `inFlight` (the names being scanned), `failed` (the names whose last scan failed), `saving`, `reading` (a catalogue read in flight).
+  - **Start** (`DOMContentLoaded`): `initializeTheme()`, `initializeHelpModal()`, `initializePageUpdatedButton({ title: 'The dashboard was updated on the server since this page was loaded: reload the page. The changes not saved are lost.' })`; `#dashboardLink`'s `href` = `dashboardHref(readSessionStorage(DASHBOARD_VIEW_STORAGE_KEY), location.origin)` (Decision 19); the listeners below; `loadCatalogue()`; `setInterval(render, 60000)` (the ages, Decision 22); `beforeunload`: when `catalogue && isUnsaved(saved, draft)`, `event.preventDefault()` and `event.returnValue = ''` (3A: the browser's own question).
   - **`loadCatalogue({ refresh = false } = {})`**: `reading = true`; `#catalogueAge` reads `Reading the catalogue…` (and `render` leaves it so while `reading`), Refresh disabled; `apiFetch(refresh ? '/api/catalogue?refresh=1' : '/api/catalogue')`. `null` (a stale page): the message `The dashboard was updated on the server: reload the page (changes not saved are lost).` (error). A 503: `` `Atlassian paused the dashboard's requests until ${formatPauseEnd(parsePauseEnd(body.rateLimitedUntil))}: the catalogue can be read after that.` `` (error). Another failure: `Could not read the catalogue. Refresh to try again.` (error), logged to the console. On any failure the lists already shown stay (a refresh during a pause answers 503, Decision 7). On success: `catalogue` = the answer; on the first load `({ saved, draft } = trackedSets(catalogue))`; on a later load (Refresh, after a Save) `saved` from `trackedSets`, and the draft keeps its names the new catalogue has (a name gone from it drops out). `changed` cleared; an error message hidden (a Save's message stays). `reading = false`, `render()`. On a failure `reading = false` and `render()` when a catalogue is shown, else `#catalogueAge` reads `Catalogue not read`. Refresh enabled again in every case.
   - **`render()`** (nothing before the first catalogue: it returns at once), keeping the focus on the control that had it (a checkbox by its list and value, a group toggle by its key, a row's Scan by its name, as `selection-panel.js` keeps the clicked checkbox; `restoreFocus` checks that `focus()` took, a disabled or hidden control refusing it):
     - `#catalogueAge`: `catalogueAgeText(catalogue.readAt, Date.now())`; `#missingNote`: `missingNote(catalogue)`, hidden when `null`;
     - `#repositoriesCount`: `` `${draft.repositories.length} of ${catalogue.repositories.length} tracked` ``, `#jiraProjectsCount` alike;
-    - `#repositoryGroups`: for each group of `repositoryGroups({ catalogue, draft, changed, search, trackedOnly, opened, now: Date.now() })` a `div.admin-group` holding: a header `div.admin-group-head` with a `button.admin-group-toggle` (`aria-expanded`, `data-group` = the key, an `<i class="fas fa-caret-down|fa-caret-right" aria-hidden="true">`, `span.admin-group-key` and `span.admin-group-name` by `textContent`), a `span.admin-group-count` (`` `${ticked} of ${total} tracked` `` plus `` ` · ${changedCount} changed` `` in a `span.admin-group-changed` when any), and, when `scan` is not empty, a `button.button.admin-scan-button` (`data-scan-group` = the key) reading `groupScanText(scan.length)`, disabled while a scan runs; then, when `open`, a `div.admin-group-options` of the rows: `div.admin-option` (`changed` and `unscanned` classes when `changed`, `neverScanned`), holding a `label` (an `input type="checkbox"` with `data-kind="repositories"`, `value`, `checked`; a `span.admin-option-name`), a `span.admin-option-hint` (a `span.admin-option-keys`, the text ` · `, a `span.admin-option-origin`: `scanning…` for a name in `inFlight`, `scan failed` for one in `failed`, else the row's `origin`; with no `keys` the origin alone, no separator: "PRDOSLC, WEBCMN · from the dashboard's loads", "not scanned"), and a `button.link-button.admin-row-scan` (`data-scan` = the name, `aria-label` `` `Scan ${name}` `` set with `setAttribute`, an `<i class="fas fa-sync-alt" aria-hidden="true">` and the text `Scan`; disabled while a scan runs or the name is in flight). No group shown: a `div.admin-no-results` `No results`;
+    - `#repositoryGroups`: for each group of `repositoryGroups({ catalogue, draft, changed, search, trackedOnly, opened: search.trim() ? searchOpened : opened, now: Date.now() })` a `div.admin-group` holding: a header `div.admin-group-head` with a `button.admin-group-toggle` (`aria-expanded`, `data-group` = the key, an `<i class="fas fa-caret-down|fa-caret-right" aria-hidden="true">`, `span.admin-group-key` and `span.admin-group-name` by `textContent`), a `span.admin-group-count` (`` `${ticked} of ${total} tracked` `` plus `` ` · ${changedCount} changed` `` in a `span.admin-group-changed` when any), and, when `scan` is not empty, a `button.button.admin-scan-button` (`data-scan-group` = the key) reading `groupScanText(scan.length)`, disabled while a scan runs; then, when `open`, a `div.admin-group-options` of the rows: `div.admin-option` (`changed` and `unscanned` classes when `changed`, `neverScanned`), holding a `label` (an `input type="checkbox"` with `data-kind="repositories"`, `value`, `checked`; a `span.admin-option-name`), a `span.admin-option-hint` (a `span.admin-option-keys`, the text ` · `, a `span.admin-option-origin`: `scanning…` for a name in `inFlight`, `scan failed` for one in `failed`, else the row's `origin`; with no `keys` the origin alone, no separator: "PRDOSLC, WEBCMN · from the dashboard's loads", "not scanned"), and a `button.link-button.admin-row-scan` (`data-scan` = the name, `aria-label` `` `Scan ${name}` `` set with `setAttribute`, an `<i class="fas fa-sync-alt" aria-hidden="true">` and the text `Scan`; disabled while a scan runs or the name is in flight). No group shown: a `div.admin-no-results` `No results`;
     - `#jiraProjectOptions`: for each of `jiraRows(…)` a `label.admin-option` (`changed` class): an `input type="checkbox"` (`data-kind="jiraProjects"`), `span.admin-option-key`, `span.admin-option-jira-name`, `span.admin-option-hint`; none: `No results`;
     - `#recentScan`: `recentScanText(recentScan(catalogue, now))`, hidden when `''`, disabled while a scan runs; `#scanProgress`: shown while a scan runs, `#scanProgressText` `` `Scanning ${done} of ${total}…` `` (or `Stopping after the scan in flight…`), the bar's `max` and `value`;
     - the footer: `#unsavedSummary` `unsavedSummary(saved, draft)`; Discard and Save disabled unless `isUnsaved` (and Save while `saving`).
   - **Ticks** (one `change` listener on each list): a repository: `tickRepository` or `untickRepository` (selection.js) over `universe`; a Jira project: `tickJiraProject` or `untickJiraProject`. `changed` = the names whose state differs between the draft before and after, minus the one clicked (selection-panel.js's `changedNames`, written again here). A repository ticked whose mapping is `null` is scanned at once (`scanOne`).
-  - **Search** (`input`) and **Tracked only** (`change`): `render()`. A group toggle (`click` on the list, `closest('.admin-group-toggle')`): `opened.set(key, !open)`, `render()`.
+  - **Search** (`input`): `searchOpened = new Map()`, `render()`. **Tracked only** (`change`): `render()`. A group toggle (`click` on the list, `closest('.admin-group-toggle')`): `.set(key, !open)` on the map in use (`searchOpened` while a search is typed, else `opened`), `render()`.
   - **Scans** (`click`): `#recentScan` → `runScan(recentScan(catalogue, now).names, button)`; a group's button → `runScan(group.scan, button)`; a row's Scan → `runScan([name], button)`. `runScan(names, origin)` (Decision 15): `scan = { total: names.length, done: 0, stopping: false }`, `render()`, and the focus to `#scanStop` when it was on a scan button (disabled now); for each of `scanBatches(names)`, unless `stopping`: `postScan(batch)`, then `done += batch.length`. `postScan(names)` (both callers) puts the names into `inFlight` and renders, then sends `apiFetch('/api/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repositories: names }) })`: `null` → the stale message, stop; a 503 → its `scanned` applied, the pause message (`` `Atlassian paused the dashboard's requests until ${…}: the scan stopped, ${n} scanned.` ``, `n` = `scan.done` plus this answer's scanned count, phrased `1 repository` or `N repositories`), stop; a rejection of `apiFetch` (the network) → `` `Could not scan: ${error.message}` ``, stop; another failure → `` `Could not scan: ${body.error ?? `HTTP ${status}`}` ``, stop; success → `catalogue = applyScan(catalogue, scanned)`, `universe` rebuilt, the `failed` names into `failed` (the others out of it). The names leave `inFlight` in every case. At the end `scan = null`, `render()`, and a focus lost (on `body`) goes back to `origin`, or, when that button is gone, to the row's checkbox (a row's Scan) or the group's toggle (a group's), else to the search box. `#scanStop`: `scan.stopping = true`, `render()` (Stop disabled, `Stopping after the scan in flight…`).
   - **`scanOne(name)`** (a tick, Decision 14): sent at once, outside `runScan`, the same `postScan` (the row reads `scanning…`); on success, when the draft still ticks `name`, `draft = tickRepository(draft, name, universe)` and `changed` = what that changed besides `name`; `render()`.
-  - **Save** (`click`): `saving = true`, `render()`; `apiFetch('/api/tracked', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })`. Success: `saved` = the answer's names at once (`{ repositories: body.repositories.map(r => r.name), jiraProjects: body.jiraProjects }`: the footer, Save and `beforeunload` follow without waiting for a read), the message `savedText(body, new Date())` with a `← Dashboard` link (an `a` whose `href` is `#dashboardLink`'s) built as nodes, the success style, the focus on that link (Save is disabled now); then `loadCatalogue()` (cached: no Atlassian request) for the tracked flags and `missing`. `null`: the stale message. 400 with a `name`: `` `${name} is not in the catalogue any more: refresh the catalogue, then save again.` ``. 503: the pause message (`… : save again after that.`). Another failure: `` `Could not save: ${body.error ?? `HTTP ${status}`}` ``; a rejection of `apiFetch`: `` `Could not save: ${error.message}` ``. The draft is kept on every failure, and the focus stays on Save. `saving = false`, `render()`.
+  - **Save** (`click`): `saving = true`, `render()`; `apiFetch('/api/tracked', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) })`. Success: `saved` = the answer's names at once (`{ repositories: body.repositories.map(r => r.name), jiraProjects: body.jiraProjects }`: the footer, Save and `beforeunload` follow without waiting for a read), the message `savedText(body, new Date())` with a `← Dashboard` link (an `a` whose `href` is `#dashboardLink`'s) built as nodes, the success style, the focus on that link (Save is disabled now); then `loadCatalogue()` (cached: no Atlassian request) for the tracked flags and `missing`. `null`: the stale message. 400 with a `name`: `` `${name} is not in the catalogue any more: refresh the catalogue, then save again.` ``. 503: the pause message (`… : save again after that.`). Another failure: `` `Could not save: ${body.error ?? `HTTP ${status}`}` ``; a rejection of `apiFetch`: `` `Could not save: ${error.message}` ``. The draft is kept on every failure, and the focus goes back to Save (`focus()` after the render: Save was disabled while saving, and a focused button that becomes disabled drops the focus to `<body>`). `saving = false`, `render()`.
   - **Discard**: `draft = trackedSets(catalogue).draft`, `changed` cleared, the message hidden, `render()`, the focus to the search box (Discard is disabled now).
-  - The message (`#adminMessage`): one helper `showMessage(text, kind, link = null)` writing nodes (`kind` `success` or `error` as a class), hidden by Discard and at the next tick.
+  - The message (`#adminMessage`): one helper `showMessage(text, kind, link = null)` writing nodes (`kind` `success` or `error` as a class; first an `<i aria-hidden="true">`, `fas fa-check-circle` or `fas fa-exclamation-triangle`, which the CSS colours; the link an `a.admin-message-link` with an `fa-arrow-left` icon), hidden by Discard and at the next tick.
 - `public/styles.css`: the table of contents at the top gains "11. Admin page" (Responsive becomes 12); this section goes before the responsive one, as the rehearsal wrote and checked it (tokens only, both themes through them; the ratios in its comments were measured on the light tokens, pitfall 15):
 
   ```css
@@ -1753,25 +1798,25 @@ Expected: FAIL: the new test (`/admin.html` answers 404) and the other-origin sc
 - [ ] **Step 4: Run the tests to see them pass**
 
 Run: `npm test`
-Expected: PASS, 569 tests (568 + 1), 2 skipped.
+Expected: PASS, 571 tests (569 + 2), 2 skipped.
 
 - [ ] **Step 5: Check both pages in the browser (fixture server, port 3100 or 3101, never 3000), in both themes**
 
 `PORT=3101 node index.mjs --fixtures` (stopped by its PID; restarted between checks that change the tracked set when a check needs the fixture set back). Headless Chrome over CDP (port 9333) or Chrome. Light theme first, dark second; a CDP client that enables `Page` for dialogs is fine here (no measurement):
-1. `/`: the gear sits before the theme toggle, its tooltip "Tracked repositories and Jira projects"; Tab reaches it with the focus ring; Enter opens `admin.html`.
-2. The admin page: "Catalogue read just now · Refresh"; Repositories "6 of 9 tracked", groups SEC_CORE ("3 of 5 tracked") and SEC_EILD_OSLC ("3 of 4 tracked") open; `products.web.oslc` reads "PRDOSLC, WEBCMN · from the dashboard's loads"; the untracked rows read "not scanned" with their Scan shown; Jira projects "3 of 5 tracked", DOCS and WEBOSLC "none known". "← Dashboard" leads to the dashboard URL the page was opened from.
-3. The scan bar reads "Scan the 8 repositories updated in the last 90 days and never scanned · 8 requests" (the six tracked ones and two of the untracked: `products.secollab.server` is 200 days old). Run it: "Scanning 5 of 8…" with the bar, the other scan buttons disabled, ticking still possible; at the end the bar goes, `products.oslc.samples` reads "PRDOSLC, WEBOSLC · scanned just now", `products.secollab.docs` "no Jira key · scanned just now", WEBOSLC "1 repository", and the 90-day button is gone. Restart the server, run it again and press Stop at once: it stops after the first batch.
-4. Tick WEBOSLC: `products.oslc.samples` ticks, highlighted (and its group's "1 changed" when folded); the footer "Unsaved: 1 repository and 1 Jira project added"; Tracked only shows the ticked and the changed rows; a search `samples` leaves one group with one row and the Jira list "No results"; clearing it brings everything back.
+1. `/?repository=products.oslc&jira=PRDOSLC&q=fix`: the gear sits before the theme toggle, its tooltip "Tracked repositories and Jira projects"; Tab reaches it with the focus ring; Enter opens `admin.html`.
+2. The admin page: "Catalogue read just now · Refresh"; Repositories "6 of 9 tracked", groups SEC_CORE ("3 of 5 tracked") and SEC_EILD_OSLC ("3 of 4 tracked") open; `products.web.oslc` reads "PRDOSLC, WEBCMN · from the dashboard's loads"; the untracked rows read "not scanned" with their Scan shown; Jira projects "3 of 5 tracked", DOCS and WEBOSLC "none known". "← Dashboard" leads to `/?repository=products.oslc&jira=PRDOSLC&q=fix` (the view the gear was clicked from, filters included); an admin page opened directly, in a new tab, leads to `/`.
+3. The scan bar reads "Scan the 8 repositories updated in the last 90 days and never scanned · 8 requests" (the six tracked ones and two of the untracked: `products.secollab.server` is 200 days old). Run it: "Scanning 5 of 8…" with the bar, the other scan buttons disabled, ticking still possible; at the end the bar goes, `products.oslc.samples` reads "PRDOSLC, WEBOSLC · scanned just now", `products.secollab.docs` "no Jira key · scanned just now", WEBOSLC "1 repository", and the 90-day button is gone.
+4. Tick WEBOSLC (it needs the scan of 3: `products.oslc.samples`' mapping): `products.oslc.samples` ticks, highlighted (and its group's "1 changed" when folded); the footer "Unsaved: 1 repository and 1 Jira project added"; Tracked only shows the ticked and the changed rows; Tracked only unticked, a search `samples` leaves one group with one row and the Jira list "No results"; its group's toggle folds it during the search; clearing the search brings everything back, both groups open as before it. Then restart the server, run the 90-day scan again and press Stop at once: it stops after the first batch (one `POST /api/scan`), `products.oslc.samples` still "not scanned".
 5. Restart the server (mappings back), then tick `products.secollab.docs` (mapping unknown): it ticks at once, reads "scanning…", then "no Jira key · scanned just now", no Jira project ticked.
 6. Leave with unsaved changes (click "← Dashboard"): the browser's "Leave site?" (a `beforeunload` dialog; CDP `Page.javascriptDialogOpening` of type `beforeunload`); Cancel keeps the page. Discard: "No unsaved change", the highlights gone.
-7. Tick WEBOSLC, Save: "Saved at HH:MM: 7 repositories and 4 Jira projects tracked. Open dashboard tabs follow at their next check." with "← Dashboard"; the footer "No unsaved change"; leaving asks nothing. A dashboard tab opened before the Save at `/` (bare) adopts the set at its next check (fire `visibilitychange`, the tab activated first): the button "All 7 repositories · All 4 Jira projects", `products.oslc.samples` has no pull request, no history entry added. A tab at `/?repository=products.web.oslc&jira=WEBCMN` stays as it is (both still tracked).
+7. Run the 90-day scan to its end (the restart of 5 forgot `products.oslc.samples`' mapping), tick WEBOSLC, Save: "Saved at HH:MM: 7 repositories and 4 Jira projects tracked. Open dashboard tabs follow at their next check." with "← Dashboard"; the footer "No unsaved change"; leaving asks nothing. A dashboard tab opened before the Save at `/` (bare) adopts the set at its next check (fire `visibilitychange`, the tab activated first): the button "All 7 repositories · All 4 Jira projects", `products.oslc.samples` has no pull request, no history entry added. A tab at `/?repository=products.web.oslc&jira=WEBCMN` stays as it is (both still tracked).
 8. Untick WEBCMN in the admin page, Save; the tab at `?repository=products.web.oslc&jira=WEBCMN` meets its next check: its request names WEBCMN, so the server answers 404 and PR 2's 404 path (`refreshTracked`) replaces the URL with `?repository=products.web.oslc` (no entry added) and loads it. (`adoptTracked`'s own rewrite is met by a URL whose names all answered, such as a bare one.)
-9. Untick everything, Save; the dashboard: "No repository or Jira project is tracked yet. Choose the ones to follow in the admin page." with "Choose what to track" (a link to `admin.html`), the banner button "Nothing tracked" disabled, no `/api/pull-requests` request. Restart the server.
-10. A stale admin tab: open the admin page, restart the server with a changed `public/` file (touch a comment in a scratch copy, or start the copy of another commit on the same port), press Save: nothing is saved (`/api/tracked` unchanged), the banner offers the reload, the message says to reload.
+9. Untick everything, Save; the dashboard: "No repository or Jira project is tracked yet. Choose the ones to follow in the admin page." with "Choose what to track" (a link to `admin.html`), the banner button "Nothing tracked" disabled, no `/api/pull-requests` request. Keep that tab open, tick PRDOSLC in the admin page and Save, then show the tab again (`visibilitychange`, the tab activated first): it reads the tracked set again and shows "All 2 repositories · PRDOSLC" and its pull requests, no history entry added. Restart the server.
+10. A stale admin tab: open the admin page, restart the server with a changed `public/` file (touch a comment in a scratch copy, or start the copy of another commit on the same port), press Save: nothing is saved (`/api/tracked` unchanged), the banner offers the reload with the admin page's tooltip ("…The changes not saved are lost."), the message says to reload.
 11. The keyboard: Tab walks ← Dashboard, the theme toggle, help, the search, Tracked only, Refresh, the scan button, each group toggle, its checkboxes and their Scan (visible on focus), the Jira checkboxes, Discard, Save; the 2px focus ring shows on each (white on the banner, the primary colour on the page); Space ticks; Enter or Space on a group toggle folds it.
 12. Widths 400, 640 and 920 px: no horizontal scroll; the columns stack below 900 px; the footer stays at the bottom of the window.
 13. The dashboard after the change (CLAUDE.md "Tests"): every filter (text, sprint, fix version, epic, story, participants, Work, Hide drafts, SYNC loaded then Conflicts), Clear filters, the selection panel (Apply, Cancel), Back and Forward.
-14. No CSP violation and no console error on either page (the console's `Content Security Policy` lines), in both themes.
+14. No CSP violation and no console error on either page (the console's `Content Security Policy` lines), in both themes, but the browser's own line for the 409 that 10 provokes ("Failed to load resource: … 409").
 
 - [ ] **Step 6: Measure the filter pass**
 
@@ -1780,7 +1825,7 @@ The snippet of PR 1's plan ("Baseline"), at `http://localhost:3101/?repository=p
 - [ ] **Step 7: Commit**
 
 ```bash
-git add public/admin.html public/admin.js public/styles.css public/app-shell.js test/server.test.mjs
+git add public/admin.html public/admin.js public/styles.css public/app-shell.js public/page-updated.js test/server.test.mjs test/page-updated.test.mjs
 git commit -m "feat: the admin page chooses the tracked repositories and Jira projects, scans their mappings and saves the set (#160)"
 ```
 
@@ -1802,17 +1847,17 @@ git commit -m "feat: the admin page chooses the tracked repositories and Jira pr
   * With nothing tracked, the dashboard says so and links to the admin page.
 - README.md, "Installation": the `tracked.json` bullet becomes: "At the first start, the dashboard writes `tracked.json` (git-ignored), with nothing tracked: choose the repositories and Jira projects in the admin page (the gear icon). A `projects.js` kept from an older version is read once, when `tracked.json` is missing. An invalid `tracked.json` stops the start with the reason." The upgrade note becomes: "Upgrading from 3.x: remove `const projects = require('./projects');` and `projects: projects,` from your `config.js`: `projects.js` is gone, and the start stops with a message naming the two lines until they are removed." And, for an upgrade from a version before `tracked.json` (3.x): "A `projects.js` you edited is removed by `git pull` (or stops it): copy it aside first and put it back before the first start, which reads it once to write `tracked.json`."
 - README.md, "Running without Atlassian access": the fixtures' catalogue has nine repositories in two Bitbucket projects and five Jira projects; a scan answers from the generated data; a Save holds in memory until the server stops (nothing reads or writes `tracked.json`); a repository the fixtures do not track at start has no pull request.
-- README.md, the issue-key bullet that names the regexes of `projects.js` (`grep -n 'projects.js' README.md` above "Changelog"): the keys read are those of the tracked Jira projects (`tracked.json`), whatever their case; the sentence about `projects.js`'s regexes goes. The Changelog is not touched.
+- README.md: the issue-key bullet of "Features" already reads the tracked Jira projects (PR 2 rewrote it): unchanged. Above "Changelog", `projects.js` is named only in "Installation" (below); the Changelog is not touched.
 - README.md, "Network access": a bullet after the one on `PR_TREE_ALLOWED_HOSTS`: the two routes that change the server's state (Save, scan) take JSON only, from a page of the build the server serves (a tab left open across an upgrade gets the reload button and saves nothing), 100 kB at most, and names of the catalogue only; a page of another site cannot send them.
 - PRD.md:
   - F1 gains: F1.5 Choose the tracked repositories and Jira projects in an admin page, among the catalogue of the tokens (repositories grouped by Bitbucket project, Jira projects), with the linked ticks both ways; F1.6 Scan a repository's open pull requests for the Jira projects they mention, on demand, the request count shown first, 100 repositories at most a scan; F1.7 Save the tracked set to `tracked.json` while the server runs, the open tabs following at their next check; F1.8 With nothing tracked, point to the admin page.
-  - §7.3 (the `tracked.json` shape): `updatedAt` is written by a scan, which replaces the mapping; the tracked sets are changed by the admin page's Save.
+  - §7.3 "Tracked Configuration" (`grep -n 'written at the first start' PRD.md`): written at the first start (empty, or from a `projects.js` kept), changed by the admin page's Save; `updatedAt` is written by a scan, which replaces the mapping.
   - §7.4: the catalogue is kept an hour (Refresh reads it again); a selection entry's key carries the revision of the tracked Jira projects.
   - §7.5: rows for `GET /api/catalogue` (1 hour; `?refresh=1`), `POST /api/scan` (none), `PUT /api/tracked` (none); `/api/pull-requests`' row says `tracked` (the body of `/api/tracked`) where it said `mappings`; the paragraph after the table: the write routes' refusals (403 another site, 415, 409, 400, 413, 400 not in the catalogue, 503 during a pause).
-  - NFR-M4: "the admin page" in place of `tracked.json` alone; after NFR-SEC8, **NFR-SEC9**: the routes that change the server's state (`PUT /api/tracked`, `POST /api/scan`) take `Content-Type: application/json` only, 100 kB at most, refuse a request naming another page build than the server's (409), and match every name of the body against the catalogue; the "CSRF" line of §14 (`grep -n 'CSRF' PRD.md`): such a request also writes `tracked.json` (a Save, a scan's mappings), and a form of another site cannot send one (JSON only needs a preflight, which the guard refuses); the "Project Configuration" section (`grep -n 'written at the first start' PRD.md`): written at the first start (empty, or from a `projects.js` kept), changed by the admin page.
+  - NFR-M4: "the admin page" in place of `tracked.json` alone; after NFR-SEC8, **NFR-SEC9**: the routes that change the server's state (`PUT /api/tracked`, `POST /api/scan`) take `Content-Type: application/json` only, 100 kB at most, refuse a request naming another page build than the server's (409), and match every name of the body against the catalogue; the "CSRF" line of §14 (`grep -n 'CSRF' PRD.md`): such a request also writes `tracked.json` (a Save, a scan's mappings), and a form of another site cannot send one (JSON only needs a preflight, which the guard refuses).
 - CLAUDE.md (`grep -n 'projects.js\|tracked.json\|PR 3\|admin' CLAUDE.md` finds each line):
   - "Project": the admin page in the first sentence's list; "`config.js` and `projects.js` are CommonJS" becomes "`config.js` is CommonJS";
-  - "Where things are": the `projects.js` line goes; `tracked.mjs`: "tracked.json, or memory in fixture mode: the tracked sets (changed by the admin page's Save), the mappings grown by the builds and dated by the scans, the names a request may carry"; new lines `catalogue.mjs` (the workspace's repositories and the site's Jira projects for the admin page, joined with the tracked set), `public/admin.html` (the admin page), `public/admin.js` (its state, drawing, scans and Save), `public/admin-model.js` (its pure parts); `cache.mjs` adds "the catalogue (an hour)";
+  - "Where things are": the `projects.js` line goes; `tracked.mjs`: "tracked.json, or memory in fixture mode: the tracked sets (changed by the admin page's Save), the mappings grown by the builds and dated by the scans, the names a request may carry"; new lines `catalogue.mjs` (the workspace's repositories and the site's Jira projects for the admin page, joined with the tracked set), `public/admin.html` (the admin page), `public/admin.js` (its state, drawing, scans and Save), `public/admin-model.js` (its pure parts); `cache.mjs` adds "the catalogue (an hour)"; `public/local-storage.js` adds "and, in the tab's sessionStorage, the dashboard view the admin page's ← Dashboard goes back to";
   - "Setup": `tracked.json` is written at the first start with nothing tracked: open the admin page (the gear icon); "Without Atlassian access": the fixture catalogue, a Save in memory;
   - "Add a repository or a Jira project": "the admin page (the gear icon of the banner): tick it, scan it if its mapping is unknown, Save";
   - "Add or change an endpoint": "a route that changes state takes `writeGuards` (index.mjs: JSON only, the page's build, 100 kB) and matches every name of its body against the catalogue or the tracked set through a `Set`; a test of each refusal";
@@ -1905,7 +1950,7 @@ PR 2's build measured 0.70 / 0.70 / 0.70, then 0.70 / 0.60 / 0.60, on the same U
 
 ## Status
 
-Updated 2026-12-05 (stage 3: the mockups, the plan).
+Updated 2026-12-05 (stage 4: the plan review).
 
 **Done**
 - Mockups chosen by the owner (2026-12-05, 19:09 to 19:14), one batch of six questions, every recommendation: 1A the layout, 2A the scan buttons, 3A the browser asks before leaving, 4A the gear, 5A the nothing-tracked message with its button, 6A the catalogue's age beside the search. See "Chosen design"; spec §6.6 "Changed on 2026-12-05 (owner, mockups)".
@@ -1925,10 +1970,14 @@ Updated 2026-12-05 (stage 3: the mockups, the plan).
     - Task 8: README's "Network access" and the upgrade note for a `projects.js` edited by hand; PRD's NFR-SEC9 and CSRF line.
 
     The clones are deleted.
+- Plan review (stage 4, a fresh session, unattended), the plan carried out from its own words in a throwaway clone of 1f8c3e0, tests first: every Step 2 failure as written; 538, 547, 549, 556, 567, 568, 569 tests, 2 skipped, 0 fail, the counts the plan then gave; CRLF kept; `npm run test:coverage` runs. Task 4 Step 6's three start checks as written (port 3102). index.mjs's glue run against a fake-Atlassian preload (Decision 23). The 14 browser checks on the real routes (port 3101, headless Chrome over CDP), the dashboard's filters, panel and history included, the page at the real catalogue's volume (a tick renders in about 2 ms), Review Focus 5 and 6 on the page; the filter pass at the baseline (medians 0.70 / 0.60 / 0.60 to 0.70). The topic's ledger has the batch with its evidence.
+  - Ruled: Decisions 1 (no split), 16 and 23 kept; the build method subagent-driven.
+  - Corrected (1 important, 7 minor), each rehearsed in the clone (571 tests, 569 pass, 2 skipped, 0 fail; the browser checks of each fix): "← Dashboard" read `document.referrer`, always empty under the server's `Referrer-Policy: no-referrer`: the gear stores the view in the tab's sessionStorage (Decision 19, Tasks 5 to 7); Step 5's order (the Stop left `products.oslc.samples` unscanned for the WEBOSLC tick and the Save of 7) and its console exception; a group toggle did nothing during a search, then folded the group after it (Decision 18); a dashboard tab showing "nothing tracked" never followed a Save (Decision 21); the admin page's reload tooltip was the dashboard's (Decision 20); Task 8's README item already done by PR 2 and its PRD section name; `scanned` built with `Object.fromEntries`; the focus back to Save after a refusal, the message's icons. New figures: 538, 547, 549, 556, 567, 569, 571.
+  - Scoped re-review of these changes (a fresh Sonnet subagent): 1 important, applied and checked in the browser (a tab with nothing tracked read `/api/tracked` through `loadTracked` at each show, twice for two quick shows, and rebuilt its message, dropping the focus on its link: `checkTrackedSet`, one read at a time, late answers dropped, an unchanged set left alone), 4 minor applied (app-shell.js's import, Decision 19's cost, this Status's wording).
+  - The clone is deleted.
 
 **Remains**
-- The plan review (stage 4): the open Decisions 1 (no split) and 23 (index.mjs's glue read, not tested); the build method.
-- The build (stage 5), the PR review (stage 6), the merge (the owner's; PR 2 first: §9's landing order).
+- The build (stage 5, subagent-driven), the PR review (stage 6), the merge (the owner's; PR 2 first: §9's landing order).
 - The owner check of the catalogue (the "Owner check" section), before PR 3 merges.
 - At release (the owner's): the version and the changelog (Decision 24).
 
@@ -1939,3 +1988,4 @@ Updated 2026-12-05 (stage 3: the mockups, the plan).
 - A fixture Save holds in memory until the server stops (Decision 2); a repository the fixtures do not track at start has no pull request (Decision 12).
 - A scan reads the first 50 open pull requests of a repository (§6.6): a repository with more may miss a Jira project only its later pull requests mention.
 - With a tracked name the catalogue lacks, the admin page opens with an unsaved removal (Decision 16), so leaving it asks "Leave site?" until a Save drops the name (rehearsal).
+- A gear opened in a new tab (a middle click) stores no view: that admin page's "← Dashboard" leads to the bare dashboard (Decision 19).

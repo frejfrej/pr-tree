@@ -875,3 +875,18 @@ settled, in its Decisions:
   date is offered for a scan; ticking one whose mapping is unknown
   scans it, then ticks its Jira projects. The page scans 5 repositories
   a request (Decision 15).
+
+*Changed on 2026-12-05 (plan review of PR 3)*: the plan review (stage 4,
+unattended) carried out the plan in a throwaway copy and ruled its open
+Decisions:
+- Decision 1 kept: PR 3 is not split;
+- Decision 23 kept: index.mjs's glue outside fixture mode is read and run
+  against a fake Atlassian by the reviews, not tested (a test would write
+  `config.js` into the project directory);
+- Decision 16 kept: the tracked names the catalogue lacks are unticked in
+  the page's draft, so one Save stops tracking them;
+- §6.6, the admin page: its "← Dashboard" returns to the dashboard view the
+  gear was clicked from through the tab's sessionStorage, the server keeping
+  `Referrer-Policy: no-referrer` (NFR-SEC8); a group toggle acts during a
+  search too; a dashboard tab showing "nothing tracked" reads the tracked
+  set again when it is shown, so a Save made elsewhere reaches it.
