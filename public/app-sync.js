@@ -7,25 +7,26 @@
  * The SYNC filter (app-filter.js) reads the loaded statuses, which app.js
  * passes to the filter pass (loadedSyncStatuses).
  *
- * The module owns the loaded statuses and the SYNC controls. The selected
- * project and the selected SYNC filter belong to app.js and are read through
- * the accessors given to initializeSyncControls.
+ * The module owns the loaded statuses and the SYNC controls. The repositories
+ * of the selection and the selected SYNC filter belong to app.js and are read
+ * through the accessors given to initializeSyncControls.
  *
  * Nothing here touches the DOM at import time.
  */
 
 import { formatPauseEnd, parsePauseEnd } from './atlassian-pause.js';
 import { apiFetch, pageIsStale } from './page-updated.js';
+import { selectionQuery } from './selection.js';
 
-// The last /api/sync-statuses response: null until the user loads it, and again after a project switch
+// The last /api/sync-statuses response: null until the user loads it, and again after a selection change
 let currentSyncStatuses = null;
 let syncStatusLoading = false;
 let syncLoadFailed = false;
-// Counts the project switches: a load in flight compares it after its fetch
+// Counts the selection changes: a load in flight compares it after its fetch
 let syncLoadGeneration = 0;
 
 // Given to initializeSyncControls
-let getProject = () => null;
+let getRepositories = () => [];
 let getSyncFilter = () => 'Show all';
 let onLoadEnd = () => {};
 
@@ -33,12 +34,12 @@ let onLoadEnd = () => {};
  * Wires the load button and shows the initial state; app.js listens to the
  * SYNC select like to the other filters (filter-registry.js).
  * @param {object} options
- * @param {() => (string|null)} options.getProject - the selected project; the load button is enabled while there is one
+ * @param {() => string[]} options.getRepositories - the repositories of the selection; the load button is enabled while there is one (a selection of Jira projects only has none)
  * @param {() => string} options.getSyncFilter - the selected SYNC filter, put back on the select when its options are rebuilt
  * @param {() => void} options.onLoadEnd - called once a load ends, successful or not, so the filters use the new statuses
  */
 export function initializeSyncControls(options) {
-    ({ getProject, getSyncFilter, onLoadEnd } = options);
+    ({ getRepositories, getSyncFilter, onLoadEnd } = options);
     const loadSyncButton = document.getElementById('loadSyncButton');
     if (loadSyncButton) {
         loadSyncButton.addEventListener('click', loadSyncStatuses);
@@ -63,9 +64,9 @@ export function syncPauseEnd() {
 
 /**
  * Forgets the loaded statuses, a failed load and a load in flight: they belong
- * to the project being left (the response of the load in flight is dropped
- * when it arrives, and a load can start for the new project right away). The
- * caller refreshes the controls once the project changed.
+ * to the selection being left (the response of the load in flight is dropped
+ * when it arrives, and a load can start for the new selection right away). The
+ * caller refreshes the controls once the selection changed.
  */
 export function resetSyncStatuses() {
     currentSyncStatuses = null;
@@ -75,15 +76,15 @@ export function resetSyncStatuses() {
 }
 
 /**
- * Fetches the SYNC status of every pull request of the current project in a
- * single server call. Only triggered by the load button, never automatically.
- * After a project switch during the load the response is dropped, and so is
- * the failure: the statuses belong to the project left, and the controls
- * already show the new project's state (resetSyncStatuses).
+ * Fetches the SYNC status of every pull request of the repositories of the
+ * selection in a single server call. Only triggered by the load button, never
+ * automatically. After a selection change during the load the response is
+ * dropped, and so is the failure: the statuses belong to the selection left,
+ * and the controls already show the new selection's state (resetSyncStatuses).
  */
 async function loadSyncStatuses() {
-    const project = getProject();
-    if (!project || syncStatusLoading) {
+    const repositories = getRepositories();
+    if (repositories.length === 0 || syncStatusLoading) {
         return;
     }
 
@@ -96,7 +97,7 @@ async function loadSyncStatuses() {
         }
     });
 
-    const { statuses, stale } = await fetchSyncStatuses(project);
+    const { statuses, stale } = await fetchSyncStatuses(repositories);
     if (generation !== syncLoadGeneration) {
         return;
     }
@@ -112,12 +113,12 @@ async function loadSyncStatuses() {
     onLoadEnd();
 }
 
-// The answer of /api/sync-statuses/:project: { statuses }, { stale } from a
-// server serving another page than this one (#125; nothing is fetched once
-// the page is stale), {} on a failure
-async function fetchSyncStatuses(project) {
+// The answer of /api/sync-statuses for repositories (it takes no Jira project):
+// { statuses }, { stale } from a server serving another page than this one
+// (#125; nothing is fetched once the page is stale), {} on a failure
+async function fetchSyncStatuses(repositories) {
     try {
-        const response = await apiFetch(`/api/sync-statuses/${encodeURIComponent(project)}`);
+        const response = await apiFetch(`/api/sync-statuses?${selectionQuery({ repositories, jiraProjects: [] }, { jira: false })}`);
         if (!response) return { stale: true };
         if (!response.ok) {
             throw new Error('Network response was not ok');
@@ -189,7 +190,7 @@ export function updateSyncControls() {
         syncSelect.innerHTML = '<option value="Show all">Loading SYNC status...</option>';
     } else {
         // A stale page reads no SYNC answer (#125)
-        loadSyncButton.disabled = !getProject() || pageIsStale();
+        loadSyncButton.disabled = getRepositories().length === 0 || pageIsStale();
         if (buttonIcon) buttonIcon.classList.remove('fa-spin');
         if (currentSyncStatuses) {
             syncSelect.disabled = false;

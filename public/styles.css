@@ -50,6 +50,9 @@
     --header-control-border: rgba(255, 255, 255, 0.35);
     /* Warning icon and text on the banner, 4.5:1 or more against --header-bg */
     --header-warning: #FFE380;
+    /* The items of the selection panel a tick changed besides the one clicked;
+       --neutral-strong keeps 4.51:1 on it, --text-muted does not (4.02:1) */
+    --selection-changed-bg: #EAF2FF;
 
     --header-height: 48px;
     --sidebar-width: 280px;
@@ -61,7 +64,6 @@
 
     /* FontAwesome chevron-down, mid grey, readable on light and dark surfaces */
     --chevron-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512' fill='%238993A4'%3E%3Cpath d='M207.029 381.476L12.686 187.132c-9.373-9.373-9.373-24.569 0-33.941l22.667-22.667c9.357-9.357 24.522-9.375 33.901-.04L224 284.505l154.745-154.021c9.379-9.335 24.544-9.317 33.901.04l22.667 22.667c9.373 9.373 9.373 24.569 0 33.941L240.971 381.476c-9.373 9.372-24.569 9.372-33.942 0z'/%3E%3C/svg%3E");
-    --chevron-icon-on-header: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512' fill='%23FFFFFF'%3E%3Cpath d='M207.029 381.476L12.686 187.132c-9.373-9.373-9.373-24.569 0-33.941l22.667-22.667c9.357-9.357 24.522-9.375 33.901-.04L224 284.505l154.745-154.021c9.379-9.335 24.544-9.317 33.901.04l22.667 22.667c9.373 9.373 9.373 24.569 0 33.941L240.971 381.476c-9.373 9.372-24.569 9.372-33.942 0z'/%3E%3C/svg%3E");
 }
 
 :root[data-theme="dark"] {
@@ -98,6 +100,7 @@
     --header-control-bg: #22272B;
     --header-control-border: #38414A;
     --header-warning: var(--warning-strong);
+    --selection-changed-bg: #1C2B41;
 }
 
 /* 2. Base ----------------------------------------------------------------- */
@@ -224,27 +227,195 @@ input {
     text-align: center;
 }
 
-.project-select {
+.selection-panel {
+    position: relative;
     /* Shrinks before the banner overflows a phone-width window */
     min-width: 0;
-    max-width: 240px;
-    padding: 5px 28px 5px 10px;
-    border-color: var(--header-control-border);
+}
+
+/* Drawn like the project select it replaces. A fixed 360px would not shrink
+   with .selection-panel: at 400px its text ran under the icons of the banner */
+.selection-button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(360px, 100%);
+    padding: 5px 10px;
+    border: 1px solid var(--header-control-border);
+    border-radius: 4px;
     background-color: var(--header-control-bg);
-    background-image: var(--chevron-icon-on-header);
-    background-position: right 10px center;
     color: var(--header-text);
+    font-size: 14px;
+    line-height: inherit;
+    cursor: pointer;
+    transition: border-color 0.2s ease;
 }
 
-.project-select:hover:not(:disabled),
-.project-select:focus {
+.selection-button:hover:not(:disabled),
+.selection-button:focus-visible,
+.selection-button[aria-expanded="true"] {
     border-color: var(--header-text);
-    box-shadow: none;
 }
 
-.project-select option {
+/* Until /api/tracked answers */
+.selection-button:disabled {
+    cursor: default;
+}
+
+.selection-button-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.selection-button-arrow {
+    flex-shrink: 0;
+    font-size: 12px;
+    transition: transform 0.2s ease;
+}
+
+.selection-button[aria-expanded="true"] .selection-button-arrow {
+    transform: rotate(180deg);
+}
+
+/* On the app's surface, below the button; above the sidebar, the banner's stacking */
+.selection-dropdown {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 100;
+    width: min(600px, calc(100vw - 24px));
+    margin-top: 4px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--surface-color);
+    box-shadow: 0 4px 12px var(--shadow-color);
+    color: var(--text-color);
+}
+
+/* After .app-header :focus-visible: inside the banner, its ring would be white on the white surface */
+.selection-dropdown :focus-visible {
+    outline-color: var(--primary-color);
+}
+
+.selection-search {
+    padding: 8px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.selection-search-input {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
     background-color: var(--surface-color);
     color: var(--text-color);
+    font-size: 14px;
+    appearance: none;
+    -webkit-appearance: none;
+}
+
+.selection-search-input::placeholder {
+    color: var(--text-muted);
+}
+
+.selection-search-input:focus {
+    border-color: var(--primary-color);
+}
+
+.selection-columns {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+}
+
+.selection-column {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.selection-column + .selection-column {
+    border-left: 1px solid var(--border-color);
+}
+
+/* A column heading: floated, the legend is laid out as a block of the column */
+.selection-column legend {
+    float: left;
+    width: 100%;
+    padding: 8px 12px 4px;
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.selection-options {
+    clear: both;
+    max-height: 50vh;
+    padding-bottom: 4px;
+    overflow-y: auto;
+}
+
+/* A flex row, so the hint's auto margin reaches the right end */
+.selection-option {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 5px 12px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.selection-option input {
+    flex-shrink: 0;
+    margin: 0;
+    accent-color: var(--primary-color);
+    cursor: pointer;
+}
+
+.selection-option-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* --text-muted on the highlighted row is 4.02:1 in the light theme, --neutral-strong 4.51:1 (4.5061) */
+.selection-option-hint {
+    margin-left: auto;
+    padding-left: 10px;
+    color: var(--neutral-strong);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.selection-option.changed {
+    background-color: var(--selection-changed-bg);
+}
+
+.selection-no-results {
+    padding: 5px 12px;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.selection-footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--border-color);
+}
+
+.selection-footer-spacer {
+    flex: 1;
+}
+
+.selection-footer .button {
+    padding: 4px 12px;
+    font-size: 13px;
 }
 
 .refresh-container {
@@ -545,6 +716,17 @@ select:disabled {
     color: var(--text-muted);
     opacity: 0.7;
     cursor: not-allowed;
+}
+
+.button.button-primary {
+    border-color: var(--primary-color);
+    background-color: var(--primary-color);
+    color: var(--on-accent-text);
+}
+
+/* .button:hover would paint the text in the primary colour, the fill's */
+.button.button-primary:hover:not(:disabled) {
+    color: var(--on-accent-text);
 }
 
 .link-button {
@@ -1585,7 +1767,7 @@ select:disabled {
 
 /* 11. Responsive: below 900px the sidebar is a drawer over the tree -------- */
 @media (max-width: 899.98px) {
-    /* The pause indicator fits next to the project at 400px wide */
+    /* The pause indicator fits next to the selection button at 400px wide */
     .app-header {
         gap: 8px;
     }
@@ -1625,5 +1807,27 @@ select:disabled {
         z-index: 14;
         display: block;
         background-color: var(--backdrop-color);
+    }
+
+    /* The button starts about 84px from the left: an absolute panel would pass the window's right edge */
+    .selection-dropdown {
+        position: fixed;
+        top: calc(var(--header-height) + 4px);
+        left: 12px;
+        max-height: calc(100vh - var(--header-height) - 8px);
+        margin-top: 0;
+        overflow-y: auto;
+    }
+
+    /* A phone: the two lists of the selection panel stack */
+    @media (max-width: 599.98px) {
+        .selection-columns {
+            grid-template-columns: 1fr;
+        }
+
+        .selection-column + .selection-column {
+            border-top: 1px solid var(--border-color);
+            border-left: none;
+        }
     }
 }

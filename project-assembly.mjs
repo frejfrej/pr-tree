@@ -6,16 +6,47 @@ import { pullRequestKey } from './public/pull-request-key.mjs';
  * computes once the Atlassian responses are in, and what the fixture
  * generator (fixtures/generate.mjs) computes on the data it makes up, so the
  * two responses have one shape and one hash. Nothing here fetches anything.
+ * The issue keys read are those of the tracked Jira projects (issueKeyRegex).
  */
 
 /**
- * The issue keys of the project regex found in a text (a title, a branch
- * name), in order, repeats included, in upper case as Jira writes them: the
- * regexes of projects.js ignore the case, and a key must match the one Jira
+ * The issue keys of the tracked keys' regex (issueKeyRegex) found in a text
+ * (a title, a branch name), in order, repeats included, in upper case as Jira
+ * writes them: the regex ignores the case, and a key must match the one Jira
  * returns (the issue details, the orphaned issues)
  */
 export function extractJiraIssues(text, jiraRegex) {
     return (text.match(jiraRegex) || []).map(key => key.toUpperCase());
+}
+
+/**
+ * The regex of the issue keys of the Jira projects given: a key starts the text
+ * or follows a character that is neither a letter nor a digit, whatever its
+ * case. No project: a regex matching nothing.
+ * @param {string[]} jiraProjects
+ * @returns {RegExp}
+ */
+export function issueKeyRegex(jiraProjects) {
+    if (jiraProjects.length === 0) return /(?!)/g;
+    const keys = jiraProjects.map(key => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp(`(?<![A-Za-z0-9])(?:${keys.join('|')})-\\d+`, 'gi');
+}
+
+/**
+ * The Jira projects (the part of a key before its last "-") of the keys of each
+ * repository's pull requests, by repository (the part of the pull-request key
+ * before its first "/"); every repository of the map is listed.
+ * @param {Map<string, string[]>} jiraIssuesMap - the issue keys by pull-request key
+ * @returns {Map<string, Set<string>>}
+ */
+export function jiraProjectsByRepository(jiraIssuesMap) {
+    const byRepository = new Map();
+    for (const [pullRequestKeyValue, keys] of jiraIssuesMap) {
+        const repository = pullRequestKeyValue.slice(0, pullRequestKeyValue.indexOf('/'));
+        if (!byRepository.has(repository)) byRepository.set(repository, new Set());
+        for (const key of keys) byRepository.get(repository).add(key.slice(0, key.lastIndexOf('-')));
+    }
+    return byRepository;
 }
 
 /**
@@ -78,7 +109,7 @@ export function calculateHash(data) {
 }
 
 /**
- * The response of /api/pull-requests/:project without its lastRefreshTime:
+ * The response of /api/pull-requests for a selection, without its lastRefreshTime:
  * the fix versions inherited over the linked issues, the orphaned issues then
  * the parents (in place), the parents appended to the details, the hash.
  * The parts are returned as given, not copied: the caller owns them.

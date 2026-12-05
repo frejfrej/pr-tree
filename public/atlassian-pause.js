@@ -1,10 +1,10 @@
 /**
  * The Atlassian pause as the page shows it. After an HTTP 429 the server sends
- * nothing to Atlassian for 10 minutes: /api/pull-requests/:project answers
+ * nothing to Atlassian for 10 minutes: /api/pull-requests answers
  * 503 { error, rateLimitedUntil } when it has to build the data meanwhile, and
  * its cached data with rateLimitedUntil otherwise.
  * This module reads that answer, formats the end of the pause and paints the
- * banner indicator, which follows the server's pause across project switches
+ * banner indicator, which follows the server's pause across selection changes
  * (pauseEndAfter). When to fetch, and what the main pane shows, belong to
  * app.js; the SYNC warning (app-sync.js) only borrows parsePauseEnd and
  * formatPauseEnd.
@@ -13,7 +13,7 @@
  */
 
 /**
- * Reads a /api/pull-requests/:project response: { data } on success, with
+ * Reads a /api/pull-requests response: { data } on success, with
  * pausedUntil (epoch ms) when the data was served from the cache during a
  * pause; { pausedUntil } on a 503 carrying the end of the pause; {} on any
  * other failure (a 503 without a readable end has no time to announce).
@@ -39,7 +39,7 @@ export async function readProjectResponse(response) {
 
 /**
  * The end of the server's pause after an answer read by readProjectResponse.
- * The pause belongs to the server, not to a project: an answer with an end
+ * The pause belongs to the server, not to a selection: an answer with an end
  * sets it, data without one says the server is not paused (every 200 answer
  * carries the live rateLimitedUntil), and an ordinary failure says nothing
  * about it, so the end known before is kept.
@@ -70,14 +70,14 @@ export function formatPauseEnd(until) {
     return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** The main-pane message of a project load refused by the pause */
-export function pausedStateText(project, until) {
-    return `Atlassian requests are paused until ${formatPauseEnd(until)} after a rate limit (HTTP 429). ${project} will load then.`;
+/** The main-pane message of a load refused by the pause; view is selectionTitle's name of the selection */
+export function pausedStateText(view, until) {
+    return `Atlassian requests are paused until ${formatPauseEnd(until)} after a rate limit (HTTP 429). ${view} will load then.`;
 }
 
-/** The main-pane message of a project load that failed for another reason during a pause: no check is sent before its end */
-export function failedDuringPauseText(project, until) {
-    return `Could not load ${project}. The next check is at ${formatPauseEnd(until)}, at the end of the Atlassian pause.`;
+/** The main-pane message of a load that failed for another reason during a pause: no check is sent before its end */
+export function failedDuringPauseText(view, until) {
+    return `Could not load ${view}. The next check is at ${formatPauseEnd(until)}, at the end of the Atlassian pause.`;
 }
 
 export function pauseIndicatorText(until) {
@@ -85,7 +85,7 @@ export function pauseIndicatorText(until) {
 }
 
 export function pauseIndicatorTitle(until) {
-    return `Atlassian rate limit reached (HTTP 429): requests are paused until ${formatPauseEnd(until)}, for every project. The project shown is checked again then.`;
+    return `Atlassian rate limit reached (HTTP 429): requests are paused until ${formatPauseEnd(until)}, for every selection. The selection shown is checked again then.`;
 }
 
 /** Shows the banner indicator for a pause ending at until (epoch ms), or hides it with 0 */

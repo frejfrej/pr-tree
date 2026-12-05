@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readStorage, writeStorage, removeStorage } from '../public/local-storage.js';
+import { readStorage, writeStorage, removeStorage, storageKeys } from '../public/local-storage.js';
 
 function withLocalStorage(t, storage) {
     const previous = globalThis.localStorage;
@@ -32,4 +32,12 @@ test('no localStorage at all (node, a sandboxed frame): the same', t => {
     assert.equal(readStorage('prTree.theme'), null);
     assert.doesNotThrow(() => writeStorage('prTree.theme', 'dark'));
     assert.doesNotThrow(() => removeStorage('prTree.theme'));
+});
+
+test('storageKeys lists the keys with a prefix, none when the storage throws', t => {
+    const store = new Map([['prTree.collapsed.SECOLLAB', '{}'], ['prTree.collapsed.OSLC', '{}'], ['prTree.theme', 'dark']]);
+    withLocalStorage(t, { get length() { return store.size; }, key: index => [...store.keys()][index] ?? null });
+    assert.deepEqual(storageKeys('prTree.collapsed.').sort(), ['prTree.collapsed.OSLC', 'prTree.collapsed.SECOLLAB']);
+    globalThis.localStorage = { get length() { throw new Error('blocked'); } };
+    assert.deepEqual(storageKeys('prTree.collapsed.'), []);
 });

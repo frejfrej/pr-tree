@@ -2,26 +2,31 @@
 
 ## Features
 * Application layout
-    * A top banner shows the app name, the project selector, the refresh status, the theme toggle, the help and GitHub links and the version
+    * A top banner shows the app name, the selection of repositories and Jira projects, the refresh status, the theme toggle, the help and GitHub links and the version
     * Filters live in a left sidebar that stays in place while the pull-request tree scrolls
     * The sidebar can be hidden with the banner button or the `F` key; the choice is remembered by the browser; `/` or Ctrl+F (Cmd+F on macOS) focuses the search box
     * On windows narrower than 900px the sidebar becomes a drawer over the tree
     * The badge on the sidebar button shows how many filters are active; "Clear filters" resets them all
     * Repository and branch headers stick to the top of the tree while scrolling
     * "Collapse all" and "Expand all" fold or unfold every repository, branch and pull request
-    * What is folded is remembered by the browser, per project: a reload, a tab opened again or a switch to another project and back finds the repositories, branches and stacks folded as they were left (not the address: a shared link opens everything unfolded)
+    * What is folded is remembered by the browser, for every selection: a reload, a tab opened again or a change of the selection finds the repositories, branches and stacks folded as they were left, and unticking a repository and ticking it again finds its folds (not the address: a shared link opens everything unfolded)
     * Every toggle is a button: Tab reaches it, Enter or Space folds or unfolds, and its state is announced
     * One row of the tree is selected, marked by a bar on its left edge: the first pull request when the page opens, then the one chosen with the keys, a click or Tab. The address keeps it (`selected=`), so a reload, a shared link or Back selects it again (and scrolls to it); when that row is gone, or a filter hides it, the first pull request is selected until it comes back
     * Keyboard navigation of the tree: ↓ / `j` and ↑ / `k` select the next and previous row shown (each branch header, the pull requests under it, then the Jira issues without a pull request), skipping what is filtered out or folded; → unfolds the selected branch or pull request's stack, or goes to its first pull request when it is unfolded; ← folds it, or goes to its parent (the branch header for a root pull request) when it is folded or stacks nothing; `o` opens the row in Bitbucket (the branch for a header, an issue in Jira), `i` its first Jira issue, in a new tab; `c` copies the command fetching and switching to the selected pull request's branch, `b` the branch name; Enter or Space on the focused row folds or unfolds its stack; `x` goes back to the root pull request of the stack and folds it. The keys do nothing while typing in a box or with a filter list open; Page Up, Page Down and Space scroll the tree, and after a click in the sidebar or the banner the arrows scroll there
-    * The tab title shows the selected project and, when participants are selected, the number of pull requests and orphaned issues waiting for them
+    * The tab title shows the selection (`All repositories`, `3 repositories`, a repository's name; with no repository ticked, a Jira project's key such as `PRDOSLC`, or `2 Jira projects`) and, when participants are selected, the number of pull requests and orphaned issues waiting for them
 * Light and dark themes, following the system setting until the theme toggle is used
-* Lists all projects from the configuration file in a dropdown selector
-* Upon selecting a project, lists all corresponding pull requests ordered by most recently updated
+* Lists the open pull requests of the repositories selected, ordered by most recently updated
+    * The banner's button chooses the repositories and Jira projects shown, in one panel: each repository with the Jira projects its pull requests mention. Ticking a repository ticks those Jira projects, and unticking it unticks those no other ticked repository mentions. Ticking a Jira project ticks the repositories that mention it, and unticking one unticks nothing else. Apply applies the change, and Cancel, Escape or a click outside drops it.
+    * A repository not ticked is not fetched. The Jira projects ticked decide the sprints and the issues in review without a pull request; the issues of the pull requests shown always show. Unticking a repository can therefore make its issues look like issues without a pull request, while their Jira project stays ticked.
+    * The URL carries the selection: no parameter means everything tracked (the link follows `tracked.json`), `?repository=…&jira=…` lists it, and `?repository=` alone means nothing. A name no longer tracked is dropped from the address. An old `?project=` link opens everything.
+    * A change of the selection keeps the filters and the selected row; Back and Forward go through the selections.
+    * During the 10-minute Atlassian pause, a selection that was not loaded before the pause cannot load (its Jira part is built per selection), even when its repositories were.
 * Displays a link to related issues with the corresponding status
     * The issues are read from the title of the pull request, or, when the title names none, from its source branch (the `INITIALS_YYMMDD_KEY_Slug` branches)
+    * The Jira keys read are those of the tracked Jira projects, whatever their case, at the start of a title or branch or after a character that is neither a letter nor a digit: `feature/secollab-123-fix` links SECOLLAB-123, `xSECOLLAB-1` links nothing. A key of a Jira project that is not tracked is not read, so a branch name is read when the title names only such keys.
     * After an issue, "(see 12, 45)" lists the other pull requests of the same issue, in any repository, by number: each number opens the pull request in Bitbucket, and hovering it shows its preview under its repository and number (the same number in two repositories is two pull requests), with a crosshairs button while the filters show it, which unfolds what hides it, selects it and scrolls to it
     * Under an issue, one line per Jira issue link of the types chosen in the "Links" setting: Jira's wording ("is blocked by", "blocks", "relates to"...), the linked issue (hovering it shows its summary) with its status, and, when the linked issue has pull requests in the tree, their numbers ("· #41, #57"), with the same preview and crosshairs button as "(see …)". Links to done issues are never shown. The Jira issues in review without a pull request show their links the same way
-    * The "Links" setting, at the bottom of the sidebar, lists the link wordings the project's issues use; "is blocked by" is ticked until you change it, and "None" hides every link the project shows. It is a display setting, not a filter: the browser remembers it, a wording the current project does not use stays ticked for the others (clearing the list on a project without "is blocked by" links keeps "is blocked by" for the others), it is not in the address, and "Clear filters" leaves it alone
+    * The "Links" setting, at the bottom of the sidebar, lists the link wordings the issues of the selection use; "is blocked by" is ticked until you change it, and "None" hides every link the selection shows. It is a display setting, not a filter: the browser remembers it, a wording the current selection does not use stays ticked for the others (clearing the list on a selection without "is blocked by" links keeps "is blocked by" for the others), it is not in the address, and "Clear filters" leaves it alone
 * Displays the status of the pull requests alongside the status of related issues
 * Lists the Jira issues in review that no pull request links, in a section below the tree
     * The section follows the sidebar filters like the tree (text, sprint, fix version, epic, story, participants and work; SYNC and Hide drafts do not apply) and is hidden when nothing in it matches
@@ -46,13 +51,13 @@
 * "Hide drafts" hides the draft pull requests
 * Provides a fix version filter
     * Filters pull requests based on the fixVersion field of associated Jira issues
-    * Dynamically populates with all available fixVersions from the project's Jira issues
+    * Dynamically populates with all available fixVersions from the Jira issues of the selection
 * Hides the repositories and branches left without a matching pull request; when nothing matches, a message replaces the tree
 * Maintains filter selections in URL
-    * All filter selections (project, text, sprint, fixVersion, epic, story, participants, work, hide drafts) are saved in the URL
+    * All filter selections (selection, text, sprint, fixVersion, epic, story, participants, work, hide drafts) are saved in the URL
     * Filters are automatically restored when sharing or reloading the page
     * Enables direct linking to specific filtered views
-    * Back and Forward put the filters, and the project, back as the URL describes
+    * Back and Forward put the filters, and the selection, back as the URL describes
 * Displays Ahead (green) and Behind (red) commit counts
 * Marks draft pull requests with a "Draft" badge next to the title, and shows the open tasks of a pull request in an amber badge
 * Two buttons at the end of a pull request's reviewers line, after its commit counts and open tasks, copy its source branch name and the command fetching it, switching to it and bringing it up to date, `git fetch origin '<branch>'; git switch '<branch>'; git pull --ff-only --no-rebase`, which works in bash, zsh, sh, fish, Git Bash and PowerShell (5.1 and 7) alike; the tooltip shows what is copied, the icon turns into a check once copied. A branch you already have is brought up to Bitbucket's, fast-forward only, whatever your `pull.rebase` setting: one with commits of its own is left as it is, and git says why. The name is always in single quotes, so a branch named to run a command (`$`, `;`, a backtick...) runs nothing when pasted; a name no quoting keeps the same in every one of those shells (one holding a quote, or `=/`) gets no command, only its name. `git switch` reads the name as a branch only, never as a file to restore (`git checkout docs`, with a branch `docs` not fetched yet, discards the changes in `docs/`)
@@ -64,27 +69,28 @@
     * Refresh date is visible at the top right of the page
     * Displays an icon when it's checking for updates
     * Preserves toggle states across reloads (collapsed/expanded repositories, branches, and pull requests)
-    * After the server is upgraded, a tab left open shows "Reload: dashboard updated" in the banner instead of updating: its page may misread the new data. The reload keeps the project and the filters
+    * After the server is upgraded, a tab left open shows "Reload: dashboard updated" in the banner instead of updating: its page may misread the new data. The reload keeps the selection and the filters
 * Fewer Atlassian requests: the server keeps what it fetched
-    * The open pull requests of a repository are kept 2 minutes and shared by every project that lists it: with SECOLLAB and OSLC open, `products.web.oslc` is listed once; a project's data is kept no longer than the pull requests it was built from, but at least 30 seconds (the SYNC load after a page load reads it)
-    * The commit counts of a pull request (ahead and behind) are fetched only when its source or destination commit moves, whichever project showed it last; two projects loading at once fetch them once
+    * The open pull requests of a repository are kept 2 minutes and shared by every selection and tab that shows it: `products.web.oslc` is listed once for the selections that include it; the selection's data is kept no longer than the pull requests it was built from
+    * The commit counts of a pull request (ahead and behind) are fetched only when its source or destination commit moves, whichever selection showed it last; two selections loading at once fetch them once
     * A Jira project's scrum boards are kept an hour; the issues of all the active sprints come from one search
 * SYNC badges: once the SYNC status is loaded (the load button next to the SYNC filter, never automatically), each pull request shows a green OK, a red SYNC when it conflicts with its destination branch (the conflicting files in the tooltip) or a grey `?` with the reason when it could not be checked
     * Conflicts are decided from Bitbucket's diffs of both sides since the merge base with git's rule, usually two to four requests per pull request; a result never changes for a pair of commits, so it is kept in `sync-cache.json` next to the server and reused across reloads and restarts
     * A single server request retrieves the status of all pull requests, cached server-side
     * After an Atlassian HTTP 429 response, the server pauses all Atlassian requests and serves cached data until 10 minutes after the last 429
-        * The page says so: the banner shows "Paused until HH:MM" next to the refresh time, a project that cannot load meanwhile says until when instead of a generic failure, and the page checks again at the end of the pause
+        * The page says so: the banner shows "Paused until HH:MM" next to the refresh time, a selection that cannot load meanwhile says until when instead of a generic failure, and the page checks again at the end of the pause
 * Hovering the title of the pull-request or the Jira issue displays a popover previewing their title and description.
 * Online help displays the README.md file
-* Filtering cost does not depend on how deep pull requests are stacked: one pass over the tree, whatever the project size
-* Fixture mode: `npm run start:fixtures` serves realistic generated data for the configured projects without any Atlassian credentials or network access
+* Filtering cost does not depend on how deep pull requests are stacked: one pass over the tree, whatever the selection size
+* Fixture mode: `npm run start:fixtures` serves realistic generated data for the tracked repositories and Jira projects without any Atlassian credentials or network access
 
 ## Installation
 * Clone this repository
 * Copy config.js.default to config.js
 * Fill in the configuration values in config.js: the comments say which Atlassian tokens to create and where
 * Optionally, name the Jira custom fields of the approvers of an issue and of those who approved (`approversField` and `approvedByField` in the `jira` block, user pickers, for instance `customfield_11101` and `customfield_11785`): the issues in review without a pull request are then kept for their approvers. The ids are listed by `https://<siteName>.atlassian.net/rest/api/3/field`
-* Update projects.js to include your own projects if needed, and remove those you might not need; keep the `i` flag of each `jiraRegex`, which reads the keys whatever their case
+* At the first start, the dashboard writes `tracked.json` (git-ignored) from `projects.js`: the repositories and Jira projects it tracks. Until the admin page comes, add or remove one by editing `tracked.json` and restarting; the mappings it holds grow by themselves. An invalid `tracked.json` stops the start with the reason.
+* Upgrading from 3.x: remove `const projects = require('./projects');` and `projects: projects,` from your `config.js` (they are ignored).
 * Open a terminal (Node.js 20.11 or later and `npm` are assumed to be installed; the server uses the `fetch` built into Node)
 * Run `npm ci`
 * Run `npm start`
@@ -98,7 +104,7 @@
 
 ## Running without Atlassian access (fixture mode)
 * Run `npm run start:fixtures` (or `node index.mjs --fixtures`), no `config.js` needed
-* Both configured projects are served from generated data modelled on the real SECOLLAB and OSLC projects: same repositories, Jira projects, volumes, branch naming, sprints, fix versions and the 24-deep stack of pull requests; the people are fictional
+* The fixture data tracks six repositories and three Jira projects, generated from the real SECOLLAB and OSLC projects: same repositories, Jira projects, volumes, branch naming, sprints, fix versions and the 24-deep stack of pull requests; the people are fictional; nothing reads or writes `tracked.json`; the SECOLLAB selection, `http://localhost:3000/?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN`, shows the 24-deep stack
 * The SYNC load button answers from the fixtures too; no request is ever sent to Atlassian
 * `--fixture-scale=3` multiplies the volumes, `--fixture-chain-depth=8` shortens the deepest stack (environment variables `PR_TREE_FIXTURES`, `PR_TREE_FIXTURE_SCALE` and `PR_TREE_FIXTURE_CHAIN_DEPTH` work too)
 

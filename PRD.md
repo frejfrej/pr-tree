@@ -56,7 +56,7 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 ### 3.2 User Characteristics
 - Familiar with Git, Bitbucket, and Jira workflows
 - Work in agile/scrum teams with sprint-based planning
-- Manage multiple repositories and projects simultaneously
+- Manage multiple repositories and Jira projects simultaneously
 - Need rapid access to PR and issue status throughout the workday
 
 ### 3.3 User Environment
@@ -85,7 +85,7 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 1. Minimize API load on Bitbucket and Jira through intelligent caching
 2. Provide real-time updates without manual page refresh
 3. Maintain sub-2-second initial page load time
-4. Support multiple projects with independent configurations
+4. Support a selection of tracked repositories and Jira projects
 
 ---
 
@@ -93,21 +93,21 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 
 ### 5.1 Core Features
 
-#### F1: Multi-Project Management
+#### F1: Selection of Repositories and Jira Projects
 **Priority:** P0 (Must Have)
-**Description:** Support multiple independent project configurations with easy switching
+**Description:** Show the open pull requests of the repositories selected among the tracked ones, with the Jira projects selected, easy to change
 
 **Requirements:**
-- F1.1: Display project selector dropdown with all configured projects
-- F1.2: Load project-specific PRs, repositories, and Jira settings
-- F1.3: Persist selected project in URL for deep linking
-- F1.4: Support project-specific Jira regex patterns for issue extraction
+- F1.1: Choose the tracked repositories and Jira projects shown, in one banner panel, linked by the Jira projects each repository's pull requests mention.
+- F1.2: Fetch only the repositories selected.
+- F1.3: Persist the selection in the URL (bare: everything tracked).
+- F1.4: Read the issue keys of the tracked Jira projects (`tracked.json`) in titles and branches.
 
 **Acceptance Criteria:**
-- User can select any configured project from dropdown
-- Project selection loads correct PRs and issues within 2 seconds
-- URL updates to include selected project
-- Reloading page preserves project selection
+- User can tick any tracked repository or Jira project in the banner panel and apply the change
+- A selection loads the right PRs and issues within 2 seconds
+- URL updates to include the selection
+- Reloading page preserves the selection
 
 ---
 
@@ -125,9 +125,9 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 - F2.7: Mark draft pull requests with a "Draft" badge and show the number of open tasks of a pull request
 - F2.8: Walk the tree from the keyboard: ↓ / `j` and ↑ / `k` select the next and previous row shown (each root-branch header, the pull requests under it, then orphaned issues), → unfolds the selected branch or stack or selects its first pull request, ← folds it or selects its parent (a root pull request's branch header), `o` opens the selected row, `i` its first Jira issue, `c` and `b` copy the fetch-and-switch command and the branch name of the selected pull request (F2.11), Enter or Space fold or unfold the focused row's stack, `x` goes back to the root of the stack and folds it; ignored while typing, in an open filter list or with the help open
 - F2.9: One row is selected whenever a row is shown, the one the URL names (`selected`) when it is shown, the first pull request otherwise; a selection by the user (a key, a click, Tab) replaces the URL entry, a refresh or a filter change never writes it; a load and Back/Forward scroll the selected row into view
-- F2.10: The folded repositories, root branches and stacked pull requests of a project are kept by the browser (localStorage, per project, never the URL) and restored at the project's first render (page load, reopened tab, project switch); written after each user fold (click, key, Collapse all, Expand all), the pull requests no longer rendered pruned after every render; a selected row a fold hides gives way to the row in sight that folds it
+- F2.10: The folded repositories, root branches and stacked pull requests are kept by the browser (localStorage, one entry for every selection, never the URL) and restored at the first render after a load of a selection (page load, reopened tab, change of the selection); written after each user fold (click, key, Collapse all, Expand all), the pull requests no longer rendered pruned after every render; a selected row a fold hides gives way to the row in sight that folds it
 - F2.11: Two buttons at the end of the reviewers line of each pull request, after its commit counts and open tasks, copy its source branch name and `git fetch origin '<branch>'; git switch '<branch>'; git pull --ff-only --no-rebase` (a branch already there brought up to date, fast-forward only whatever `pull.rebase` says; the pull names no branch, so after a failed switch it can only fast-forward the branch checked out from its own upstream), for bash, zsh, sh, fish, Git Bash and PowerShell 5.1 and 7 alike (`;`, PowerShell 5.1 having no `&&`; the name always in single quotes, since a branch name may hold `$`, `;`, `|`, a backtick, which a pasted command would run; no command for a name holding `'`, `"`, a typographic quote or `=/`, which no quoting keeps the same in all of them), `--end-of-options` before a name starting with `-` (`git switch`, unlike `git checkout`, never reads the name as a path); the tooltip says what is copied, the button shows for 1.5 s that it copied or why it failed (the clipboard API needs a secure context), and a status region tells screen readers; after them, a link checking the branch out in Sourcetree, as Bitbucket's "Check out in SourceTree" writes it (`sourcetree://checkoutRef?ref=refs/heads/<branch>&cloneUrl=https://bitbucket.org/<source repository>.git&type=bitbucket`, values URL-encoded); none on a root-branch header nor an orphaned issue
-- F2.12: After each linked issue of a pull request, "(see 12, 45)" lists the other pull requests of the project linking the same issue key, in any repository, once each, in id order then by repository name; each number links to the pull request in Bitbucket (accessible name "Pull request 12 of <repository>", the repository of its key); hovering it shows the preview of that pull request's title link (F7.1) under its repository and number, with a button ("Scroll to pull request 12 of <repository>") while the last filter pass shows it (kept, or shown for a pull request stacked on it), which unfolds the repository, branch and stacks hiding it (stored like the user's folds, F2.10), selects it (F2.9) and scrolls it to the middle of the view; a row gone or filtered out by the click only closes the preview
+- F2.12: After each linked issue of a pull request, "(see 12, 45)" lists the other pull requests of the selection linking the same issue key, in any repository, once each, in id order then by repository name; each number links to the pull request in Bitbucket (accessible name "Pull request 12 of <repository>", the repository of its key); hovering it shows the preview of that pull request's title link (F7.1) under its repository and number, with a button ("Scroll to pull request 12 of <repository>") while the last filter pass shows it (kept, or shown for a pull request stacked on it), which unfolds the repository, branch and stacks hiding it (stored like the user's folds, F2.10), selects it (F2.9) and scrolls it to the middle of the view; a row gone or filtered out by the click only closes the preview
 
 **Acceptance Criteria:**
 - PRs appear in chronological order by update time
@@ -192,7 +192,7 @@ The application integrates with a Jira workflow where:
 - F4.12: Filter by story (the linked issue, or the parent of a linked sub-task)
 - F4.13: "Ready for assignees" shows only the pull requests with a linked issue assigned to a selected participant that are In Progress, or In Review with open tasks (the tasks wait for the assignee, usually the author); "Ready for participants" keeps the pull requests needing either attention
 - F4.14: Hide the repositories and branches left without a matching pull request; show a message when no pull request matches
-- F4.15: Back and Forward restore the filters and the project the URL describes; one history entry per user action
+- F4.15: Back and Forward restore the filters and the selection the URL describes; one history entry per user action
 - F4.16: "Hide drafts" hides the draft pull requests, with or without participants selected
 - F4.17: The participant and work filters keep an orphaned issue as they keep a pull request, its Jira approvers being its reviewers (whoever approved included) and its assignee its assignee; it waits for its approvers who have not approved, and for its assignee once nobody is pending
 
@@ -225,13 +225,13 @@ The application integrates with a Jira workflow where:
 **Acceptance Criteria:**
 - Page automatically updates every 2 minutes when active
 - No visible UI update if data unchanged
-- A refresh never rewrites the URL: a filter value the refreshed data no longer offers leaves the sidebar but stays in the URL, and comes back when a later refresh offers it again, unless a user action (filter change, search, project load, Back/Forward) rewrote the URL meanwhile
-- Data a Jira failure left partial (no epics and stories, or missing sprints) is flagged "Partial data" in the banner, is cached 30 seconds only, and a project load or Back/Forward over it keeps the URL values of the filters the gap feeds (Epic, Story, Fix version; Sprint), so the next complete render restores the values it lacked
+- A refresh never rewrites the URL: a filter value the refreshed data no longer offers leaves the sidebar but stays in the URL, and comes back when a later refresh offers it again, unless a user action (filter change, search, selection load, Back/Forward) rewrote the URL meanwhile
+- Data a Jira failure left partial (no epics and stories, or missing sprints) is flagged "Partial data" in the banner, is cached 30 seconds only, and a selection load or Back/Forward over it keeps the URL values of the filters the gap feeds (Epic, Story, Fix version; Sprint), so the next complete render restores the values it lacked
 - Refresh timestamp updates in real-time
 - Loading spinner appears during checks
 - No updates occur when tab in background
 - Selecting tab triggers immediate update check
-- After a server upgrade that changed the page, an open tab shows "Reload: dashboard updated" at its next check, project load or SYNC load instead of rendering the new answers; the reload keeps the project and the filters
+- After a server upgrade that changed the page, an open tab shows "Reload: dashboard updated" at its next check, selection load or SYNC load instead of rendering the new answers; the reload keeps the selection and the filters
 
 ---
 
@@ -248,7 +248,7 @@ The application integrates with a Jira workflow where:
 **Acceptance Criteria:**
 - PRs with conflicts show a red SYNC badge, PRs without conflicts a green OK badge
 - Hovering the SYNC badge lists the conflicting files; hovering a ? badge shows the reason
-- A load of the largest project (about 110 pull requests) stays under Bitbucket's hourly request limit and never blocks the server
+- A load of the largest selection (about 110 pull requests) stays under Bitbucket's hourly request limit and never blocks the server
 
 ---
 
@@ -279,7 +279,7 @@ The application integrates with a Jira workflow where:
 - F8.2: Identify issues assigned to each sprint
 - F8.3: Associate PRs with sprints via linked issues
 - F8.4: Provide sprint filter dropdown
-- F8.5: Sprints are fetched with the project data; a Jira project's boards are kept one hour, the active sprints read at each build, and their issues fetched in one search (one search per sprint when the sprint field cannot be read)
+- F8.5: Sprints are fetched with the selection data; a Jira project's boards are kept one hour, the active sprints read at each build, and their issues fetched in one search (one search per sprint when the sprint field cannot be read)
 
 **Acceptance Criteria:**
 - Sprint filter populated with all active sprints
@@ -311,7 +311,7 @@ The application integrates with a Jira workflow where:
 
 | Feature | Priority | Release |
 |---------|----------|---------|
-| Multi-Project Management | P0 | v1.1 |
+| Selection of Repositories and Jira Projects | P0 | v1.1 |
 | Pull Request Visualization | P0 | v1.0 |
 | Jira Integration | P0 | v1.0 |
 | Author/Reviewer Filtering | P0 | v1.0 |
@@ -351,7 +351,7 @@ The application integrates with a Jira workflow where:
 - **NFR-U5**: Everything works from the keyboard with a visible focus: every control keeps the 2px `:focus-visible` outline (3:1 or more against what surrounds it, in the banner too); the help is a modal dialog that takes the focus and gives it back; a multi-select opens with ArrowDown, walks its search box and checkboxes with the arrows, closes on Escape from any of its controls and when the focus leaves it; every button and link showing only an icon is named (`aria-label`), its icons hidden from screen readers
 
 ### 6.4 Scalability
-- **NFR-S1**: Support up to 50 repositories per project
+- **NFR-S1**: Support up to 50 repositories per selection
 - **NFR-S2**: Support up to 10 concurrent users on single server instance
 - **NFR-S3**: Cache must handle up to 10,000 cached entries efficiently
 
@@ -362,14 +362,14 @@ The application integrates with a Jira workflow where:
 - **NFR-SEC4**: No sensitive data logged to access/error logs
 - **NFR-SEC5**: Only the `public/` directory and `README.md` are served over HTTP; no other file of the project directory (configuration, logs, sources) is reachable
 - **NFR-SEC6**: The server listens on the loopback addresses (127.0.0.1 and ::1) unless `PR_TREE_HOST` opens another one; it answers only requests whose `Host` is one of its own names (loopback names, the bound address, `PR_TREE_ALLOWED_HOSTS`), and refuses the `/api` requests a browser marks as sent by another site or by another port of the same host (`Sec-Fetch-Site: cross-site` or `same-site`)
-- **NFR-SEC7**: Every Bitbucket and Jira text, and every project name, reaches the page as text: through `escapeHtml` (`public/escape-html.js`, the one escape of the tree and of the filter options), `textContent` or DOM nodes. Only README.md and Bitbucket's rendered pull-request title and description are shown as HTML. The page loads no script, stylesheet or font from another origin (the libraries are vendored in `public/vendor/`); images do come from other origins: avatars and priority icons from Atlassian, and whatever a pull-request description shows
+- **NFR-SEC7**: Every Bitbucket and Jira text, and every repository and Jira project name, reaches the page as text: through `escapeHtml` (`public/escape-html.js`, the one escape of the tree and of the filter options), `textContent` or DOM nodes. Only README.md and Bitbucket's rendered pull-request title and description are shown as HTML. The page loads no script, stylesheet or font from another origin (the libraries are vendored in `public/vendor/`); images do come from other origins: avatars and priority icons from Atlassian, and whatever a pull-request description shows
 - **NFR-SEC8**: Every answer of the app carries a Content-Security-Policy that allows scripts, stylesheets, fonts and requests from the dashboard itself only (no inline script, no `<style>` element, no eval; `style=` attributes are allowed, for the tables of Bitbucket's rendered descriptions), images from itself, `https:` and `data:`, and no plugin, `<base>`, form or framing; plus `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`; no `X-Powered-By`. Express's own error pages keep its stricter `default-src 'none'`
 
 ### 6.6 Maintainability
 - **NFR-M1**: Code must follow consistent naming conventions (camelCase)
 - **NFR-M2**: All API endpoints must have error handling with logging
 - **NFR-M3**: Configuration must be externalized from code
-- **NFR-M4**: Adding new project must not require code changes
+- **NFR-M4**: Adding a repository or a Jira project must not require code changes (`tracked.json`)
 
 ### 6.7 Compatibility
 - **NFR-C1**: Support Chrome, Firefox, Edge, Safari (latest 2 versions)
@@ -435,16 +435,19 @@ The application integrates with a Jira workflow where:
 
 ### 7.3 Data Model
 
-#### Project Configuration
+#### Tracked Configuration
+`tracked.json`, git-ignored, written at the first start from `projects.js` and read at each start (an invalid file stops the start with the reason):
 ```javascript
 {
-  projectName: {
-    repositories: ['repo-slug-1', 'repo-slug-2'],
-    jiraProjects: ['PROJ1', 'PROJ2'],
-    jiraRegex: /(PROJ1-\d+|PROJ2-\d+)/gi
+  version: 1,
+  repositories: ['repo-slug-1', 'repo-slug-2'],
+  jiraProjects: ['PROJ1', 'PROJ2'],
+  mappings: {
+    'repo-slug-1': { jiraProjects: ['PROJ1'] }
   }
 }
 ```
+The mappings (the Jira projects each repository's pull requests mention) grow by themselves as builds find new keys. A mapping may carry an optional `updatedAt` (ISO-8601): a mapping grown by a build has none, only PR 3's scan dates one, and the file keeps one already there.
 
 #### API Response Structure
 ```javascript
@@ -464,17 +467,16 @@ The application integrates with a Jira workflow where:
 ### 7.4 Caching Strategy
 
 **Cache TTLs:**
-- Project data: 120 seconds (30 with `incomplete`), never past the first expiry of the repository entries it read, never under 30 seconds
-- A repository's open pull requests: 120 seconds, one entry shared by every project listing the repository
+- Selection data: 120 seconds (30 with `incomplete`), never past the first expiry of the repository entries it read, not kept when one expired during the build
+- A repository's open pull requests: 120 seconds, one entry shared by every selection that includes the repository
 - A Jira project's scrum boards: 1 hour
-- Projects list: 300 seconds
 - Conflicts: kept on disk (`sync-cache.json`) across restarts; a result older than 90 days, or computed under another version of the conflict rule, is dropped the next time the file is written
 - SYNC statuses: the response is kept only when built during a rate-limit pause, until the pause ends; otherwise each load computes again (a load asked for while one runs shares it), each pull request's result read from `sync-cache.json` first
 - `sync-cache.json` keeps the complete results and the ones with too many files to check (they depend on the commits alone); a failure, or a result partial after a failure, is computed again at the next load
 - Everything else is in memory and lost on restart
 
 **Shared Builds:**
-- Concurrent requests for an entry being built (project data, a repository's open pull requests, a Jira project's boards, SYNC statuses, projects list) share the build in flight; a failure is not cached; a commit count being fetched is awaited by the other builds that need it, never fetched twice
+- Concurrent requests for an entry being built (selection data, a repository's open pull requests, a Jira project's boards, SYNC statuses) share the build in flight; a failure is not cached; a commit count being fetched is awaited by the other builds that need it, never fetched twice
 
 **Hash-Based Change Detection:**
 - Compute MD5 hash of PR (with their commit counts) + Jira data; the page re-renders only when it changes
@@ -484,19 +486,19 @@ The application integrates with a Jira workflow where:
 **Rate-Limit Pause:**
 - After an HTTP 429 from Bitbucket or Jira, no request is sent to Atlassian until 10 minutes after the last 429
 - Every cache TTL is raised to cover the pause, so cached data keeps being served; responses built during the pause carry `rateLimited: true`
-- The page shows the pause: a project load refused with a 503 says until when instead of a generic failure, the banner shows "Paused until HH:MM" while the tree is the data cached before the pause, the periodic checks send nothing until the end of the pause and one check runs just after it
+- The page shows the pause: a selection load refused with a 503 says until when instead of a generic failure, the banner shows "Paused until HH:MM" while the tree is the data cached before the pause, the periodic checks send nothing until the end of the pause and one check runs just after it
 
 ### 7.5 API Endpoints
 
 | Endpoint | Method | Cache TTL | Description |
 |----------|--------|-----------|-------------|
 | `/api/version` | GET | None | Application version metadata |
-| `/api/projects` | GET | 300s | List of configured projects |
-| `/api/pull-requests/:project` | GET | 120s at most (30s with `incomplete`; capped by its repository entries, never under 30s: §7.4) | Comprehensive project data; `incomplete` names the parts a tolerated Jira failure left out (`parents`, `sprints`) |
-| `/api/sync-statuses/:project` | GET | none (until the end of a rate-limit pause) | SYNC (conflict) status of every open pull request, loaded on demand; `stopped` is the reason the load was stopped after Bitbucket failed for 8 pull requests in a row (timeouts, network failures, unreadable answers, 5xx, 401, 403), `null` otherwise |
+| `/api/tracked` | GET | None | The tracked repositories and Jira projects and the mappings |
+| `/api/pull-requests?repository=…&jira=…` | GET | 120s at most (30s with `incomplete`; never past its repository entries, not kept when one expired during the build: §7.4) | Comprehensive data of a selection, `mappings` outside the hash; `incomplete` names the parts a tolerated Jira failure left out (`parents`, `sprints`) |
+| `/api/sync-statuses?repository=…` | GET | none (until the end of a rate-limit pause) | SYNC (conflict) status of every open pull request, loaded on demand; `stopped` is the reason the load was stopped after Bitbucket failed for 8 pull requests in a row (timeouts, network failures, unreadable answers, 5xx, 401, 403), `null` otherwise |
 | `/api/cache/stats` | GET | None | Cache statistics: node-cache's counters and `entries`, each key with its expiry (`expiresAt`, `null` when it never expires) |
 
-During a rate-limit pause, `/api/pull-requests/:project` answers 503 with `rateLimitedUntil` when nothing is cached (`null` when the pause ended while the build waited), and its cached data with `rateLimitedUntil` otherwise (`null` outside a pause), and `/api/sync-statuses/:project` answers with `rateLimited: true` and `rateLimitedUntil`. An unknown project gets a 404 with `{ error: 'Project not found' }` from both.
+During a rate-limit pause, `/api/pull-requests` answers 503 with `rateLimitedUntil` when nothing is cached (`null` when the pause ended while the build waited), and its cached data with `rateLimitedUntil` otherwise (`null` outside a pause), and `/api/sync-statuses` answers with `rateLimited: true` and `rateLimitedUntil`. `/api/pull-requests` answers 404 `{ error: 'Not tracked', name }` for a repository or a Jira project not tracked; `/api/sync-statuses` for a repository not tracked only (it ignores `jira`). `/api/pull-requests` answers 400 `{ error: 'No repository or Jira project' }` when it names neither (`?jira=PRDOSLC` alone is a valid selection); `/api/sync-statuses` reads repositories only (a `jira` parameter is ignored) and answers 400 `{ error: 'No repository' }` when none is named.
 
 Every `/api` answer carries `X-Page-Build`: a hash of the files of `public/` computed at start-up, so a tab running an earlier page knows it must be reloaded (F5.8).
 
@@ -523,7 +525,7 @@ YYYY-MM-DDTHH:mm:ss.sssZ - Message
 ### 8.1 Layout Structure
 ```
 +------------------------------------------------------------------+
-| Banner: ☰ | App name | Project ▾ | Last refresh | ☾ | ? | GitHub | v |
+| Banner: ☰ | App name | Repositories ▾ | Last refresh | ☾ | ? | GitHub | v |
 +----------------+-------------------------------------------------+
 | Filters  Clear | [Collapse all] [Expand all]                     |
 |  Search        |                                                 |
@@ -754,7 +756,7 @@ The following are explicitly **not** part of current requirements:
 | Risk | Impact | Probability | Mitigation |
 |------|--------|-------------|------------|
 | Bitbucket API rate limiting | High | Medium | Implement aggressive caching, hash-based change detection |
-| Jira API performance degradation | Medium | Low | Cache sprint data with the project data (2 minutes), batch issue fetches |
+| Jira API performance degradation | Medium | Low | Cache sprint data with the selection data (2 minutes), batch issue fetches |
 | Memory leak in long-running server | High | Low | Monitor memory usage, implement cache size limits |
 | Breaking API changes from Atlassian | High | Low | Version pin APIs, monitor deprecation notices |
 | Large PR volume causing timeout | Medium | Medium | Implement pagination, lazy loading |
@@ -790,7 +792,7 @@ The following are explicitly **not** part of current requirements:
 - **Authorization**: Inherits Bitbucket/Jira permissions of configured user
 - **Input Validation**: Minimal (assumes trusted configuration)
 - **XSS Protection**: Escaping, not sanitization (NFR-SEC7): anyone with Jira write access can put `<script>` in a summary, so every such text is escaped. Nothing is sanitized; two sources are shown as HTML as they come: README.md in the help modal (`marked.parse`), a file of this repository, and the popover's pull-request title and description, Bitbucket's rendering of Markdown that anyone who can open a pull request writes. The second is safe only as long as Bitbucket's renderer drops raw HTML and script links: an assumption about a third party, not checked by this application; the Content-Security-Policy (NFR-SEC8) contains a failure of it: a script, an inline event handler or a `javascript:` link in that HTML does not run
-- **CSRF**: The `/api` requests a browser marks as sent by another site, or by another port of the same host, are refused (NFR-SEC6). They change no data of Bitbucket or Jira, but they do change the server's: a project load or a SYNC load spends the Atlassian quota (a 429 pauses every Atlassian request of the dashboard for 10 minutes), and a SYNC load writes `sync-cache.json`
+- **CSRF**: The `/api` requests a browser marks as sent by another site, or by another port of the same host, are refused (NFR-SEC6). They change no data of Bitbucket or Jira, but they do change the server's: a selection load or a SYNC load spends the Atlassian quota (a 429 pauses every Atlassian request of the dashboard for 10 minutes), and a SYNC load writes `sync-cache.json`
 
 ### 14.3 Licensing
 - **Copyright**: François-Régis Jaunatre

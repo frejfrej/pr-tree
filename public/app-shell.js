@@ -24,10 +24,10 @@ let treeKeyHandler = () => false;
 
 // ---------------------------------------------------------- document title
 
-export function buildDocumentTitle({ project, attentionCount }) {
+export function buildDocumentTitle({ view, attentionCount }) {
     const prefix = attentionCount > 0 ? `(${attentionCount}) ` : '';
-    const projectPart = project ? `${project} · ` : '';
-    return `${prefix}${projectPart}${APP_NAME}`;
+    const viewPart = view ? `${view} · ` : '';
+    return `${prefix}${viewPart}${APP_NAME}`;
 }
 
 export function updateDocumentTitle(state) {
@@ -277,13 +277,23 @@ function isForOpenMultiSelect(target) {
     return isPageTarget(target) && Boolean(document.querySelector('.multi-select.open'));
 }
 
-// Registered in the capture phase: a key for an open multi-select reaches it
-// still open, and the component handles Escape and the arrows itself, so the
-// shell stays out of its way; the help dialog closes itself on Escape. A key
-// the shell does not use goes to the tree, under the same guards, unless the
-// drawer covers the tree.
+// A key for the open selection panel (selection-panel.js): pressed in it, its
+// button included, or with the focus nowhere while it is open. Otherwise j and
+// k would move the tree's selection out of the panel, c copy a git command for
+// the row behind it, and f, / and Escape act on the sidebar. No :has(): an
+// unsupported selector makes closest throw, which would break every key
+function isForOpenSelectionPanel(target) {
+    if (!document.querySelector('.selection-dropdown:not([hidden])')) return false;
+    return (target instanceof Element && Boolean(target.closest('.selection-panel'))) || isPageTarget(target);
+}
+
+// Registered in the capture phase: a key for an open multi-select or the open
+// selection panel reaches it still open, and the component handles Escape
+// (and the arrows) itself, so the shell stays out of its way; the help dialog
+// closes itself on Escape. A key the shell does not use goes to the tree,
+// under the same guards, unless the drawer covers the tree.
 function handleKeydown(event) {
-    if (isForOpenMultiSelect(event.target)) {
+    if (isForOpenMultiSelect(event.target) || isForOpenSelectionPanel(event.target)) {
         return;
     }
 

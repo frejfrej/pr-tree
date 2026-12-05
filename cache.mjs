@@ -13,9 +13,8 @@ const cache = new NodeCache({
 
 // Cache keys for different types of data
 const CACHE_KEYS = {
-    PROJECT_DATA: (projectName) => `project_${projectName}`,
-    SYNC_STATUSES: (projectName) => `sync_statuses_${projectName}`,
-    PROJECTS_LIST: 'projects_list',
+    SYNC_STATUSES: (selectionKey) => `sync_statuses_${selectionKey}`,
+    SELECTION_DATA: (selectionKey) => `selection_${selectionKey}`,
     REPOSITORY: (repositoryName) => `repository_${repositoryName}`,
     BOARDS: (jiraProject) => `boards_${jiraProject}`
 };
@@ -51,24 +50,10 @@ async function getOrBuild(key, build) {
     return pending;
 }
 
-/**
- * Get projects list from cache or fetch from source
- * @param {function} fetchProjects - Function to fetch projects if cache miss
- * @returns {Promise<Array>} List of projects
- */
-export async function getCachedProjects(fetchProjects) {
-    return getOrBuild(CACHE_KEYS.PROJECTS_LIST, async () => ({ data: await fetchProjects(), ttl: 300 })); // 5 minutes TTL
-}
-
-// The TTL of project data a tolerated Jira failure left with gaps (its
+// The TTL of selection data a tolerated Jira failure left with gaps (its
 // `incomplete`, project-data.mjs): short, so the next request after it retries
 // the failed part, but long enough for the SYNC load started after a page load
-const partialProjectDataTtl = 30;
-
-// The least a project entry is kept, even when a repository entry it read
-// expired during its build: the SYNC load after a page load reads the project
-// entry (index.mjs) and must still share it
-const projectDataFloorTtl = 30;
+const partialSelectionDataTtl = 30;
 
 // How long the scrum boards of a Jira project are kept: boards rarely change,
 // and a new one shows within the hour
@@ -76,8 +61,7 @@ const boardsTtl = 3600;
 
 /**
  * The entries one build reads, and the earliest expiry among the repository
- * entries it read. The project entry is capped by it; PR 2's selection entry
- * (#157) reuses it.
+ * entries it read. The selection entry is capped by it.
  * @returns {{ entries: { repository: (repositoryName: string, listPullRequests: () => Promise<object[]>) => Promise<object[]>, boards: (jiraProject: string, fetchBoards: () => Promise<{ id: number, name: string }[]>) => Promise<{ id: number, name: string }[]> }, firstRepositoryExpiry: () => number }}
  *   firstRepositoryExpiry in epoch ms, Infinity when no repository entry was read
  */
@@ -85,7 +69,7 @@ function buildEntries() {
     let firstExpiry = Infinity;
     const entries = {
         // The open pull requests of a repository, every page, shared by every
-        // project listing it and kept the default TTL. The array is the entry
+        // selection listing it and kept the default TTL. The array is the entry
         // itself: the caller never changes it
         async repository(repositoryName, listPullRequests) {
             const key = CACHE_KEYS.REPOSITORY(repositoryName);
@@ -103,38 +87,51 @@ function buildEntries() {
 }
 
 /**
- * Get project data from cache or fetch from source. The build gets the entries
- * it reads its repositories and boards through (a build that ignores them works
- * as before). The data is kept for the default TTL, or for 30 seconds when it
- * names gaps in `incomplete`, and never past the first expiry among the
- * repository entries the build read, so that its Bitbucket data is never older
- * than theirs; but never under 30 seconds, since the SYNC route reads this entry
- * and the SYNC load after a page load must still share it (#157, spec §6.1)
- * @param {string} projectName - Project identifier
- * @param {(entries: object) => Promise<Object>} fetchProjectData - Function to fetch project data if cache miss, given the entries
- * @returns {Promise<Object>} Project data
+ * Get the data of a selection from cache or build it. The build gets the entries
+ * it reads its repositories and boards through. The data is kept for the default
+ * TTL, or for 30 seconds when it names gaps in `incomplete`, and never past the
+ * first expiry among the repository entries the build read, so that its Bitbucket
+ * data is never older than theirs. There is no floor: the SYNC route reads the
+ * repository entries, not this one (spec §6.1), so an entry whose repository
+ * entry expired during its build is not kept at all (the calls sharing the build
+ * still get it).
+ * @param {string} selectionKey - the selection's key
+ * @param {(entries: object) => Promise<Object>} build - builds the selection data on a miss, given the entries
+ * @returns {Promise<Object>} Selection data
  */
-export async function getCachedProjectData(projectName, fetchProjectData) {
-    return getOrBuild(CACHE_KEYS.PROJECT_DATA(projectName), async () => {
+export async function getCachedSelectionData(selectionKey, build) {
+    return getOrBuild(CACHE_KEYS.SELECTION_DATA(selectionKey), async () => {
         const { entries, firstRepositoryExpiry } = buildEntries();
-        const data = await fetchProjectData(entries);
-        const baseTtl = data?.incomplete?.length ? partialProjectDataTtl : defaultTtl;
-        const untilRepositories = Math.max(projectDataFloorTtl, Math.floor((firstRepositoryExpiry() - Date.now()) / 1000));
+        const data = await build(entries);
+        const baseTtl = data?.incomplete?.length ? partialSelectionDataTtl : defaultTtl;
+        const untilRepositories = Math.floor((firstRepositoryExpiry() - Date.now()) / 1000);
+        if (untilRepositories < 1) return { data, keep: false };
         return { data, ttl: Math.min(baseTtl, untilRepositories) };
     });
 }
 
 /**
- * Get sync statuses (conflicts for every pull request of a project) from cache
+ * The open pull requests of a repository from the repository entry the
+ * selection builds read (the SYNC route shares them), or listed on a miss
+ * @param {string} repositoryName
+ * @param {() => Promise<object[]>} listPullRequests - lists them on a miss
+ * @returns {Promise<object[]>} The entry itself: never changed by the caller
+ */
+export async function getCachedRepository(repositoryName, listPullRequests) {
+    return buildEntries().entries.repository(repositoryName, listPullRequests);
+}
+
+/**
+ * Get sync statuses (conflicts for every pull request of a selection) from cache
  * or fetch from source. The fetch function decides the TTL: the server keeps
  * only the responses built during an Atlassian rate-limit window, until it
  * closes; the calls made while a computation runs share it either way.
- * @param {string} projectName - Project identifier
+ * @param {string} selectionKey - the selection key
  * @param {function} fetchSyncStatuses - Async function returning { data, ttl, keep } on cache miss (ttl in seconds, keep false to cache nothing)
  * @returns {Promise<Object>} Sync statuses data
  */
-export async function getCachedSyncStatuses(projectName, fetchSyncStatuses) {
-    return getOrBuild(CACHE_KEYS.SYNC_STATUSES(projectName), fetchSyncStatuses);
+export async function getCachedSyncStatuses(selectionKey, fetchSyncStatuses) {
+    return getOrBuild(CACHE_KEYS.SYNC_STATUSES(selectionKey), fetchSyncStatuses);
 }
 
 /**

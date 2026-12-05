@@ -67,12 +67,12 @@ export async function apiFetch(url, { fetch: send = (...args) => fetch(...args) 
     return checkPageBuild(response) ? null : response;
 }
 
-/** The main-pane message of a project that is not loaded because the page is stale */
-export function pageUpdatedStateText(project) {
-    return `The dashboard was updated on the server: reload the page to load ${project}.`;
+/** The main-pane message of a selection that is not loaded because the page is stale */
+export function pageUpdatedStateText(view) {
+    return `The dashboard was updated on the server: reload the page to load ${view}.`;
 }
 
-export const pageUpdatedTitle = 'The dashboard was updated on the server since this page was loaded, and this page may misread its data: reload the page. The project and the filters are kept; the SYNC statuses need loading again.';
+export const pageUpdatedTitle = 'The dashboard was updated on the server since this page was loaded, and this page may misread its data: reload the page. The selection and the filters are kept; the SYNC statuses need loading again.';
 
 /** Shows the banner button that reloads the page */
 export function showPageUpdatedIndicator() {
@@ -86,7 +86,7 @@ export function showPageUpdatedIndicator() {
     if (text) text.textContent = 'Reload: dashboard updated';
 }
 
-/** Wires the banner button: a click reloads the page, which keeps the project and the filters of the URL */
+/** Wires the banner button: a click reloads the page, which keeps the selection and the filters of the URL */
 export function initializePageUpdatedButton({ reload = () => window.location.reload() } = {}) {
     const button = document.querySelector('#pageUpdated button');
     if (button) button.addEventListener('click', () => reload());

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { setRepositoryCollapsed, setRootBranchCollapsed, setPullRequestCollapsed, handleTreeClick, captureToggleStates, restoreToggleStates, collapseStateStorageKey, parseToggleStates, storedToggleStates, storeToggleStates, pruneStoredToggleStates, onFoldChange, collapseAll } from '../public/tree-toggle.js';
+import { setRepositoryCollapsed, setRootBranchCollapsed, setPullRequestCollapsed, handleTreeClick, captureToggleStates, restoreToggleStates, collapseStateStorageKey, migrateCollapseStates, parseToggleStates, storedToggleStates, storeToggleStates, pruneStoredToggleStates, onFoldChange, collapseAll } from '../public/tree-toggle.js';
 
 // The surface of an element the helpers touch: classList, the attributes, one
 // querySelector and one closest answering the selectors of the module, hidden,
@@ -224,6 +224,8 @@ function withStorageAndTree(t, elements, entries = {}) {
     const storage = {
         writes: 0,
         map,
+        get length() { return map.size; },
+        key: index => [...map.keys()][index] ?? null,
         getItem: key => map.get(key) ?? null,
         setItem(key, value) { this.writes++; map.set(key, String(value)); },
         removeItem(key) { this.writes++; map.delete(key); }
@@ -237,9 +239,8 @@ const pullRequestRow = key => element({ classes: ['pull-request'], next: element
 const rootBranchElement = key => element({ classes: ['root-branch'], dataset: { rootBranchKey: key } });
 const repositoryElement = name => element({ classes: ['repository'], children: { '.repository-name': { textContent: name } } });
 
-test('collapseStateStorageKey: one entry per project', () => {
-    assert.equal(collapseStateStorageKey('SECOLLAB'), 'prTree.collapsed.SECOLLAB');
-    assert.notEqual(collapseStateStorageKey('A'), collapseStateStorageKey('B'));
+test('collapseStateStorageKey: one entry for every selection', () => {
+    assert.equal(collapseStateStorageKey, 'prTree.collapsed');
 });
 
 test('parseToggleStates: the three kinds of a stored entry; nothing collapsed for a missing entry, junk or another shape', () => {
@@ -256,30 +257,30 @@ test('parseToggleStates: the three kinds of a stored entry; nothing collapsed fo
 test('storeToggleStates writes what the tree has collapsed, only when it changed; nothing collapsed removes the entry', t => {
     const tree = [repositoryElement('repo-a'), rootBranchElement('repo-a:master'), pullRequestRow('repo-a/45'), pullRequestRow('repo-a/46')];
     const storage = withStorageAndTree(t, tree);
-    const key = collapseStateStorageKey('P');
+    const key = collapseStateStorageKey;
     setRootBranchCollapsed(tree[1], true);
     setPullRequestCollapsed(tree[3], true);
-    storeToggleStates('P');
+    storeToggleStates();
     assert.deepEqual(JSON.parse(storage.map.get(key)), { repositories: [], rootBranches: ['repo-a:master'], pullRequests: ['repo-a/46'] });
     assert.equal(storage.writes, 1);
     // A key move, or a click that folds and unfolds back: nothing new is written
-    storeToggleStates('P');
+    storeToggleStates();
     assert.equal(storage.writes, 1);
     setRootBranchCollapsed(tree[1], false);
     setPullRequestCollapsed(tree[3], false);
-    storeToggleStates('P');
+    storeToggleStates();
     assert.equal(storage.map.has(key), false);
 });
 
 test('storeToggleStates keeps the stored keys the tree cannot fold now: a block not rendered, a pull request stacking nothing for now (#142)', t => {
-    const key = collapseStateStorageKey('P');
+    const key = collapseStateStorageKey;
     // repo-b and repo-a:develop have no open pull request for now; repo-a/45 stacks nothing for now; repo-a/46 is rendered expanded
     const stored = JSON.stringify({ repositories: ['repo-b'], rootBranches: ['repo-a:develop'], pullRequests: ['repo-a/45', 'repo-a/46'] });
     const leaf = element({ classes: ['pull-request'], next: element({ classes: ['pull-request'] }), dataset: { id: 'repo-a/45' } });
     const tree = [repositoryElement('repo-a'), rootBranchElement('repo-a:master'), leaf, pullRequestRow('repo-a/46')];
     const storage = withStorageAndTree(t, tree, { [key]: stored });
     setRootBranchCollapsed(tree[1], true);
-    storeToggleStates('P');
+    storeToggleStates();
     assert.deepEqual(JSON.parse(storage.map.get(key)), { repositories: ['repo-b'], rootBranches: ['repo-a:develop', 'repo-a:master'], pullRequests: ['repo-a/45'] });
 });
 
@@ -307,37 +308,35 @@ test('onFoldChange: one call after the folds of a task, by any path; none for a 
     assert.equal(calls, 2);
 });
 
-test('a page load restores what was stored: the collapse survives a reload by key, in the project it was made in (#142)', t => {
+test('a page load restores what was stored: the collapse survives a reload by key (#142)', t => {
     const makeTree = () => [repositoryElement('repo-b'), rootBranchElement('repo-a:master'), rootBranchElement('repo-b:master'), pullRequestRow('repo-a/45'), pullRequestRow('repo-b/45')];
     const before = makeTree();
     withStorageAndTree(t, before);
     setRepositoryCollapsed(before[0], true);
     setRootBranchCollapsed(before[2], true);
     setPullRequestCollapsed(before[4], true);
-    storeToggleStates('P');
+    storeToggleStates();
 
     // The reload: a new tree, nothing in memory
     const after = makeTree();
     globalThis.document = fakeTree(after);
-    restoreToggleStates(storedToggleStates('P'));
+    restoreToggleStates(storedToggleStates());
     assert.deepEqual(after.map(block => block.classList.contains('collapsed')), [true, false, true, false, true]);
-    // Another project has its own entry: nothing collapsed there
-    assert.deepEqual(storedToggleStates('Q'), { repositories: [], rootBranches: [], pullRequests: [] });
 });
 
 test('pruneStoredToggleStates drops the pull requests the render no longer has, keeps those it shows expanded and every repository and branch, and removes an emptied entry', t => {
-    const key = collapseStateStorageKey('P');
+    const key = collapseStateStorageKey;
     const stored = JSON.stringify({ repositories: ['repo-a', 'gone-repo'], rootBranches: ['repo-a:release'], pullRequests: ['repo-a/45', 'repo-a/merged', '45'] });
     // repo-a/45 is rendered expanded: another tab may have folded it since this tab's render
     const storage = withStorageAndTree(t, [repositoryElement('repo-a'), rootBranchElement('repo-a:master'), pullRequestRow('repo-a/45')], { [key]: stored });
-    pruneStoredToggleStates('P');
+    pruneStoredToggleStates({ selectedRepositories: ['repo-a'], trackedRepositories: ['repo-a', 'gone-repo'] });
     // A repository or a branch shows only while it has an open pull request: absent is not gone
     assert.deepEqual(JSON.parse(storage.map.get(key)), { repositories: ['repo-a', 'gone-repo'], rootBranches: ['repo-a:release'], pullRequests: ['repo-a/45'] });
     assert.equal(storage.writes, 1);
-    pruneStoredToggleStates('P');
+    pruneStoredToggleStates({ selectedRepositories: ['repo-a'], trackedRepositories: ['repo-a', 'gone-repo'] });
     assert.equal(storage.writes, 1); // nothing more to drop: no write
     storage.map.set(key, JSON.stringify({ repositories: [], rootBranches: [], pullRequests: ['repo-a/merged'] }));
-    pruneStoredToggleStates('P');
+    pruneStoredToggleStates({ selectedRepositories: ['repo-a'], trackedRepositories: ['repo-a', 'gone-repo'] });
     assert.equal(storage.map.has(key), false);
 });
 
@@ -346,7 +345,25 @@ test('the stored state does without storage: a blocked localStorage reads as not
     const blocked = () => { throw new Error('SecurityError'); };
     globalThis.localStorage = { getItem: blocked, setItem: blocked, removeItem: blocked };
     setPullRequestCollapsed(globalThis.document.querySelectorAll('.pull-request')[0], true);
-    assert.doesNotThrow(() => storeToggleStates('P'));
-    assert.doesNotThrow(() => pruneStoredToggleStates('P'));
-    assert.deepEqual(storedToggleStates('P'), { repositories: [], rootBranches: [], pullRequests: [] });
+    assert.doesNotThrow(() => storeToggleStates());
+    assert.doesNotThrow(() => pruneStoredToggleStates({ selectedRepositories: ['repo-a'], trackedRepositories: ['repo-a', 'gone-repo'] }));
+    assert.deepEqual(storedToggleStates(), { repositories: [], rootBranches: [], pullRequests: [] });
+});
+
+test('the old entries per project are merged into the one entry at the first load, then removed', t => {
+    const { map: storage } = withStorageAndTree(t, [], {
+        'prTree.collapsed.SECOLLAB': JSON.stringify({ repositories: ['products.secollab'], rootBranches: [], pullRequests: ['products.secollab/2401'] }),
+        'prTree.collapsed.OSLC': JSON.stringify({ repositories: [], rootBranches: ['products.oslc:develop'], pullRequests: ['products.secollab/2401', 'products.oslc/1151'] })
+    });
+    migrateCollapseStates();
+    assert.deepEqual(JSON.parse(storage.get('prTree.collapsed')), { repositories: ['products.secollab'], rootBranches: ['products.oslc:develop'], pullRequests: ['products.secollab/2401', 'products.oslc/1151'] });
+    assert.deepEqual([...storage.keys()], ['prTree.collapsed']);
+});
+
+test('pruning drops the pull requests of the selected repositories not rendered and those of repositories no longer tracked; an unticked repository keeps its folds, and root branches are kept', t => {
+    const { map: storage } = withStorageAndTree(t, [pullRequestRow('repo-a/1')], {
+        'prTree.collapsed': JSON.stringify({ repositories: ['repo-b', 'Jira issues in review without a pull request'], rootBranches: ['repo-b:main', 'a-fork:main'], pullRequests: ['repo-a/1', 'repo-a/2', 'repo-b/7', 'repo-gone/3'] })
+    });
+    pruneStoredToggleStates({ selectedRepositories: ['repo-a'], trackedRepositories: ['repo-a', 'repo-b'] });
+    assert.deepEqual(JSON.parse(storage.get('prTree.collapsed')), { repositories: ['repo-b', 'Jira issues in review without a pull request'], rootBranches: ['repo-b:main', 'a-fork:main'], pullRequests: ['repo-a/1', 'repo-b/7'] });
 });

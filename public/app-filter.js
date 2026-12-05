@@ -425,7 +425,9 @@ export function evaluateOrphanedIssue(entry, filters) {
 /**
  * Applies the filters to the rendered tree and refreshes the counters. A root
  * branch or a repository left without a visible pull request is hidden; while
- * every repository is hidden, the "nothing matches" message is shown instead.
+ * every repository is hidden, the "nothing matches" message is shown instead,
+ * and with no repository rendered (a Jira-only selection), while every
+ * orphaned issue is hidden.
  * The orphaned issues section, rendered as a repository block, is walked
  * apart: its rows are evaluated by issue key, its counter refreshed, and it
  * is hidden while no row is left; the attention of its visible rows is
@@ -449,8 +451,10 @@ export function filterBranches(filters, syncStatuses = null) {
         shownRows: []
     };
 
+    let renderedRepositories = 0;
     let shownRepositories = 0;
     for (const repository of document.querySelectorAll('.repository:not(.orphaned-issues)')) {
+        renderedRepositories++;
         let repositoryTotal = 0;
         let repositoryVisible = 0;
         for (const rootBranch of repository.querySelectorAll('.root-branch')) {
@@ -476,12 +480,14 @@ export function filterBranches(filters, syncStatuses = null) {
         if (repositoryVisible > 0) shownRepositories++;
     }
 
-    // renderRepositories renders the message hidden; it takes the place of the
-    // tree while every repository is hidden
-    const noMatch = document.querySelector('.tree-no-match');
-    if (noMatch) noMatch.hidden = shownRepositories > 0;
+    const shownOrphanedIssues = filterOrphanedIssues(pass);
 
-    filterOrphanedIssues(pass);
+    // renderRepositories renders the message hidden; it takes the place of the
+    // tree while every repository is hidden, the orphaned issues left below it
+    // or not, and with no repository (a Jira-only selection) while every
+    // orphaned issue is hidden
+    const noMatch = document.querySelector('.tree-no-match');
+    if (noMatch) noMatch.hidden = renderedRepositories > 0 ? shownRepositories > 0 : shownOrphanedIssues > 0;
 
     return { attentionCount: pass.shownAttention, shownRows: pass.shownRows.filter(Boolean) };
 }
@@ -546,10 +552,11 @@ function filterPullRequest(pullRequestElement, pass) {
 // The orphaned issues section: one row per issue in review without a pull
 // request, evaluated by its key (a row the index does not know is hidden),
 // highlighted when it waits for a selected participant; the section's
-// counter is refreshed and the section hidden while no row is visible
+// counter is refreshed and the section hidden while no row is visible.
+// Returns how many rows are left visible
 function filterOrphanedIssues(pass) {
     const section = document.querySelector('.orphaned-issues');
-    if (!section) return;
+    if (!section) return 0;
     let total = 0;
     let visible = 0;
     for (const row of section.querySelectorAll('.orphaned-issue')) {
@@ -569,6 +576,7 @@ function filterOrphanedIssues(pass) {
     const counter = section.querySelector('.repo-pr-counter');
     if (counter) updateCounterDisplay(counter, visible, total, 'issue');
     setDisplay(section, visible > 0 ? '' : 'none');
+    return visible;
 }
 
 // Only touches the style when it changes, to keep style invalidation minimal

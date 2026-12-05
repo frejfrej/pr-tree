@@ -5,39 +5,42 @@ import { readStorage, writeStorage } from './local-storage.js';
 import { initializeSyncControls, resetSyncStatuses, syncStatusesLoaded, loadedSyncStatuses, syncPauseEnd, applySyncStatuses, updateSyncControls } from './app-sync.js';
 import { createMultiSelect, getMultiSelect } from './multi-select.js';
 import { handleCopyClick } from './copy-branch.js';
-import { handleTreeClick, captureToggleStates, restoreToggleStates, storedToggleStates, storeToggleStates, pruneStoredToggleStates, onFoldChange, unfoldToRow } from './tree-toggle.js';
+import { handleTreeClick, captureToggleStates, restoreToggleStates, storedToggleStates, storeToggleStates, pruneStoredToggleStates, migrateCollapseStates, onFoldChange, unfoldToRow } from './tree-toggle.js';
 import { handleTreeKey, captureFocusedRow, restoreFocusedRow, paintSelectedRow, markSelectedRow, rowOf, rowKey } from './tree-keyboard.js';
 import { initializeAppShell, updateDocumentTitle, closeSidebarDrawer, updateActiveFilterBadge, setToolbarVisible, showPartialDataIndicator } from './app-shell.js';
-import { filtersFromUrl, projectFromUrl, urlWithFilters, filtersKeptOverGaps, selectedFromUrl, urlWithSelection } from './app-url.js';
+import { filtersFromUrl, urlWithFilters, filtersKeptOverGaps, selectedFromUrl, urlWithSelection } from './app-url.js';
+import { selectionFromUrl, urlWithViewSelection, selectionKey, isEmptySelection, selectionQuery, selectionTitle, selectionPhrase } from './selection.js';
+import { createSelectionPanel } from './selection-panel.js';
 import { multiSelectFilters, defaultFilters, singleValueFilters, applyFilterRequirements, readSingleValueControls, writeSingleValueControls } from './filter-registry.js';
 import { readProjectResponse, pauseEndAfter, pausedStateText, failedDuringPauseText, showPauseIndicator } from './atlassian-pause.js';
 import { apiFetch, pageIsStale, pageUpdatedStateText, initializePageUpdatedButton } from './page-updated.js';
 
-// The projects the dropdown offers, from /api/projects
-let availableProjects = [];
-let currentProject = null;
+// The tracked repositories and Jira projects, the body of /api/tracked (the
+// mappings brought up to date by every answer with data); null until it answers
+let tracked = null;
+// The selection shown (selection.js), null when nothing is selected
+let currentSelection = null;
+// The banner control choosing the selection (selection-panel.js)
+let selectionPanel = null;
 // The filters, in the shape of defaultFilters(): what the controls show, what
 // the URL carries and what the filter pass applies
 let filters = defaultFilters();
 let currentApiResult = null;
 let reloadInterval = null;
 // The end of the server's Atlassian pause (epoch ms), 0 when none is known
-// ahead: it belongs to the server, not to a project, so it is kept across
-// project switches (see pauseEndAfter)
+// ahead: it belongs to the server, not to a selection, so it is kept across
+// selection changes (see pauseEndAfter)
 let pausedUntil = 0;
 // Just after the end of the pause, independent of the periodic checks: hides
 // the indicator and, while the checks run, checks at once
 let pauseEndTimer = null;
-// Counts the project switches: a load or a check compares it after its fetch,
-// so the answer of a fetch started before a later switch is dropped, even when
-// the switch came back to the same project (Back then Forward)
+// Counts the selection changes: a load or a check compares it after its fetch,
+// so the answer of a fetch started before a later change is dropped, even when
+// the change came back to the same selection (Back then Forward)
 let loadGeneration = 0;
-// While a project load is in flight no check is sent: it would build the same
+// While a selection load is in flight no check is sent: it would build the same
 // data again and could paint over the loading message
-let projectLoading = false;
-// Whether the first render of the current project lets a focused search box win over the URL
-// (see restoreFiltersFromUrl); kept for a check that renders it when the load got no data
-let loadPrefersTypedText = true;
+let selectionLoading = false;
 // The rows the last filter pass left displayed, in document order: where j and k go (tree-keyboard.js)
 let treeRows = [];
 // The phrases of the Jira issue links drawn under each issue (the Links
@@ -58,6 +61,13 @@ let restoringFocus = false;
 // with the focus on the page itself; after a click in the sidebar or the banner they scroll it
 let lastPointerInTree = true;
 
+const emptySelection = { repositories: [], jiraProjects: [] };
+
+// The names of the selection shown (selection.js): the title of the tab and of the
+// pause message, the phrase of the other messages ("all repositories")
+const viewTitle = () => selectionTitle(currentSelection ?? emptySelection, tracked);
+const viewPhrase = () => selectionPhrase(currentSelection ?? emptySelection, tracked);
+
 // Runs the filter pass and refreshes everything that depends on it: the
 // counters (inside filterBranches), the active-filter badge, the clear button
 // and the attention count in the tab title.
@@ -70,7 +80,7 @@ function applyFilters() {
     const focusedRow = rowOf(document.activeElement);
     if (focusedRow && focusedRow !== selectedRow) document.activeElement.blur();
     updateActiveFilterBadge(countActiveFilters(filters));
-    updateDocumentTitle({ project: currentProject, attentionCount });
+    updateDocumentTitle({ view: viewTitle(), attentionCount });
 }
 
 // The filter controls are looked up by id (filter-registry.js)
@@ -108,7 +118,7 @@ function clearFilterOptions() {
 }
 
 // Resets every filter and applies the result once.
-// The project and the loaded SYNC statuses are kept.
+// The selection and the loaded SYNC statuses are kept.
 function clearAllFilters() {
     resetFilterControls();
     handleFilterChange();
@@ -137,13 +147,24 @@ function writeSelection() {
     }
 }
 
-// A selection not written yet: a write of the URL takes it along, Back/Forward and a project switch drop it
+// A selection not written yet: a write of the URL takes it along, Back/Forward drop it
 function cancelSelectionWrite() {
     clearTimeout(selectionWriteTimer);
     selectionWriteTimer = null;
 }
 
-// The selected row after a project load or Back/Forward: in the middle of the view
+// Replaces the URL of the entry, for a name of the selection no longer tracked
+// or an old `project` parameter dropped. Safari throws past 100 updates per 30
+// seconds: the address bar then catches up at the next write
+function replaceUrl(url) {
+    try {
+        window.history.replaceState({}, '', url);
+    } catch (error) {
+        // Only the address bar lags
+    }
+}
+
+// The selected row after a selection load or Back/Forward: in the middle of the view
 function scrollToSelectedRow() {
     selectedRow?.scrollIntoView({ block: 'center' });
 }
@@ -157,12 +178,13 @@ function revealRow(row) {
     row.scrollIntoView({ block: 'center' });
 }
 
-// Writes the project, the filters (the state unless others are given) and the wanted row to
-// the URL. `replace` swaps the current history entry instead of pushing one:
-// while typing in the search box, and when the address bar catches up after a load.
+// Writes the filters (the state unless others are given) and the wanted row to
+// the URL; the parameters of the selection stay as they are. `replace` swaps
+// the current history entry instead of pushing one: while typing in the search
+// box, and when the address bar catches up after a load.
 function updateUrlWithFilters({ replace = false, filters: written = filters } = {}) {
     cancelSelectionWrite();
-    const url = urlWithSelection(urlWithFilters(new URL(window.location), { project: currentProject, filters: written }), wantedRowKey);
+    const url = urlWithSelection(urlWithFilters(new URL(window.location), { filters: written }), wantedRowKey);
 
     // Update URL without reloading the page. Safari throws past 100 updates
     // per 30 seconds: the URL then catches up on the next change
@@ -193,8 +215,8 @@ function restoreMultiSelect(id, values) {
 // while its statuses are loaded: they are fetched on demand, so a reload starts
 // at "Show all". The URL holds the trimmed query: while the user is typing the
 // box keeps its own content (a re-render must not eat a trailing space); after
-// a switch from the URL (`preferTypedText: false`: page load, Back and
-// Forward) the URL wins, unless the box holds the URL's query with extra
+// a load (`preferTypedText: false`: page load, Apply in the selection panel,
+// Back and Forward) the URL wins, unless the box holds the URL's query with extra
 // whitespace, the same filter: a query typed during a page load keeps its
 // trailing space.
 function restoreFiltersFromUrl({ preferTypedText = true } = {}) {
@@ -225,86 +247,138 @@ function initializeSingleValueFilters() {
 }
 
 
-async function loadProjects() {
+// The tracked repositories and Jira projects, then the selection the URL names,
+// with the filters it carries. Until they answer the main pane says "Loading…",
+// and Back or Forward does nothing: the URL read is the one found then. A name
+// no longer tracked, or an old `project` parameter, is dropped from the entry
+async function loadTracked() {
     try {
-        const response = await apiFetch('/api/projects');
-        if (!response) return;
-        availableProjects = await response.json();
-        const projectSelect = document.getElementById('projectSelect');
-        // Option nodes: a project name is text, never markup (NFR-SEC7)
-        projectSelect.replaceChildren(new Option('Select a project', ''), ...availableProjects.map(project => new Option(project, project)));
-        projectSelect.addEventListener('change', event => selectProject(event.target.value));
-
-        // Open the project the URL names, with the filters it carries
-        const projectName = projectFromUrl(window.location.search, availableProjects);
-        if (projectName) {
-            projectSelect.value = projectName;
-            await selectProject(projectName, { fromUrl: true });
+        const response = await apiFetch('/api/tracked');
+        if (!response) {
+            showStateMessage('fas fa-redo', pageUpdatedStateText('the tracked repositories'));
+            return;
         }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        tracked = await response.json();
     } catch (error) {
-        console.error('Error loading projects:', error);
+        console.error('Error loading the tracked repositories:', error);
+        showStateMessage('fas fa-exclamation-triangle', 'Could not load the tracked repositories. Reload the page to try again.', 'error');
+        return;
     }
+    selectionPanel.setTracked(tracked);
+    const { selection, rewrite } = selectionFromUrl(window.location.search, tracked);
+    if (rewrite) replaceUrl(urlWithViewSelection(new URL(window.location), selection, tracked));
+    await loadSelection(selection);
 }
 
-// Switches to a project, or to none with an empty name. From the dropdown the
-// filters start empty and the switch gets one history entry. From the URL
-// (page load, Back and Forward) the URL already describes the state to reach
-// and is left alone: the render restores the filters it carries, and the URL
-// wins over a focused search box (see restoreFiltersFromUrl). Without a
-// project the page is back to its initial state: the filter options and
-// selections are cleared whatever the URL says, there is nothing to restore
-// them against.
-async function selectProject(projectName, { fromUrl = false } = {}) {
-    // The SYNC statuses and the checks belong to the project being left: a
-    // check of the new project during its load could replace the loading message
+// Shows a selection: at page load, on Apply in the panel, on Back and Forward,
+// and again after a 404 (refreshTracked). The URL already describes the state
+// to reach and is left alone: the render restores the filters it carries, and
+// the URL wins over a focused search box (see restoreFiltersFromUrl). With
+// nothing selected the option lists and the controls are cleared and nothing
+// is fetched; the URL keeps its filters, which the next selection's render
+// restores (Decision 11).
+async function loadSelection(selection) {
+    // The SYNC statuses and the checks belong to the selection being left: a
+    // check of the new selection during its load could replace the loading message
     stopPeriodicChecking();
     resetSyncStatuses();
     const generation = ++loadGeneration;
-    projectLoading = false;
-    loadPrefersTypedText = !fromUrl;
-    // The row wanted belongs to the project: from the dropdown none is, the URL write drops it.
+    selectionLoading = false;
+    // The row wanted is the URL's (Apply wrote the user's last one there).
     // A refresh does not read it: the state is the user's last selection
     cancelSelectionWrite();
-    wantedRowKey = fromUrl ? selectedFromUrl(window.location.search) : null;
+    wantedRowKey = selectedFromUrl(window.location.search);
     selectedRow = null;
-    // Nothing is rendered for the project being switched to: a popstate meanwhile waits for the render
+    // Nothing is rendered for the selection being loaded: a popstate meanwhile waits for the render
     currentApiResult = null;
-    currentProject = projectName || null;
+    currentSelection = isEmptySelection(selection) ? null : selection;
+    selectionPanel.setApplied(selection);
     updateSyncControls();
-    updateDocumentTitle({ project: currentProject, attentionCount: 0 });
+    updateDocumentTitle({ view: viewTitle(), attentionCount: 0 });
     closeSidebarDrawer();
     // The refresh time and the gaps belong to the data being left
     const lastRefreshElement = document.getElementById('lastRefreshTime');
     if (lastRefreshElement) lastRefreshElement.textContent = '';
     showPartialDataIndicator();
 
-    if (!currentProject) {
+    if (!currentSelection) {
         clearFilterOptions();
         resetFilterControls();
         readFilterControls();
-        if (!fromUrl) updateUrlWithFilters();
         setToolbarVisible(false);
         showEmptyState();
         applyFilters(); // no tree to filter: refreshes the badge and the tab title
         return;
     }
 
-    if (!fromUrl) {
-        resetFilterControls();
-        readFilterControls();
-        updateUrlWithFilters();
-    }
     showLoadingState();
-    projectLoading = true;
-    const result = await fetchData(projectName);
-    // Back and Forward make quick switches easy: a late response of a load replaced since is dropped
+    selectionLoading = true;
+    const result = await fetchData(currentSelection);
+    // Back and Forward make quick changes easy: a late response of a load replaced since is dropped
     if (generation !== loadGeneration) return;
-    projectLoading = false;
-    takeAnswer(result);
-    if (result.data) renderProjectLoad(result.data);
+    selectionLoading = false;
+    if (result.notTracked) {
+        // Another load runs: of the selection the URL now gives, or a later one
+        if (await refreshTracked(currentSelection, generation)) return;
+    } else {
+        takeAnswer(result);
+        if (result.data) renderSelectionLoad(result.data);
+    }
     // A hidden tab starts them when it becomes visible again. A 503 whose
     // pause ended while it was on its way: the check is sent at once.
     if (!document.hidden && !result.stale) startPeriodicChecking(Boolean(result.pausedUntil) && !pausedUntil);
+}
+
+// Apply in the selection panel: one history entry, with the filters kept and
+// the row the user selected last (even one whose write was still waiting),
+// then the load of the selection, as from the URL
+function applySelection(selection) {
+    cancelSelectionWrite();
+    try {
+        window.history.pushState({}, '', urlWithSelection(urlWithViewSelection(new URL(window.location), selection, tracked), wantedRowKey));
+    } catch (error) {
+        // Safari's update limit: the address bar catches up at the next write
+    }
+    loadSelection(selection);
+}
+
+// A 404 "Not tracked" of a load or a check: the server's tracked set changed
+// since /api/tracked answered (tracked.json edited, the server restarted). The
+// tracked set is fetched again and the URL read against it: when it drops a
+// name, or gives another selection than the one sent (a bare URL, whose
+// "everything" shrank), that selection is loaded, the entry replaced
+// (Decision 12). Otherwise the server refuses a name it says it tracks: the
+// error message over nothing rendered, a tree shown stays, and the next check
+// tries again. Resolves true when another load runs (that one, or a later
+// selection change), false when the caller goes on.
+async function refreshTracked(sent, generation) {
+    try {
+        const response = await apiFetch('/api/tracked');
+        if (!response) {
+            // The server serves another page: its answers are not read
+            takeAnswer({ stale: true });
+            return false;
+        }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        tracked = await response.json();
+        selectionPanel.setTracked(tracked);
+    } catch (error) {
+        console.error('Error loading the tracked repositories:', error);
+    }
+    if (generation !== loadGeneration) return true;
+    const { selection, rewrite } = selectionFromUrl(window.location.search, tracked);
+    if (rewrite || selectionKey(selection) !== selectionKey(sent)) {
+        if (rewrite) replaceUrl(urlWithViewSelection(new URL(window.location), selection, tracked));
+        loadSelection(selection);
+        return true;
+    }
+    console.error(`Error fetching pull requests: the server does not track a name of ${selectionQuery(sent)}`);
+    if (!currentApiResult) {
+        setToolbarVisible(false);
+        showErrorState();
+    }
+    return false;
 }
 
 // The address bar catches up with the filters the render validated, without
@@ -316,17 +390,19 @@ function catchUpUrl() {
     updateUrlWithFilters({ replace: true, filters: written });
 }
 
-// The first render of a project: by its load, or by a later check when the
-// load got no data (a failure, or the Atlassian pause)
-function renderProjectLoad(data) {
-    renderEverything(data, { preferTypedText: loadPrefersTypedText });
+// The first render of a selection: by its load, or by a later check when the
+// load got no data (a failure, or the Atlassian pause). A load is always from
+// the URL: it wins over a focused search box (see restoreFiltersFromUrl)
+function renderSelectionLoad(data) {
+    renderEverything(data, { preferTypedText: false });
     catchUpUrl();
     scrollToSelectedRow();
 }
 
 // Takes the server's pause from an answer of a load or a check (see
-// pauseEndAfter) and, when the answer has no data and nothing is rendered,
-// paints its message: the pause while it is ahead, a failure otherwise. The
+// pauseEndAfter), and the mappings of the tracked repositories from an answer
+// with data; when the answer has no data and nothing is rendered, paints its
+// message: the pause while it is ahead, a failure otherwise. The
 // message follows the answer, the indicator the server: a failure during a
 // pause still says "Could not load", with the time of the next check. An
 // answer of a server serving another page is not read (#125): the checks
@@ -338,14 +414,20 @@ function takeAnswer(result) {
         setPause(0);
         updateSyncControls();
         if (!currentApiResult) {
-            // Nothing to restore against: the options of the project left must not be offered for this one
+            // Nothing to restore against: the options of the selection left must not be offered for this one
             clearFilterOptions();
             setToolbarVisible(false);
-            showStateMessage('fas fa-redo', pageUpdatedStateText(currentProject));
+            showStateMessage('fas fa-redo', pageUpdatedStateText(viewPhrase()));
         }
         return;
     }
     setPause(pauseEndAfter(pausedUntil, result));
+    // Every tracked repository's mapping, the selected ones or not: the panel's
+    // hints, and the tracked names the pruning of the stored folds reads
+    if (Array.isArray(result.data?.mappings)) {
+        tracked = { ...tracked, repositories: result.data.mappings };
+        selectionPanel.setTracked(tracked);
+    }
     if (result.data || currentApiResult) return;
     setToolbarVisible(false);
     // A 503 that arrived after the end of its pause is a failure: setPause dropped the end
@@ -357,20 +439,23 @@ function takeAnswer(result) {
 }
 
 // Back and Forward: the page follows the URL, never the other way round.
-// Another project (or none): switch to it, the render restores the filters
-// of that URL. Same project: the filters are restored from the URL and
-// applied, then the URL is replaced with what was kept, as a project load
+// Another selection (or none): load it, the render restores the filters of
+// that URL. Same selection: the filters are restored from the URL and
+// applied, then the URL is replaced with what was kept, as a selection load
 // does after its render (a value the options no longer offer since a refresh
 // is dropped from the entry, except in a filter a gap of the data feeds).
-// Nothing here pushes a history entry. Browsers no longer fire popstate on
-// page load.
+// Nothing here pushes a history entry; a name no longer tracked is dropped
+// from the entry. Browsers no longer fire popstate on page load.
 function handlePopState() {
     // A selection not written yet belongs to the entry left
     cancelSelectionWrite();
-    const projectName = projectFromUrl(window.location.search, availableProjects);
-    if (projectName !== currentProject) {
-        document.getElementById('projectSelect').value = projectName || '';
-        selectProject(projectName, { fromUrl: true });
+    // Before /api/tracked answers nothing is shown: loadTracked reads the URL it finds then
+    if (!tracked) return;
+    const { selection, rewrite } = selectionFromUrl(window.location.search, tracked);
+    if (rewrite) replaceUrl(urlWithViewSelection(new URL(window.location), selection, tracked));
+    // Nothing selected counts as the empty selection, '|'
+    if (selectionKey(selection) !== selectionKey(currentSelection ?? emptySelection)) {
+        loadSelection(selection);
         return;
     }
     // The row wanted is the entry's, rendered or not: the next render selects it and writes it back
@@ -385,7 +470,7 @@ function handlePopState() {
 }
 
 // Messages shown in the main pane instead of the tree. Built with DOM nodes so
-// project names never go through innerHTML.
+// repository names and Jira project keys never go through innerHTML.
 function showStateMessage(iconClass, text, modifier = '') {
     const message = document.createElement('div');
     message.className = `state-message ${modifier}`.trim();
@@ -398,21 +483,22 @@ function showStateMessage(iconClass, text, modifier = '') {
 }
 
 function showEmptyState() {
-    showStateMessage('fas fa-code-branch', 'Select a project to display its pull requests');
+    showStateMessage('fas fa-code-branch', 'Choose repositories or Jira projects to display their pull requests');
 }
 
 function showLoadingState() {
-    showStateMessage('fas fa-spinner fa-spin', `Loading ${currentProject}…`);
+    showStateMessage('fas fa-spinner fa-spin', `Loading ${viewPhrase()}…`);
 }
 
 // The checks are skipped during a pause: the next one is at its end
 function showErrorState() {
-    const text = pausedUntil ? failedDuringPauseText(currentProject, pausedUntil) : `Could not load ${currentProject}. The next automatic check will retry.`;
+    const phrase = viewPhrase();
+    const text = pausedUntil ? failedDuringPauseText(phrase, pausedUntil) : `Could not load ${phrase}. The next automatic check will retry.`;
     showStateMessage('fas fa-exclamation-triangle', text, 'error');
 }
 
 function showPausedState() {
-    showStateMessage('fas fa-hourglass-half', pausedStateText(currentProject, pausedUntil));
+    showStateMessage('fas fa-hourglass-half', pausedStateText(viewTitle(), pausedUntil));
 }
 
 // Copies the filter controls into the filters object and refreshes the
@@ -502,20 +588,20 @@ function formatRefreshTime(isoString) {
 }
 
 // The collapse state of the tree shown, kept for the next page load (#142),
-// after the user folds or unfolds. Only over the project's tree: during its
+// after the user folds or unfolds. Only over the selection's tree: during its
 // load the pane shows a message, and storing that would unfold its stored folds
 function saveCollapseState() {
-    if (currentProject && currentApiResult) storeToggleStates(currentProject);
+    if (currentSelection && currentApiResult) storeToggleStates();
 }
 
 function renderEverything(apiResult, { preferTypedText = true } = {}) {
-    if (!currentProject) {
+    if (!currentSelection) {
         return;
     }
 
     // The folds to put back: the tree's own across a refresh, the stored ones
-    // at the project's first render, which replaces a message (#142)
-    const toggleStates = currentApiResult ? captureToggleStates() : storedToggleStates(currentProject);
+    // at the selection's first render, which replaces a message (#142)
+    const toggleStates = currentApiResult ? captureToggleStates() : storedToggleStates();
     const container = document.getElementById('pull-requests');
     // The focus is lost with the rows it was in: the row is focused again after the pass
     const focusedRow = captureFocusedRow(container, document.activeElement);
@@ -527,13 +613,14 @@ function renderEverything(apiResult, { preferTypedText = true } = {}) {
     // links of the link lines, the orphaned issues' included
     const related = treeRelatedPullRequests(currentApiResult.pullRequests, currentApiResult.jiraIssuesMap);
 
-    // Create main content, with the issue links of the phrases the Links setting ticked
+    // Create main content, with the issue links of the phrases the Links setting ticked,
+    // and the no-match message whenever there is a row to filter (F4.14)
     const mainContent = renderRepositories(
         currentApiResult.pullRequests,
         currentApiResult.jiraIssuesMap,
         currentApiResult.jiraIssuesDetails,
         currentApiResult.jiraSiteName,
-        { linkPhrases: issueLinkPhrases, related }
+        { linkPhrases: issueLinkPhrases, related, hasOrphanedIssues: currentApiResult.orphanedIssues?.length > 0 }
     );
 
     // Add orphaned issues section (a repository block, filtered with the tree)
@@ -541,10 +628,16 @@ function renderEverything(apiResult, { preferTypedText = true } = {}) {
 
     // Combine content
     container.innerHTML = mainContent + orphanedIssuesHtml;
+    // Nothing open in the selection (a Jira project without an issue in review, a
+    // repository without a pull request): a message where the pane would be blank.
+    // The filters stay usable, and the message stays through their changes
+    if (currentApiResult.pullRequests.length === 0 && !(currentApiResult.orphanedIssues?.length > 0)) {
+        showStateMessage('fas fa-inbox', `No open pull request or issue in review in ${viewPhrase()}`);
+    }
 
     // Restore toggle states after rendering; the stored ones lose the keys gone from the tree
     restoreToggleStates(toggleStates);
-    pruneStoredToggleStates(currentProject);
+    pruneStoredToggleStates({ selectedRepositories: currentSelection.repositories, trackedRepositories: tracked.repositories.map(repository => repository.name) });
 
     // Re-paint the last loaded SYNC statuses (without fetching them again); the
     // filters read the statuses themselves, so the order does not matter
@@ -556,7 +649,7 @@ function renderEverything(apiResult, { preferTypedText = true } = {}) {
         const multiSelect = getMultiSelect(elementId);
         if (multiSelect) multiSelect.setOptions(filterIndex[key]);
     }
-    // The Links setting offers the phrases of this project's links; it shows the
+    // The Links setting offers the phrases of this selection's links; it shows the
     // ticked ones it offers, while the others stay stored (never written here)
     const issueLinkSelect = getMultiSelect('issueLinkSelect');
     if (issueLinkSelect) {
@@ -587,13 +680,16 @@ function renderEverything(apiResult, { preferTypedText = true } = {}) {
     showPartialDataIndicator(currentApiResult.incomplete);
 }
 
-// The answer of /api/pull-requests/:project: { data }, { pausedUntil } during
-// an Atlassian pause, { stale } from a server serving another page than this
-// one (nothing is fetched once the page is stale), {} on any other failure
-async function fetchData(project) {
+// The answer of /api/pull-requests for a selection: { data }, { pausedUntil }
+// during an Atlassian pause, { notTracked } when the server tracks a name of
+// it no longer (a 404 "Not tracked"), { stale } from a server serving another
+// page than this one (nothing is fetched once the page is stale), {} on any
+// other failure
+async function fetchData(selection) {
     try {
-        const response = await apiFetch(`/api/pull-requests/${encodeURIComponent(project)}`);
+        const response = await apiFetch(`/api/pull-requests?${selectionQuery(selection)}`);
         if (!response) return { stale: true };
+        if (response.status === 404 && (await response.json().catch(() => null))?.error === 'Not tracked') return { notTracked: true };
         const result = await readProjectResponse(response);
         if (!result.data && !result.pausedUntil) console.error(`Error fetching pull requests: HTTP ${response.status}`);
         return result;
@@ -615,7 +711,7 @@ function setPause(until) {
     if (pausedUntil) pauseEndTimer = setTimeout(endPause, pausedUntil - Date.now() + 1000);
 }
 
-// Without a project, or in a hidden tab, there is nothing to check: a tab
+// Without a selection, or in a hidden tab, there is nothing to check: a tab
 // shown again checks at once
 function endPause() {
     setPause(0);
@@ -623,13 +719,13 @@ function endPause() {
 }
 
 async function checkForUpdates() {
-    const project = currentProject;
-    if (!project) {
+    const selection = currentSelection;
+    if (!selection) {
         return;
     }
     // During the pause the server answers 503 or the data already shown; the check at its end takes over.
     // During a load, the load answers.
-    if (Date.now() < pausedUntil || projectLoading) {
+    if (Date.now() < pausedUntil || selectionLoading) {
         return;
     }
     const generation = loadGeneration;
@@ -642,9 +738,14 @@ async function checkForUpdates() {
     }
     if (refreshIcon) refreshIcon.classList.add('checking');
     try {
-        const result = await fetchData(project);
-        // A project switched to during the check has its own load: the late response is dropped
+        const result = await fetchData(selection);
+        // A selection changed to during the check has its own load: the late response is dropped
         if (generation !== loadGeneration) return;
+        // Not awaited: the refresh icon stops now, and the checks go on (a 404 again runs it again)
+        if (result.notTracked) {
+            refreshTracked(selection, generation);
+            return;
+        }
         // The tree, if any, stays on an answer without data
         takeAnswer(result);
         const newData = result.data;
@@ -658,7 +759,7 @@ async function checkForUpdates() {
 
         // Nothing displayed yet because the load got no data: this is the load's render
         if (!currentApiResult) {
-            renderProjectLoad(newData);
+            renderSelectionLoad(newData);
         } else if (newData.dataHash !== currentApiResult.dataHash) {
             console.log('Data has changed. Updating...');
             // The URL is left alone: a value this data no longer offers is
@@ -698,7 +799,7 @@ document.addEventListener('visibilitychange', function() {
     if (document.hidden) {
         stopPeriodicChecking();
     } else {
-        if (currentProject) {
+        if (currentSelection) {
             startPeriodicChecking(true);
         }
     }
@@ -710,16 +811,16 @@ function initializeMultiSelects() {
     createMultiSelect('issueLinkSelect', { emptyText: 'None', onChange: handleIssueLinkChange });
 }
 
-// A change of the Links setting: the phrases ticked, plus those of the
-// selection this project does not offer (issue-links.js), stored, then the
+// A change of the Links setting: the phrases ticked, plus those stored before
+// that the selection shown does not offer (issue-links.js), stored, then the
 // tree rendered again with the same data, as a refresh with new data does:
-// folds, selection, focus, filters and SYNC badges kept; no fetch, the URL
+// folds, selected row, focus, filters and SYNC badges kept; no fetch, the URL
 // and the history untouched
 function handleIssueLinkChange(ticked) {
     const offered = getMultiSelect('issueLinkSelect').options.map(option => option.value);
     issueLinkPhrases = mergeIssueLinkPhrases(ticked, issueLinkPhrases, offered);
     writeStorage(issueLinkStorageKey, JSON.stringify(issueLinkPhrases));
-    if (currentProject && currentApiResult) renderEverything(currentApiResult);
+    if (currentSelection && currentApiResult) renderEverything(currentApiResult);
 }
 
 // Update the DOMContentLoaded event listener
@@ -731,8 +832,11 @@ document.addEventListener('DOMContentLoaded', function() {
     initializePageUpdatedButton();
     initializeMultiSelects();
     initializeTextFilter();
-    showEmptyState();
-    loadProjects();
+    selectionPanel = createSelectionPanel(document.getElementById('selectionPanel'), { onApply: applySelection });
+    // Not the empty state: it would flash on every bare URL, which shows everything
+    showStateMessage('fas fa-spinner fa-spin', 'Loading…');
+    migrateCollapseStates();
+    loadTracked();
     initializePopovers({ isShown: row => treeRows.includes(row), reveal: revealRow });
     const treePane = document.getElementById('pull-requests');
     // The pane's one click listener: a copy button copies, anything else may toggle a block
@@ -749,7 +853,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }, true);
     initializeSingleValueFilters();
     initializeSyncControls({
-        getProject: () => currentProject,
+        getRepositories: () => currentSelection?.repositories ?? [],
         getSyncFilter: () => filters.sync,
         onLoadEnd: handleSyncLoadEnd
     });

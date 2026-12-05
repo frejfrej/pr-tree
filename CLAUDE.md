@@ -4,7 +4,7 @@ What the code cannot tell: where things are, how to work on them, the convention
 
 ## Project
 
-**Bitbucket Pull-Requests Tree** is a localhost dashboard of the open Bitbucket pull requests of a project, as a tree of stacked pull requests per repository, with their Jira issues, sprints, fix versions, epics and stories, reviewers, commit counts and conflicts (SYNC), the Jira issues in review without a pull request, and filters over all of it. Single user, developer workstation, not meant for production.
+**Bitbucket Pull-Requests Tree** is a localhost dashboard of the open Bitbucket pull requests of the repositories selected, among those tracked, as a tree of stacked pull requests per repository, with their Jira issues, sprints, fix versions, epics and stories, reviewers, commit counts and conflicts (SYNC), the Jira issues in review without a pull request, and filters over all of it. Single user, developer workstation, not meant for production.
 
 - **Backend**: Node.js 20.11 or later (22.5 for `npm run test:coverage`), ES modules (`.mjs`), Express 5, node-cache, the built-in `fetch`; `config.js` and `projects.js` are CommonJS
 - **Frontend**: vanilla ES modules in `public/`, no framework, no build step; Font Awesome and Marked.js (the help modal renders README.md) vendored in `public/vendor/`, so the page loads nothing from another origin (server.test.mjs checks it)
@@ -20,15 +20,17 @@ security-headers.mjs   Content-Security-Policy, nosniff, no Referer, on every an
 log-file.mjs           A log file: each line appended at once, rotated at 10 MB, never crashing the server
 page-build.mjs         Hash of the files of public/ at start-up, sent in the X-Page-Build header of every /api answer
 atlassian-fetch.mjs    Wrapper of every Atlassian request: the 10-minute pause after a 429, failure messages
-project-data.mjs       Bitbucket and Jira fetchers, the /api/pull-requests/:project response
-project-assembly.mjs   Pure post-processing of a project's data, shared with the fixture generator
-sync-statuses.mjs      SYNC computation of a project (diffstats, patches, limiter, sync-cache.json)
+project-data.mjs       Bitbucket and Jira fetchers, the /api/pull-requests response of a selection
+project-assembly.mjs   Pure post-processing of a selection's data, shared with the fixture generator
+sync-statuses.mjs      SYNC computation of a selection (diffstats, patches, limiter, sync-cache.json)
 conflicts.mjs          Pure conflict rule from the patches of both sides; conflictRuleVersion
 sync-cache.mjs         Conflict results on disk (sync-cache.json), keyed by rule version
-cache.mjs              node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause, the repository and boards entries a build reads, the project entry capped by them
-limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts)
+cache.mjs              node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause, the repository and boards entries a build reads, the selection entry capped by them
+limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts, the repository listings of a selection)
 config.js.default      Template of config.js (git-ignored, credentials); its comments say which token goes where
-projects.js            Projects: repositories, Jira projects, regex of the issue keys in pull-request titles
+projects.js            Projects: repositories, Jira projects; read once, to write tracked.json when it is missing (PR 3 removes it)
+tracked.mjs            tracked.json: the tracked sets read at start, the mappings grown by the builds, the names a request may carry
+durable-file.mjs       A file replaced durably (fsync, rename), shared by sync-cache.mjs and tracked.mjs
 fixtures/generate.mjs  Deterministic data modelled on the real projects (volumes, the 24-deep SECOLLAB stack)
 fixtures/index.mjs     Fixture-mode options, config replacement, data source
 public/index.html      App shell: banner, filter sidebar, tree pane, help modal
@@ -38,19 +40,21 @@ public/app.js          State, data loading, URL and history, periodic refresh, w
 public/app-render.js   The tree and the orphaned issues as HTML strings (pure), popovers
 public/app-filter.js   Filter index, pure evaluation, the single-pass filter walk and counters
 public/app-sync.js     SYNC statuses: on-demand load, badges, SYNC controls
-public/app-url.js      Project and filters as URL parameters (pure)
+public/app-url.js      The filters and the selected row as URL parameters (pure); the selection's parameters are selection.js's
 public/page-updated.js apiFetch, the one way to /api: a tab whose server serves another page reads no more answers; banner reload button
 public/page-build-header.mjs   The X-Page-Build header name, shared with page-build.mjs
-public/atlassian-pause.js      The Atlassian pause on the page: 503 of a project load, pause end, banner indicator
+public/atlassian-pause.js      The Atlassian pause on the page: 503 of a selection load, pause end, banner indicator
 public/app-shell.js    Banner, sidebar, theme, help, keyboard shortcuts, tab title
 public/filter-registry.js      The five multi-select filters (key, element, URL parameter) and the single-value ones (Work, Hide drafts, SYNC: default, URL form, control property), defaultFilters()
 public/issue-links.js        The Jira issue links shown under an issue: the rule (ticked phrases, done never), the options of the Links setting, its stored selection and default
 public/pull-request-status.js  Status band, reviewers and SYNC key of a pull request, for render and index alike
 public/pull-request-key.mjs    Keys naming the repository: pull request "repository/id", root branch "repository:branch" (.mjs: the server imports it)
 public/copy-branch.js  The branch actions of a pull request: copy the branch name, copy `git fetch` + `git switch` + `git pull --ff-only --no-rebase`, quoted for POSIX shells and PowerShell alike (feedback, status region), the Sourcetree link
-public/tree-toggle.js  Collapse/expand, the tree pane's one click handler, toggle states across re-renders and, per project in localStorage, across reloads
+public/tree-toggle.js  Collapse/expand, the tree pane's one click handler, toggle states across re-renders and, in one localStorage entry, across reloads
 public/local-storage.js        localStorage read and written without throwing (theme, sidebar, collapse state)
 public/tree-keyboard.js        The tree keys (arrows, j, k, o, i, c, b, Enter, Space, x) over the rows of the last filter pass (branch headers included), the selected row, focus kept across re-renders
+public/selection.js    The selection of the view: URL forms, linked ticks, names (pure)
+public/selection-panel.js      The banner panel choosing the repositories and Jira projects (draft, Apply, Cancel)
 public/multi-select.js Multi-select dropdown component (builds its own markup)
 public/counter-utils.js        filtered/total counter display
 public/escape-html.js  The one HTML escape of the page (tree, orphaned issues, filter options)
@@ -66,15 +70,15 @@ PRD.md                 Product requirements (F1-F9 features, F4.x filters, NFRs)
 ## Workflows
 
 ### Setup
-`npm ci` (never `npm install`), copy `config.js.default` to `config.js` and fill it in (Bitbucket: the account e-mail and a scoped API token; Jira: the e-mail and an unscoped API token; app passwords are gone), edit `projects.js`, `npm start`, open http://localhost:3000.
+`npm ci` (never `npm install`), copy `config.js.default` to `config.js` and fill it in (Bitbucket: the account e-mail and a scoped API token; Jira: the e-mail and an unscoped API token; app passwords are gone), `npm start` (`tracked.json` is written at the first start from `projects.js`: edit it, then restart, to add or remove a repository or a Jira project), open http://localhost:3000.
 
 ### Without Atlassian access
-`npm run start:fixtures` (or `node index.mjs --fixtures`) serves both projects from generated data, no config.js needed; `--fixture-scale=3` multiplies the volumes, `--fixture-chain-depth=8` shortens the deepest stack (default 24). SECOLLAB in fixture mode has the volumes and tree shape of the real project: use it for UI work and performance checks.
+`npm run start:fixtures` (or `node index.mjs --fixtures`) serves the six tracked repositories and three Jira projects from generated data, no config.js needed, and reads and writes no tracked.json; `--fixture-scale=3` multiplies the volumes, `--fixture-chain-depth=8` shortens the deepest stack (default 24). The SECOLLAB selection (`?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN`) has the volumes and tree shape of the real project: use it for UI work and performance checks.
 
 ### Tests
 - `npm test`: every `test/*.test.mjs`. The server modules take `fetch`, the clock and the logs as parameters, so they are tested against fakes answering by URL (`project-data`, `sync-statuses`, `atlassian-fetch`); the frontend modules are pure or tested on fake elements; `server.test.mjs` starts the fixture server on `PORT=0` and checks what it serves; `copy-branch-shells.test.mjs` pastes the copied `git fetch`/`git switch` command in every shell installed (sh, bash, zsh, dash, fish, PowerShell; on Windows, Windows PowerShell 5.1 and Git Bash) against a temporary repository, and reports the missing shells as skipped: run it on Windows after changing `switchCommand`.
 - `npm run test:coverage`: the same with coverage. The include patterns are listed in package.json (a `--require` preload in `NODE_OPTIONS` would show up otherwise), so a new source directory needs a pattern there. A file no test loads (`public/app.js`) is absent from the table, not at 0%. `index.mjs` is covered through the spawned fixture server, which exits normally on SIGTERM so V8 writes its coverage.
-- Performance: fixture server, SECOLLAB, time a filter change in the browser console (`performance.now()` around a multi-select checkbox `.click()`); a pass stays around a millisecond.
+- Performance: fixture server, the SECOLLAB selection's URL (above), time a filter change in the browser console (`performance.now()` around a multi-select checkbox `.click()`); a pass stays around a millisecond.
 - UI: manual, in the browser, in both themes; test every filter after a change to the filters.
 
 ### Release
@@ -82,10 +86,10 @@ Bump `version` and `releaseDate` in package.json (the UI shows them through `/ap
 
 ## Common tasks
 
-**Add a project or a repository**: `projects.js` only, then restart.
+**Add a repository or a Jira project**: edit `tracked.json`, restart (the admin page comes with PR 3).
 
 **Add a multi-select filter**:
-1. The data in the `/api/pull-requests/:project` response: project-data.mjs, project-assembly.mjs, and the fixture generator
+1. The data in the `/api/pull-requests` response: project-data.mjs, project-assembly.mjs, and the fixture generator
 2. One row `{ key, elementId, urlParam }` in `multiSelectFilters` (filter-registry.js): the state, the URL parameter, the control wiring, the restore from the URL and the active-filter count follow
 3. An empty `<div class="multi-select" id="<elementId>">` in index.html with its visible label in an element with the id `<elementId>Label`
 4. In `buildFilterIndex` (app-filter.js): the option list under `key` (`{ value, label }[]`, display order) and the set of values under `key` on each pull-request entry and each orphaned-issue entry; `matchesIssueFilters` does the rest
@@ -114,16 +118,16 @@ Bump `version` and `releaseDate` in package.json (the UI shows them through `/ap
 ## Pitfalls (each one happened)
 
 1. **Security**: only `public/` and `README.md` (its own route) are served; never mount a static middleware on the project directory, it served config.js, the logs and the sources before 2.5.2 (server.test.mjs checks it). `sync-cache.json` and the logs are git-ignored. The server listens on 127.0.0.1 and ::1 (`PR_TREE_HOST` opens it) and `request-guard.mjs`, first in the chain, refuses unknown `Host` names and cross-site `/api` requests (3.1.0); a new route needs nothing, but never put a middleware before it.
-2. **Untrusted text**: anyone with Jira write access can put `<script>` in a summary. app-render.js and multi-select.js escape every Bitbucket and Jira text they interpolate with the one `escapeHtml` (`public/escape-html.js`), the issue popover uses `textContent`, the main-pane messages and the project options are DOM nodes; keep it that way, never put such a text, nor a project name, through `innerHTML` (NFR-SEC7). The only HTML shown as HTML is Bitbucket's rendered pull-request title and description in the popover, safe only as far as Bitbucket's renderer is, and README.md in the help.
+2. **Untrusted text**: anyone with Jira write access can put `<script>` in a summary. app-render.js and multi-select.js escape every Bitbucket and Jira text they interpolate with the one `escapeHtml` (`public/escape-html.js`), the issue popover uses `textContent`, the main-pane messages and the selection panel's options are DOM nodes, their names through `textContent` (selection-panel.js); keep it that way, never put such a text, nor a repository or Jira project name, through `innerHTML` (NFR-SEC7). The only HTML shown as HTML is Bitbucket's rendered pull-request title and description in the popover, safe only as far as Bitbucket's renderer is, and README.md in the help.
 3. **Rate limits**: every Atlassian request goes through `atlassianFetch` (index.mjs). After any 429 from Bitbucket or Jira nothing is sent for 10 minutes after the last 429, every cache TTL is raised to cover the pause, responses built meanwhile carry `rateLimited: true`, and an uncached endpoint answers 503. A fetcher that tolerates failures must still rethrow a `RateLimitError` (`rethrowRateLimit` in project-data.mjs), or a response missing its parents, sprints or counts is cached for the whole pause. A tolerated non-429 Jira failure records its part in the build's `gaps` (the response's `incomplete`): cache.mjs then keeps the response 30 seconds, and the page shows "Partial data" and keeps the URL values of the filters a gap feeds (`filtersKeptOverGaps`; 3.0.0, #91).
 4. **Jira search paging**: `/rest/api/3/search/jql` has no `total` and ignores `startAt`; page with `nextPageToken` until `isLast` (`searchIssuePages`). Reading `total` truncated sprints to 100 issues and the orphaned issues to 50 before 2.7.2.
 5. **Deep stacks**: SECOLLAB has a 24-deep stack of pull requests. Anything recursive over the tree visits each pull request once; never re-select descendants (`querySelectorAll('.pull-request')`) inside a recursion: a pull request at depth d was visited 2^d times, 16 million visits per filter change.
 6. **The filter pass reads nothing from the DOM**: the status band, the reviewers and the SYNC key come from pull-request-status.js through the index; attention is `computeAttention` on the index entry, never a rendered style. The render and the index call the same functions so the band painted and the band filtered on cannot diverge.
 7. **Conflicts**: never merge file contents on the event loop (a 30,000-line lock file blocked every request for five minutes, 2.7.0); conflicts come from the patches of both sides. Results live in `sync-cache.json` for good, so a change to `parseUnifiedDiff`, `conflictingFiles`, `decideFromDiffstat` (conflicts.mjs) or to `computeConflicts`, `checkPatch`, the diffstat mapping or `maxFilesToCheck` (sync-statuses.mjs) that can change a decision must bump `conflictRuleVersion`; the old entries are then never read and are dropped at the next write. Check a rule change against `git merge-file` or `git merge-tree` on generated cases. Known approximations are listed in the header of conflicts.mjs.
-8. **SYNC is on demand only**: `/api/sync-statuses/:project` is called by the load button, never automatically; the response is not cached outside a rate-limit pause (#49); only complete and over-limit results are stored in sync-cache.json (a failure, or a result partial after a failure, is retried at the next load). On a page load the SYNC filter is not restored from the URL (no statuses yet); every other filter is.
-9. **Late responses**: `selectProject` and `checkForUpdates` capture the project before their fetch and drop a response for a project no longer selected; `loadSyncStatuses` compares the generation `resetSyncStatuses` bumps. Any new fetch that paints something must do the same (Back/Forward make quick switches easy), and go through `apiFetch` (`public/page-updated.js`), never `fetch`: a tab left open across an upgrade must not render answers its code no longer reads (#125).
-10. **History**: the page follows the URL, never the other way round. A filter change pushes one entry, typing in the search box replaces it, a manual project switch pushes once, a load or Back/Forward replaces the URL after the render with the filters kept; nothing in the Back/Forward path pushes. `restoreFiltersFromUrl` is the only path from the URL to the filters and their controls. The selected row (`selected=`) is not a filter: `selectProject` from the URL and `handlePopState` read it, a refresh never does; only a selection by the user writes it (replacing the entry, 250 ms after the keys rest); a manual project switch drops it.
-11. **Grouping**: the tree groups pull requests per repository, then by destination branch (`pullRequestsByDestination` in app-render.js); the API sends each pull request once. Two repositories sharing a branch name (`master`) used to show each other's pull requests. Bitbucket numbers pull requests per repository: a pull request is known by `pullRequestKey`, "destination repository/id" (`public/pull-request-key.mjs`, imported by the server and the page), never by its id alone (`jiraIssuesMap`, the filter index, the `data-id` of a row); a root branch's collapse state is kept by `data-root-branch-key`, `rootBranchKey`, "repository:branch" (same module; git forbids `:` in a branch name) (#103); two fixture repositories per project share ids so fixture mode shows it (3.1.0, #99).
+8. **SYNC is on demand only**: `/api/sync-statuses?repository=…` is called by the load button, never automatically; the response is not cached outside a rate-limit pause (#49); only complete and over-limit results are stored in sync-cache.json (a failure, or a result partial after a failure, is retried at the next load). On a page load the SYNC filter is not restored from the URL (no statuses yet); every other filter is.
+9. **Late responses**: a load and a check compare `loadGeneration`, bumped by every selection change, and drop a late answer; `loadSyncStatuses` compares the generation `resetSyncStatuses` bumps. Any new fetch that paints something must do the same (Back/Forward make quick switches easy), and go through `apiFetch` (`public/page-updated.js`), never `fetch`: a tab left open across an upgrade must not render answers its code no longer reads (#125).
+10. **History**: the page follows the URL, never the other way round. A filter change pushes one entry, typing in the search box replaces it, a selection change (Apply) pushes once, keeping the filters and `selected=`; a name no longer tracked is dropped from the URL by a replace, the one write of the URL a check can make (#157), a load or Back/Forward replaces the URL after the render with the filters kept; nothing in the Back/Forward path pushes. `restoreFiltersFromUrl` is the only path from the URL to the filters and their controls. The selected row (`selected=`) is not a filter: `loadSelection` from the URL and `handlePopState` read it, a refresh never does; only a selection by the user writes it (replacing the entry, 250 ms after the keys rest).
+11. **Grouping**: the tree groups pull requests per repository, then by destination branch (`pullRequestsByDestination` in app-render.js); the API sends each pull request once. Two repositories sharing a branch name (`master`) used to show each other's pull requests. Bitbucket numbers pull requests per repository: a pull request is known by `pullRequestKey`, "destination repository/id" (`public/pull-request-key.mjs`, imported by the server and the page), never by its id alone (`jiraIssuesMap`, the filter index, the `data-id` of a row); a root branch's collapse state is kept by `data-root-branch-key`, `rootBranchKey`, "repository:branch" (same module; git forbids `:` in a branch name) (#103); two fixture repositories of a selection share ids so fixture mode shows it (3.1.0, #99).
 12. **Jira hierarchy**: only `issueLevel`, `epicOf` and `storyOf` (app-filter.js) read `issuetype` and `parent`; a sub-task reaches its epic through its parent story. Parent-only issues have no status; a parent that is itself an orphaned issue is looked up among the orphaned issues, not in `jiraIssuesDetails`.
 13. **Orphaned issues section**: a `.repository.orphaned-issues` block so the toggles apply, skipped by the repository loop of the filter walk; its rows are `.orphaned-issue`, never `.pull-request`.
 14. **Module boundaries**: app-render.js knows no filter state; app-sync.js never imports app.js (it gets accessors), so there is no circular import; nothing is put on `window`, the tree has no inline handler (one listener on the pane: `handleCopyClick`, then `handleTreeClick`). The Content-Security-Policy (security-headers.mjs, 3.1.0) blocks any inline script, `on…=` attribute, `<style>` element, `javascript:` URL, eval, and any script, stylesheet or font from another origin: put a script in a file, a style in styles.css (classes, or `element.style`; `style=` attributes are allowed only for Bitbucket's rendered HTML); server.test.mjs scans the page and the scripts for the common cases, not for every way to break it. The theme bootstrap (theme-bootstrap.js) copies app-shell.js's storage keys; app-shell.test.mjs checks them.

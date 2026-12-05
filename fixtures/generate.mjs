@@ -1,12 +1,19 @@
 /**
- * Deterministic fixture data for the two configured projects.
+ * Deterministic fixture data for the tracked repositories and Jira projects.
  *
  * Volumes, repository names, Jira project keys, branch naming, stacked
  * pull-request chains, sprints and fix versions are modelled on the real
  * SECOLLAB and OSLC projects (September 2026 access logs). Standard issues
  * belong to epics and sub-tasks to stories, as in Jira Cloud. People are
- * fictional. The same repository always yields the same pull requests, so
- * a repository shared by two projects (products.web.oslc) is consistent.
+ * fictional.
+ *
+ * One world is generated per scale and chain depth (fixtureWorld): every
+ * tracked repository's pull requests, the orphaned issues of each Jira
+ * project, the issue links over all their issues, the issues of each sprint
+ * in each Jira project, each from a random stream of its own. A selection of
+ * repositories and Jira projects is a slice of that world
+ * (generateSelectionData): a repository has the same pull requests, an issue
+ * the same links and a sprint the same issues in every selection showing them.
  *
  * Everything is generated from a seeded PRNG: the output is stable across
  * runs, which keeps the dataHash stable and the smart reload quiet. The
@@ -15,7 +22,7 @@
  */
 
 import crypto from 'crypto';
-import { createJiraIssuesMap, missingParentKeys, assembleProjectData } from '../project-assembly.mjs';
+import { createJiraIssuesMap, missingParentKeys, assembleProjectData, issueKeyRegex } from '../project-assembly.mjs';
 
 export const workspace = 'sodius';
 export const jiraSiteName = 'sodiuswillert';
@@ -38,6 +45,26 @@ const repositoryJiraProjects = {
     'products.web.oslc': [['PRDOSLC', 3], ['WEBCMN', 1]],
     'products.web.common': [['WEBCMN', 1]],
     'products.oslc': [['PRDOSLC', 1]]
+};
+
+// The tracked set of fixture mode: the repositories above and the Jira
+// projects their branches refer to
+export const trackedRepositories = Object.keys(repositoryVolumes).sort();
+export const trackedJiraProjects = ['PRDOSLC', 'SECOLLAB', 'WEBCMN'];
+
+/** The Jira projects each tracked repository's pull requests refer to, sorted, by repository */
+export function fixtureMappings() {
+    return Object.fromEntries(trackedRepositories.map(name => [name, repositoryJiraProjects[name].map(([key]) => key).sort()]));
+}
+
+// The selections of the two former projects of projects.js, and everything tracked
+export const fixtureSelections = {
+    everything: { repositories: [...trackedRepositories], jiraProjects: [...trackedJiraProjects] },
+    SECOLLAB: {
+        repositories: ['products.secollab', 'products.secollab.client', 'products.secollab.packaging', 'products.web.oslc'],
+        jiraProjects: ['PRDOSLC', 'SECOLLAB', 'WEBCMN']
+    },
+    OSLC: { repositories: ['products.oslc', 'products.web.common', 'products.web.oslc'], jiraProjects: ['PRDOSLC', 'WEBCMN'] }
 };
 
 const repositoryRootBranches = {
@@ -80,8 +107,8 @@ const issuePartners = {
     'products.web.common': 'products.web.oslc'
 };
 
-// Active sprints: the same boards serve both projects, so both projects
-// see the same sprints with different issue counts (as in the real logs)
+// Active sprints, each on the board of a Jira project (project): a selection
+// sees the sprints of its Jira projects' boards
 export const sprintDefinitions = [
     { id: 100, name: 'Foundation Sprint 12', project: 'WEBCMN' },
     { id: 5240, name: 'SECollab Sprint 142', project: 'SECOLLAB' },
@@ -92,12 +119,22 @@ export const sprintDefinitions = [
     { id: 5307, name: 'OSLCATL Sprint 89', project: 'PRDOSLC' }
 ];
 
+// The issues of each sprint by Jira project, read off the real SECOLLAB and
+// OSLC counts (a sprint holds issues of other Jira projects than its board's):
+// a selection sees, in each of its sprints, the issues of its Jira projects
 const sprintIssueCounts = {
-    SECOLLAB: { 100: 3, 5240: 100, 5241: 61, 2731: 100, 5341: 7, 5308: 96, 5307: 0 },
-    OSLC: { 100: 0, 5240: 4, 5241: 2, 2731: 1, 5341: 0, 5308: 96, 5307: 0 }
+    100: { SECOLLAB: 3, PRDOSLC: 0, WEBCMN: 0 },
+    5240: { SECOLLAB: 96, PRDOSLC: 2, WEBCMN: 2 },
+    5241: { SECOLLAB: 59, PRDOSLC: 1, WEBCMN: 1 },
+    2731: { SECOLLAB: 99, PRDOSLC: 0, WEBCMN: 1 },
+    5341: { SECOLLAB: 7, PRDOSLC: 0, WEBCMN: 0 },
+    5308: { SECOLLAB: 0, PRDOSLC: 90, WEBCMN: 6 },
+    5307: { SECOLLAB: 0, PRDOSLC: 0, WEBCMN: 0 }
 };
 
-const orphanedIssueCounts = { SECOLLAB: 13, OSLC: 0 };
+// The issues in review without a pull request, by Jira project: the real
+// SECOLLAB had 13, the real OSLC (PRDOSLC, WEBCMN) none
+const orphanedIssueCounts = { SECOLLAB: 13 };
 
 const fixVersionsByProject = {
     SECOLLAB: [
@@ -308,9 +345,9 @@ function issueSummary(random, project) {
         : `${capitalised}: ${pick(random, improvements)}`;
 }
 
-// Issue numbers: each generation (a repository, or the project-level sprint
-// fillers and orphans) owns a block of 1000 numbers per Jira project, so keys
-// never collide and every call yields the same keys
+// Issue numbers: each generation (a repository, the orphaned issues: block 9,
+// the sprint fillers: block 10) owns a block of 1000 numbers per Jira
+// project, so keys never collide and every call yields the same keys
 const issueNumberBase = { SECOLLAB: 4800, PRDOSLC: 1320, WEBCMN: 610, WEBOSLC: 240 };
 function createIssueNumbering(block) {
     const counters = new Map();
@@ -745,7 +782,7 @@ export function generateRepository(repoName, { scale = 1, chainDepth = deepChain
     return { repository, pullRequests, issues, parentIssues };
 }
 
-// ------------------------------------------------------------------ project
+// -------------------------------------------------------------------- world
 
 const repositoryCache = new Map();
 function repositoryData(repoName, options) {
@@ -756,92 +793,168 @@ function repositoryData(repoName, options) {
     return repositoryCache.get(cacheKey);
 }
 
+// The issue keys the server reads: those of the tracked Jira projects
+const trackedIssueKeys = issueKeyRegex(trackedJiraProjects);
+
+const worldCache = new Map();
+
 /**
- * Builds the /api/pull-requests/:project response for a project, in the exact
- * shape produced by buildProjectData() in project-data.mjs, through the same
- * assembleProjectData.
+ * Everything tracked, generated once per scale and chain depth: each
+ * repository's pull requests (repositoryData, seeded by its name), the
+ * issues known (epics, the issues of the pull requests, their parents, the
+ * stories made for orphaned sub-tasks), the details of every issue a pull
+ * request names, with its links, the orphaned issues and the sprint issues
+ * by Jira project. A selection takes its parts (generateSelectionData).
+ * @returns {{ pullRequestsByRepository: Map<string, object[]>, knownIssues: Map<string, object>, issueDetails: Map<string, object>, orphanedIssuesByJiraProject: Map<string, object[]>, sprintIssuesBySprint: Map<number, Map<string, string[]>> }}
  */
-export function generateProjectData(projectName, projectConfig, { scale = 1, chainDepth = deepChain.depth } = {}) {
-    const random = createRandom(`project-${projectName}-${scale}`);
-    const nextIssueNumber = createIssueNumbering(9);
-    const pullRequests = [];
+export function fixtureWorld({ scale = 1, chainDepth = deepChain.depth } = {}) {
+    const cacheKey = `${scale}@${chainDepth}`;
+    if (!worldCache.has(cacheKey)) {
+        worldCache.set(cacheKey, generateWorld({ scale, chainDepth }));
+    }
+    return worldCache.get(cacheKey);
+}
+
+function generateWorld({ scale, chainDepth }) {
+    const pullRequestsByRepository = new Map();
     const knownIssues = new Map();
     for (const epic of Object.values(epicIssues).flat()) {
         knownIssues.set(epic.key, epic);
     }
-    for (const repoName of projectConfig.repositories) {
+    for (const repoName of trackedRepositories) {
         const data = repositoryData(repoName, { scale, chainDepth });
-        pullRequests.push(...data.pullRequests);
+        pullRequestsByRepository.set(repoName, data.pullRequests);
         for (const issue of [...data.issues, ...data.parentIssues]) {
             knownIssues.set(issue.key, issue);
         }
     }
 
-    // Same extraction as the server: only keys matching the project regex count
-    const jiraIssuesMap = createJiraIssuesMap(pullRequests, projectConfig.jiraRegex);
-    const allJiraIssues = [...jiraIssuesMap.values()].flat();
-
-    // Issue details only for the configured Jira projects (the JQL filters on project)
-    const jiraIssuesDetails = [];
-    const seen = new Set();
-    for (const key of allJiraIssues) {
-        const issue = knownIssues.get(key);
-        if (issue && !seen.has(key) && projectConfig.jiraProjects.includes(key.split('-')[0])) {
-            seen.add(key);
-            jiraIssuesDetails.push(structuredClone(issue));
+    // Same extraction as the server; the details are copies, which the links
+    // below change, and which a selection copies again
+    const jiraIssuesMap = createJiraIssuesMap([...pullRequestsByRepository.values()].flat(), trackedIssueKeys);
+    const issueDetails = new Map();
+    for (const key of [...jiraIssuesMap.values()].flat()) {
+        if (!issueDetails.has(key) && knownIssues.has(key)) {
+            issueDetails.set(key, structuredClone(knownIssues.get(key)));
         }
     }
 
-    // Issues "In Review" without a pull request, with the fields the filters
-    // need (type, fix versions, parent like the linked issues, and the last
-    // update); one in five is a sub-task of a story created for it, in
-    // progress (an in-review story without a pull request would be an
-    // orphaned issue itself); the fixed date recedes, so in the browser
-    // nearly every orphaned issue shows the 14-day warning; the approvers are
-    // drawn from a random stream of their own, so the rest of the data stays
-    // what it was before them
-    const orphanedIssues = [];
-    const approvalsRandom = createRandom(`approvals-${projectName}-${scale}`);
-    const orphanCount = Math.round((orphanedIssueCounts[projectName] ?? 0) * scale);
-    for (let i = 0; i < orphanCount; i++) {
-        const project = pick(random, projectConfig.jiraProjects);
-        let parent = null;
-        if (i % 5 === 4) {
-            parent = createIssue(random, nextIssueNumber, project, { status: 'In Progress', type: 'Story' });
-            // So the sub-task has something to inherit even when the story drew no version
-            if (parent.fields.fixVersions.length === 0) {
-                parent.fields.fixVersions = [pick(random, fixVersionsByProject[project] || [])].filter(Boolean);
+    // Issues "In Review" without a pull request, per Jira project, with the
+    // fields the filters need (type, fix versions, parent like the linked
+    // issues, and the last update); one in five is a sub-task of a story
+    // created for it, in progress (an in-review story without a pull request
+    // would be an orphaned issue itself); the fixed date recedes, so in the
+    // browser nearly every orphaned issue shows the 14-day warning; the
+    // approvers are drawn from a random stream of their own, so the rest of
+    // the data stays what it was before them
+    const nextOrphanNumber = createIssueNumbering(9);
+    const orphanedIssuesByJiraProject = new Map();
+    for (const project of trackedJiraProjects) {
+        const random = createRandom(`orphans-${project}-${scale}`);
+        const approvalsRandom = createRandom(`approvals-${project}-${scale}`);
+        const orphanedIssues = [];
+        const orphanCount = Math.round((orphanedIssueCounts[project] ?? 0) * scale);
+        for (let i = 0; i < orphanCount; i++) {
+            let parent = null;
+            if (i % 5 === 4) {
+                parent = createIssue(random, nextOrphanNumber, project, { status: 'In Progress', type: 'Story' });
+                // So the sub-task has something to inherit even when the story drew no version
+                if (parent.fields.fixVersions.length === 0) {
+                    parent.fields.fixVersions = [pick(random, fixVersionsByProject[project] || [])].filter(Boolean);
+                }
+                knownIssues.set(parent.key, parent);
             }
-            knownIssues.set(parent.key, parent);
+            const type = parent ? 'Sub-task' : pickWeighted(random, issueTypes.filter(([name]) => name !== 'Sub-task'));
+            const issue = createIssue(random, nextOrphanNumber, project, { status: 'In Review', parent, type });
+            orphanedIssues.push({
+                id: issue.id,
+                key: issue.key,
+                self: issue.self,
+                fields: {
+                    summary: issue.fields.summary,
+                    status: issue.fields.status,
+                    priority: issue.fields.priority,
+                    fixVersions: issue.fields.fixVersions,
+                    assignee: issue.fields.assignee,
+                    issuetype: issue.fields.issuetype,
+                    updated: jiraDaysAgo(integer(random, 0, 30)),
+                    ...(issue.fields.parent ? { parent: issue.fields.parent } : {}),
+                    ...orphanedIssueApprovals(approvalsRandom, issue.fields.assignee)
+                }
+            });
         }
-        const type = parent ? 'Sub-task' : pickWeighted(random, issueTypes.filter(([name]) => name !== 'Sub-task'));
-        const issue = createIssue(random, nextIssueNumber, project, { status: 'In Review', parent, type });
-        orphanedIssues.push({
-            id: issue.id,
-            key: issue.key,
-            self: issue.self,
-            fields: {
-                summary: issue.fields.summary,
-                status: issue.fields.status,
-                priority: issue.fields.priority,
-                fixVersions: issue.fields.fixVersions,
-                assignee: issue.fields.assignee,
-                issuetype: issue.fields.issuetype,
-                updated: jiraDaysAgo(integer(random, 0, 30)),
-                ...(issue.fields.parent ? { parent: issue.fields.parent } : {}),
-                ...orphanedIssueApprovals(approvalsRandom, issue.fields.assignee)
-            }
-        });
+        orphanedIssuesByJiraProject.set(project, orphanedIssues);
     }
 
-    addIssueLinks(createRandom(`links-${projectName}-${scale}`), jiraIssuesDetails, orphanedIssues, jiraIssuesMap);
+    // The links, drawn once over the world: an issue has the same links in every selection
+    const orphanedIssues = [...orphanedIssuesByJiraProject.values()].flat();
+    addIssueLinks(createRandom(`links-${scale}`), [...issueDetails.values()], orphanedIssues, jiraIssuesMap);
+    const parentKeys = missingParentKeys([...issueDetails.values(), ...orphanedIssues]).filter(key => knownIssues.has(key));
+
+    // Sprints: in each sprint, the issues of a Jira project are its linked
+    // issues and parents, then about a third of its orphaned issues, the
+    // remaining slots filled with issues that have no pull request
+    const nextFillerNumber = createIssueNumbering(10);
+    const linkedKeys = [...issueDetails.keys(), ...parentKeys];
+    const sprintIssuesBySprint = new Map();
+    for (const sprint of sprintDefinitions) {
+        const sprintIssues = new Map();
+        for (const project of trackedJiraProjects) {
+            const random = createRandom(`sprint-${sprint.id}-${project}-${scale}`);
+            const target = Math.round((sprintIssueCounts[sprint.id]?.[project] ?? 0) * scale);
+            const keys = [];
+            for (const key of linkedKeys) {
+                if (keys.length >= target) break;
+                if (key.startsWith(`${project}-`) && random() < 0.5) keys.push(key);
+            }
+            for (const issue of orphanedIssuesByJiraProject.get(project)) {
+                if (keys.length >= target) break;
+                if (random() < 0.35) keys.push(issue.key);
+            }
+            while (keys.length < target) {
+                keys.push(`${project}-${nextFillerNumber(project)}`);
+            }
+            sprintIssues.set(project, keys);
+        }
+        sprintIssuesBySprint.set(sprint.id, sprintIssues);
+    }
+
+    return { pullRequestsByRepository, knownIssues, issueDetails, orphanedIssuesByJiraProject, sprintIssuesBySprint };
+}
+
+// ---------------------------------------------------------------- selection
+
+/**
+ * Builds the response of a selection of tracked repositories and Jira
+ * projects, in the exact shape produced by buildSelectionData() in
+ * project-data.mjs, through the same assembleProjectData: a slice of the
+ * world (fixtureWorld), copied, so the same parts in every selection.
+ * @param {{ repositories: string[], jiraProjects: string[] }} selection
+ * @param {{ scale?: number, chainDepth?: number }} [options]
+ */
+export function generateSelectionData(selection, { scale = 1, chainDepth = deepChain.depth } = {}) {
+    const world = fixtureWorld({ scale, chainDepth });
+    const pullRequests = selection.repositories.flatMap(name => world.pullRequestsByRepository.get(name) ?? []);
+
+    // Same extraction as the server: the keys of the tracked Jira projects,
+    // the details of those the world knows
+    const jiraIssuesMap = createJiraIssuesMap(pullRequests, trackedIssueKeys);
+    const namedKeys = new Set([...jiraIssuesMap.values()].flat());
+    const jiraIssuesDetails = [...namedKeys].filter(key => world.issueDetails.has(key)).map(key => structuredClone(world.issueDetails.get(key)));
+
+    // The orphaned issues of the selected Jira projects, but those a pull request names
+    const orphanedIssues = selection.jiraProjects
+        .flatMap(project => world.orphanedIssuesByJiraProject.get(project) ?? [])
+        .filter(issue => !namedKeys.has(issue.key))
+        .map(issue => structuredClone(issue));
 
     // The parents the server fetches for the linked and orphaned issues (summary,
-    // type, fix versions, parent), taken from the issues known here
+    // type, fix versions, parent), taken from the issues known: an issue the
+    // world holds as a detail can be a parent only in a selection
     const parents = missingParentKeys([...jiraIssuesDetails, ...orphanedIssues])
-        .filter(key => knownIssues.has(key))
+        .filter(key => world.knownIssues.has(key))
         .map(key => {
-            const parent = knownIssues.get(key);
+            const parent = world.knownIssues.get(key);
             return {
                 id: parent.id,
                 key: parent.key,
@@ -855,29 +968,11 @@ export function generateProjectData(projectName, projectConfig, { scale = 1, cha
             };
         });
 
-    // Sprints: the linked issues of the project are spread over the sprints,
-    // the remaining slots are filled with issues that have no pull request
-    const sprints = sprintDefinitions.map(({ id, name }) => ({ id, name }));
-    const counts = sprintIssueCounts[projectName] || {};
-    const sprintIssues = {};
-    const linkedKeys = [...jiraIssuesDetails, ...parents].map(issue => issue.key).filter(key => key.split('-')[0] !== 'WEBOSLC');
-    for (const sprint of sprintDefinitions) {
-        const target = Math.round((counts[sprint.id] ?? 0) * scale);
-        const keys = [];
-        for (const key of linkedKeys) {
-            if (keys.length >= target) break;
-            if (key.startsWith(`${sprint.project}-`) && random() < 0.5) keys.push(key);
-        }
-        // About a third of the orphaned issues of the sprint's project take the place of fillers
-        for (const issue of orphanedIssues) {
-            if (keys.length >= target) break;
-            if (issue.key.startsWith(`${sprint.project}-`) && random() < 0.35) keys.push(issue.key);
-        }
-        while (keys.length < target) {
-            keys.push(`${sprint.project}-${nextIssueNumber(sprint.project)}`);
-        }
-        sprintIssues[sprint.id] = keys;
-    }
+    // The sprints of the selected Jira projects' boards, each with the issues of the selected Jira projects
+    const sprints = sprintDefinitions.filter(sprint => selection.jiraProjects.includes(sprint.project)).map(({ id, name }) => ({ id, name }));
+    const jiraProjects = trackedJiraProjects.filter(project => selection.jiraProjects.includes(project));
+    const sprintIssues = Object.fromEntries(sprints.map(({ id }) =>
+        [id, jiraProjects.flatMap(project => world.sprintIssuesBySprint.get(id).get(project))]));
 
     return {
         lastRefreshTime: new Date().toISOString(),
@@ -904,7 +999,7 @@ const failureReasons = [
 ];
 
 /**
- * Builds the /api/sync-statuses/:project response: about a fifth of the pull
+ * Builds the /api/sync-statuses response: about a fifth of the pull
  * requests have conflicts (with the files), one in ten of those is partial
  * (other files could not be checked, with the reason), a few pull requests
  * could not be computed at all (with the reason), the rest are OK.

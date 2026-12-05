@@ -63,7 +63,7 @@ test('apiFetch: the first answer sets the build, another build shows the reload 
     withDocument(t, elements);
     const server = fakeFetch('aaaa', null, 'aaaa', 'bbbb');
 
-    assert.ok(await apiFetch('/api/projects', server));
+    assert.ok(await apiFetch('/api/tracked', server));
     assert.ok(await apiFetch('/api/version', server));
     assert.ok(await apiFetch('/api/pull-requests/A', server));
     assert.equal(pageIsStale(), false);
@@ -80,15 +80,15 @@ test('apiFetch: once stale, nothing is sent', async t => {
     t.after(resetPageBuild);
     withDocument(t, fakeIndicator());
     const server = fakeFetch('aaaa', 'bbbb', 'aaaa');
-    await apiFetch('/api/projects', server);
+    await apiFetch('/api/tracked', server);
     await apiFetch('/api/pull-requests/A', server);
     assert.equal(await apiFetch('/api/sync-statuses/A', server), null);
-    assert.deepEqual(server.sent, ['/api/projects', '/api/pull-requests/A']);
+    assert.deepEqual(server.sent, ['/api/tracked', '/api/pull-requests/A']);
 });
 
 test('apiFetch rejects as fetch does on a network failure, and the page stays fresh', async t => {
     t.after(resetPageBuild);
-    await assert.rejects(apiFetch('/api/projects', { fetch: async () => { throw new TypeError('Failed to fetch'); } }), TypeError);
+    await assert.rejects(apiFetch('/api/tracked', { fetch: async () => { throw new TypeError('Failed to fetch'); } }), TypeError);
     assert.equal(pageIsStale(), false);
 });
 
@@ -101,6 +101,6 @@ test('the reload button reloads the page', t => {
     assert.equal(reloads, 1);
 });
 
-test('the main pane names the project that waits for the reload', () => {
-    assert.equal(pageUpdatedStateText('SECOLLAB'), 'The dashboard was updated on the server: reload the page to load SECOLLAB.');
+test('the main pane names the selection that waits for the reload', () => {
+    assert.equal(pageUpdatedStateText('all repositories'), 'The dashboard was updated on the server: reload the page to load all repositories.');
 });

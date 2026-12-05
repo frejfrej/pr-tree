@@ -1,0 +1,94 @@
+import { readdirSync, unlinkSync } from 'fs';
+import * as fsPromises from 'fs/promises';
+import path from 'path';
+
+/**
+ * A file replaced durably: the new content reaches the disk before it
+ * replaces the old file, so a crash or a power loss leaves the old content or
+ * the new, never a truncated or empty one. The temporary files that a stopped
+ * process left behind ("<file>.<pid>.tmp" of a pid no longer running) are
+ * removed. Shared by sync-cache.mjs and tracked.mjs; it knows nothing of
+ * what the files hold, and does not queue writes: callers write one at a time.
+ */
+
+/**
+ * Writes content to filePath through a temporary file synced to the disk,
+ * then a rename. The temporary file goes, and the error is rethrown, when the
+ * write or the rename fails.
+ * @param {string} filePath
+ * @param {string} content
+ * @param {object} [options]
+ * @param {{ open: Function, rename: Function, unlink: Function }} [options.fileSystem] - the functions of fs/promises, for the tests
+ * @param {number} [options.pid] - the process id in the temporary file's name
+ */
+export async function writeFileDurably(filePath, content, { fileSystem = fsPromises, pid = process.pid } = {}) {
+    const temporary = temporaryFile(filePath, pid);
+    try {
+        const handle = await fileSystem.open(temporary, 'w');
+        let closed = false;
+        try {
+            await handle.writeFile(content);
+            await handle.sync();
+            closed = true;
+            await handle.close();
+        } finally {
+            // after a failed write or sync, its error is the one reported
+            if (!closed) await handle.close().catch(() => {});
+        }
+        await fileSystem.rename(temporary, filePath);
+    } catch (error) {
+        await fileSystem.unlink(temporary).catch(() => {});
+        throw error;
+    }
+    await syncDirectory(filePath, fileSystem);
+}
+
+// The rename itself on the disk; best effort: Windows opens a directory
+// but cannot flush it, and some file systems refuse to sync one
+async function syncDirectory(filePath, fileSystem) {
+    let handle;
+    try {
+        handle = await fileSystem.open(path.dirname(filePath), 'r');
+        await handle.sync();
+    } catch {
+        // the file is in place already
+    } finally {
+        await handle?.close().catch(() => {});
+    }
+}
+
+function temporaryFile(filePath, pid) {
+    return `${filePath}.${pid}.tmp`;
+}
+
+// A process killed during a write (Ctrl+C, a crash) leaves its temporary file;
+// a pid still running may be another instance writing in the same directory
+export function removeTemporaryFilesOfStoppedProcesses(filePath) {
+    const directory = path.dirname(filePath);
+    const prefix = `${path.basename(filePath)}.`;
+    let names;
+    try {
+        names = readdirSync(directory);
+    } catch {
+        return;
+    }
+    for (const name of names) {
+        if (!name.startsWith(prefix) || !name.endsWith('.tmp')) continue;
+        const pid = name.slice(prefix.length, -'.tmp'.length);
+        if (!/^[1-9]\d*$/.test(pid) || isRunning(Number(pid))) continue;
+        try {
+            unlinkSync(path.join(directory, name));
+        } catch {
+            // removed by another instance, or not ours to remove
+        }
+    }
+}
+
+function isRunning(pid) {
+    try {
+        process.kill(pid, 0); // signal 0: an existence check, nothing is sent
+        return true;
+    } catch (error) {
+        return error.code === 'EPERM'; // running, under another user
+    }
+}

@@ -11,13 +11,13 @@
  *
  * What is collapsed is kept by key, per kind: across a re-render in memory
  * (captureToggleStates, restoreToggleStates), across a page reload in
- * localStorage, one entry per project (#142). A fold or an unfold by the
+ * localStorage, one entry for every selection (#157, #142). A fold or an unfold by the
  * user, whichever path made it (a click, a key, Collapse all), reaches the
  * listener app.js sets with onFoldChange, once per task; a restore does
  * not. app.js decides when the entry is read, written and pruned.
  */
 
-import { readStorage, writeStorage, removeStorage } from './local-storage.js';
+import { readStorage, writeStorage, removeStorage, storageKeys } from './local-storage.js';
 
 // The listener of the user's folds, called once after the folds of a task
 // (Collapse all folds hundreds of blocks); a restore folds nothing for it
@@ -170,11 +170,10 @@ export function expandAll() {
 // Two repositories share branch names and pull-request ids, so the root branches and
 // the pull requests are known by keys that name their repository (pull-request-key.mjs).
 // isFoldable: whether the element can be folded (a pull request stacking nothing cannot).
-// prunable: whether a key absent from a render is gone for good (see pruneStoredToggleStates)
 const collapsibleKinds = {
-    repositories: { selector: '.repository', keyOf: element => element.querySelector('.repository-name')?.textContent.trim(), setCollapsed: setRepositoryCollapsed, isFoldable: () => true, prunable: false },
-    rootBranches: { selector: '.root-branch', keyOf: element => element.dataset.rootBranchKey, setCollapsed: setRootBranchCollapsed, isFoldable: () => true, prunable: false },
-    pullRequests: { selector: '.pull-request', keyOf: element => element.dataset.id, setCollapsed: setPullRequestCollapsed, isFoldable: element => Boolean(element.nextElementSibling?.classList.contains('children')), prunable: true }
+    repositories: { selector: '.repository', keyOf: element => element.querySelector('.repository-name')?.textContent.trim(), setCollapsed: setRepositoryCollapsed, isFoldable: () => true },
+    rootBranches: { selector: '.root-branch', keyOf: element => element.dataset.rootBranchKey, setCollapsed: setRootBranchCollapsed, isFoldable: () => true },
+    pullRequests: { selector: '.pull-request', keyOf: element => element.dataset.id, setCollapsed: setPullRequestCollapsed, isFoldable: element => Boolean(element.nextElementSibling?.classList.contains('children')) }
 };
 
 /**
@@ -213,10 +212,11 @@ export function restoreToggleStates(states) {
 
 // ------------------------------------------------- across a page reload (#142)
 
-/** The localStorage entry of a project's collapse state */
-export function collapseStateStorageKey(project) {
-    return `prTree.collapsed.${project}`;
-}
+/** The localStorage entry of the collapse state: one for every selection */
+export const collapseStateStorageKey = 'prTree.collapsed';
+
+// The entries per project of before #157, merged into the one entry by migrateCollapseStates
+const oldEntryPrefix = 'prTree.collapsed.';
 
 /**
  * The collapse state of a stored entry, as captureToggleStates returns it;
@@ -238,14 +238,14 @@ export function parseToggleStates(text) {
     }));
 }
 
-/** The collapse state stored for a project, to restore at its first render */
-export function storedToggleStates(project) {
-    return parseToggleStates(readStorage(collapseStateStorageKey(project)));
+/** The stored collapse state, to restore at the first render of a selection */
+export function storedToggleStates() {
+    return parseToggleStates(readStorage(collapseStateStorageKey));
 }
 
-// Writes a project's entry when it changes; nothing collapsed removes it
-function writeToggleStates(project, states) {
-    const key = collapseStateStorageKey(project);
+// Writes the entry when it changes; nothing collapsed removes it
+function writeToggleStates(states) {
+    const key = collapseStateStorageKey;
     if (Object.values(states).every(keys => keys.length === 0)) {
         removeStorage(key);
         return;
@@ -255,15 +255,15 @@ function writeToggleStates(project, states) {
 }
 
 /**
- * Stores the folds of the rendered tree as the project's entry: after the
+ * Stores the folds of the rendered tree as the entry: after the
  * user folds or unfolds. A stored key whose element the tree cannot fold
  * (not rendered now, or a pull request stacking nothing for now) is kept:
  * the user cannot have unfolded it.
  */
-export function storeToggleStates(project) {
-    const stored = storedToggleStates(project);
+export function storeToggleStates() {
+    const stored = storedToggleStates();
     const collapsed = captureToggleStates();
-    writeToggleStates(project, Object.fromEntries(Object.entries(collapsibleKinds).map(([kind, { selector, keyOf, isFoldable }]) => {
+    writeToggleStates(Object.fromEntries(Object.entries(collapsibleKinds).map(([kind, { selector, keyOf, isFoldable }]) => {
         if (stored[kind].length === 0) return [kind, collapsed[kind]];
         const foldable = new Set([...document.querySelectorAll(selector)].filter(isFoldable).map(keyOf));
         return [kind, [...stored[kind].filter(key => !foldable.has(key)), ...collapsed[kind]]];
@@ -271,20 +271,46 @@ export function storeToggleStates(project) {
 }
 
 /**
- * Drops from the project's entry the pull requests the rendered tree no
- * longer has (merged, declined): after every render. A repository or a root
- * branch absent from a render is not gone: it shows only while it has an
- * open pull request (the orphaned-issues block, while it has an issue), so
- * its key stays, and the user drops it by unfolding it. The entry is pruned,
- * not replaced by this tree's folds, so a refresh in one tab does not undo
- * a fold made in another tab of the project since.
+ * Merges the entries per project of before #157 (`prTree.collapsed.<project>`)
+ * into the one entry (union per kind, the current entry first), then removes
+ * them: at the first load of the page.
  */
-export function pruneStoredToggleStates(project) {
-    const stored = storedToggleStates(project);
-    const pruned = Object.fromEntries(Object.entries(collapsibleKinds).map(([kind, { selector, keyOf, prunable }]) => {
-        if (!prunable || stored[kind].length === 0) return [kind, stored[kind]];
-        const rendered = new Set([...document.querySelectorAll(selector)].map(keyOf));
-        return [kind, stored[kind].filter(key => rendered.has(key))];
-    }));
-    writeToggleStates(project, pruned);
+export function migrateCollapseStates() {
+    const oldKeys = storageKeys(oldEntryPrefix);
+    if (oldKeys.length === 0) return;
+    const merged = storedToggleStates();
+    for (const key of oldKeys) {
+        const old = parseToggleStates(readStorage(key));
+        for (const kind of Object.keys(merged)) merged[kind] = [...new Set([...merged[kind], ...old[kind]])];
+        removeStorage(key);
+    }
+    writeToggleStates(merged);
+}
+
+/**
+ * Drops from the entry the pull requests that are gone: those of the selected
+ * repositories the rendered tree no longer has (merged, declined), and those
+ * of repositories no longer tracked (the repository of a pull-request key is
+ * its destination, one of the dashboard's). Run after every render. A
+ * repository that is not selected keeps its folds. The root-branch keys name
+ * the source repository, which for a fork is not tracked, so they are never
+ * pruned; nor are the repository keys (the orphaned-issues block shares the
+ * kind, and shows only while it has an issue): the user drops them by
+ * unfolding. The entry is pruned, not replaced by this tree's folds, so a
+ * refresh in one tab does not undo a fold made in another tab since.
+ * @param {{ selectedRepositories: string[], trackedRepositories: string[] }} repositories
+ */
+export function pruneStoredToggleStates({ selectedRepositories, trackedRepositories }) {
+    const stored = storedToggleStates();
+    const selected = new Set(selectedRepositories);
+    const tracked = new Set(trackedRepositories);
+    const repositoryOf = key => key.split('/')[0];
+    const rendered = new Set([...document.querySelectorAll(collapsibleKinds.pullRequests.selector)].map(collapsibleKinds.pullRequests.keyOf));
+    writeToggleStates({
+        ...stored,
+        pullRequests: stored.pullRequests.filter(key => {
+            const repository = repositoryOf(key);
+            return tracked.has(repository) && (!selected.has(repository) || rendered.has(key));
+        })
+    });
 }

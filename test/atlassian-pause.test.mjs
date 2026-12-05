@@ -65,5 +65,5 @@ test('the texts name the end of the pause', () => {
     assert.equal(pausedStateText('SECOLLAB', until), 'Atlassian requests are paused until 14:33 after a rate limit (HTTP 429). SECOLLAB will load then.');
     assert.equal(failedDuringPauseText('OSLC', until), 'Could not load OSLC. The next check is at 14:33, at the end of the Atlassian pause.');
     assert.equal(pauseIndicatorText(until), 'Paused until 14:33');
-    assert.equal(pauseIndicatorTitle(until), 'Atlassian rate limit reached (HTTP 429): requests are paused until 14:33, for every project. The project shown is checked again then.');
+    assert.equal(pauseIndicatorTitle(until), 'Atlassian rate limit reached (HTTP 429): requests are paused until 14:33, for every selection. The selection shown is checked again then.');
 });

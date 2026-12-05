@@ -1,14 +1,11 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { generateProjectData } from '../fixtures/generate.mjs';
+import { generateSelectionData, fixtureSelections } from '../fixtures/generate.mjs';
 import { buildFilterIndex } from '../public/app-filter.js';
 import { sourcetreeUrl, switchCommand } from '../public/copy-branch.js';
 import { issueLinkOptions } from '../public/issue-links.js';
 import { renderRepositories, pullRequestsByDestination, renderOrphanedIssues, findRootBranches, calculateTotalPullRequests, calculateDescendants, renderParticipant, escapeHtml, relatedPullRequestsByIssue, treeRelatedPullRequests, initializePopovers } from '../public/app-render.js';
 import { node, fakeDocument } from './fake-dom.mjs';
-
-const projects = createRequire(import.meta.url)('../projects.js');
 
 function count(html, needle) {
     return html.split(needle).length - 1;
@@ -109,6 +106,17 @@ test('renderRepositories renders one block per repository with its root branches
 
 test('renderRepositories renders nothing, not even the no-match message, without pull requests', () => {
     assert.equal(renderRepositories([], {}, [], 'site'), '');
+});
+
+test('renderRepositories renders the hidden no-match message alone for orphaned issues without a pull request, and once with both (F4.14)', () => {
+    // A Jira-only selection: no repository, the message the filter pass shows once no orphaned issue is left
+    const jiraOnly = renderRepositories([], {}, [], 'site', { hasOrphanedIssues: true });
+    assert.equal(count(jiraOnly, '<div class="state-message tree-no-match" hidden>'), 1);
+    assert.equal(count(jiraOnly, 'class="repository'), 0);
+    // With pull requests, the orphaned issues change nothing
+    const both = renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, 'site', { hasOrphanedIssues: true });
+    assert.equal(count(both, 'tree-no-match'), 1);
+    assert.equal(both, renderSample());
 });
 
 test('renderRepositories nests a stacked pull request under its parent, most recent siblings first', () => {
@@ -371,8 +379,8 @@ test('renderRepositories writes what the popovers and the SYNC badges read back'
 });
 
 test('renderRepositories renders every pull request of the fixture projects once, deep stack included', () => {
-    for (const [name, config] of Object.entries(projects)) {
-        const data = generateProjectData(name, config);
+    for (const [name, selection] of Object.entries(fixtureSelections)) {
+        const data = generateSelectionData(selection);
         // Every phrase the fixture offers, so the checks below cover the link lines too
         const linkPhrases = issueLinkOptions([...data.jiraIssuesDetails, ...data.orphanedIssues]).map(option => option.value);
         const html = renderRepositories(data.pullRequests, data.jiraIssuesMap, data.jiraIssuesDetails, data.jiraSiteName, { linkPhrases });
