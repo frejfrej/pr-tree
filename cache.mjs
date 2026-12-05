@@ -1,9 +1,12 @@
 // cache.mjs
 import NodeCache from 'node-cache';
 
-// Initialize cache with default TTL of 2 minutes (120 seconds)
+// The default TTL of an entry: 2 minutes (120 seconds)
+const defaultTtl = 120;
+
+// Initialize cache with the default TTL
 const cache = new NodeCache({
-    stdTTL: 120,
+    stdTTL: defaultTtl,
     checkperiod: 60, // Check for expired keys every 60 seconds
     useClones: false // Store references instead of cloning objects
 });
@@ -12,7 +15,9 @@ const cache = new NodeCache({
 const CACHE_KEYS = {
     PROJECT_DATA: (projectName) => `project_${projectName}`,
     SYNC_STATUSES: (projectName) => `sync_statuses_${projectName}`,
-    PROJECTS_LIST: 'projects_list'
+    PROJECTS_LIST: 'projects_list',
+    REPOSITORY: (repositoryName) => `repository_${repositoryName}`,
+    BOARDS: (jiraProject) => `boards_${jiraProject}`
 };
 
 // The builds in flight, by cache key
@@ -60,17 +65,62 @@ export async function getCachedProjects(fetchProjects) {
 // the failed part, but long enough for the SYNC load started after a page load
 const partialProjectDataTtl = 30;
 
+// The least a project entry is kept, even when a repository entry it read
+// expired during its build: the SYNC load after a page load reads the project
+// entry (index.mjs) and must still share it
+const projectDataFloorTtl = 30;
+
+// How long the scrum boards of a Jira project are kept: boards rarely change,
+// and a new one shows within the hour
+const boardsTtl = 3600;
+
 /**
- * Get project data from cache or fetch from source: kept for the default TTL,
- * or for 30 seconds when it names gaps in `incomplete`
+ * The entries one build reads, and the earliest expiry among the repository
+ * entries it read. The project entry is capped by it; PR 2's selection entry
+ * (#157) reuses it.
+ * @returns {{ entries: { repository: (repositoryName: string, listPullRequests: () => Promise<object[]>) => Promise<object[]>, boards: (jiraProject: string, fetchBoards: () => Promise<{ id: number, name: string }[]>) => Promise<{ id: number, name: string }[]> }, firstRepositoryExpiry: () => number }}
+ *   firstRepositoryExpiry in epoch ms, Infinity when no repository entry was read
+ */
+function buildEntries() {
+    let firstExpiry = Infinity;
+    const entries = {
+        // The open pull requests of a repository, every page, shared by every
+        // project listing it and kept the default TTL. The array is the entry
+        // itself: the caller never changes it
+        async repository(repositoryName, listPullRequests) {
+            const key = CACHE_KEYS.REPOSITORY(repositoryName);
+            const pullRequests = await getOrBuild(key, async () => ({ data: await listPullRequests() }));
+            const expiry = cache.getTtl(key); // epoch ms, 0 when it never expires, undefined when gone already
+            firstExpiry = Math.min(firstExpiry, expiry === undefined ? Date.now() : expiry === 0 ? Infinity : expiry);
+            return pullRequests;
+        },
+        // The scrum boards of a Jira project, { id, name } each, kept an hour
+        boards(jiraProject, fetchBoards) {
+            return getOrBuild(CACHE_KEYS.BOARDS(jiraProject), async () => ({ data: await fetchBoards(), ttl: boardsTtl }));
+        }
+    };
+    return { entries, firstRepositoryExpiry: () => firstExpiry };
+}
+
+/**
+ * Get project data from cache or fetch from source. The build gets the entries
+ * it reads its repositories and boards through (a build that ignores them works
+ * as before). The data is kept for the default TTL, or for 30 seconds when it
+ * names gaps in `incomplete`, and never past the first expiry among the
+ * repository entries the build read, so that its Bitbucket data is never older
+ * than theirs; but never under 30 seconds, since the SYNC route reads this entry
+ * and the SYNC load after a page load must still share it (#157, spec §6.1)
  * @param {string} projectName - Project identifier
- * @param {function} fetchProjectData - Function to fetch project data if cache miss
+ * @param {(entries: object) => Promise<Object>} fetchProjectData - Function to fetch project data if cache miss, given the entries
  * @returns {Promise<Object>} Project data
  */
 export async function getCachedProjectData(projectName, fetchProjectData) {
     return getOrBuild(CACHE_KEYS.PROJECT_DATA(projectName), async () => {
-        const data = await fetchProjectData();
-        return { data, ttl: data?.incomplete?.length ? partialProjectDataTtl : undefined };
+        const { entries, firstRepositoryExpiry } = buildEntries();
+        const data = await fetchProjectData(entries);
+        const baseTtl = data?.incomplete?.length ? partialProjectDataTtl : defaultTtl;
+        const untilRepositories = Math.max(projectDataFloorTtl, Math.floor((firstRepositoryExpiry() - Date.now()) / 1000));
+        return { data, ttl: Math.min(baseTtl, untilRepositories) };
     });
 }
 
@@ -115,9 +165,17 @@ export function raiseAllCacheTtls(seconds) {
 }
 
 /**
- * Get cache statistics
- * @returns {Object} Cache statistics
+ * Get cache statistics: node-cache's counters, and each entry with its expiry
+ * (an ISO time, null when it never expires), sorted by key
+ * @returns {{ hits: number, misses: number, keys: number, ksize: number, vsize: number, entries: { key: string, expiresAt: string | null }[] }} Cache statistics
  */
 export function getCacheStats() {
-    return cache.getStats();
+    // First: getTtl purges an expired key node-cache still holds, so that
+    // `keys` below counts the same entries
+    const entries = cache.keys().sort().flatMap(key => {
+        const expiry = cache.getTtl(key);
+        if (expiry === undefined) return [];
+        return [{ key, expiresAt: expiry === 0 ? null : new Date(expiry).toISOString() }];
+    });
+    return { ...cache.getStats(), entries };
 }
