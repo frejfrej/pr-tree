@@ -864,7 +864,7 @@ What it prints: the sprint field's id, one sprint field value (a list of objects
 
 ## Status
 
-Updated 2026-12-05 (stage 5: built).
+Updated 2026-12-05 (stage 6: PR review).
 
 **Done**
 - Plan written; baseline measured on 903ccc5 (see "Baseline").
@@ -880,14 +880,20 @@ Updated 2026-12-05 (stage 5: built).
   - Task 4 (the commit carrying this Status): `index.mjs` passes the entries (316 lines, CRLF, 4 lines changed), the stats route test, README, PRD §7.4, F8.5, §7.5, CLAUDE.md; the spec's "Changed on 2026-12-05 (plan)" passages checked present (§6.2, §6.9, §12).
 - Figures against the baseline: `npm test` 496 tests, 494 pass, 2 skipped, 0 fail (baseline 479, 477, 2, 0; +17 as planned). Filter pass (fixture server on 3101, SECOLLAB, 112 rows, headless Chrome over CDP, 40 clicks, three runs): participants median 0.80, 0.80, 0.70 ms (baseline 0.80), sprint 0.60 ×3 (0.70), fix version 0.60 ×3 (0.70): within ±0.2 ms. `/api/cache/stats` on the fixture server lists `project_SECOLLAB` and `projects_list` with their expiries.
 - Departures from this plan (ledger `Ruling:` lines): a fetched count enters the memory through the repository's current map, looked up when the count lands (a build replacing that memory meanwhile would otherwise lose it); a build without pull requests logs `Commit counts for project <name> - no pull request` (the format had no case for it); no final whole-branch reviewer in the build, the PR review (stage 6) being the independent read.
+- PR review (stage 6, a fresh session, unattended), against the spec and this plan:
+  - Review Focus checked by mutation in a throwaway clone of b635cfc, each mutation alone against `test/cache.test.mjs` and `test/project-data.test.mjs`: 16 mutations, all caught. Count in flight: dropped by `.finally()` on its promise, sharing off, a sharer swallowing the rejection. Project entry: no 30 s floor, capped by the entry read first. Grouped search: the first listed sprint only, closed sprints included. Sprint field: an unreadable one skipping the issue, a failed lookup kept, no field leaving the sprints empty, a pause swallowed in the lookup or the search. Repository and boards entries: a failed listing kept, the listing not shared, a failed boards request kept. Statistics: the counters read before the purge.
+  - Also checked and sound: nothing downstream mutates a shared entry (project-assembly.mjs, sync-statuses.mjs, index.mjs); the TTL never 0 (node-cache's "forever"); the pause raises project and repository entries alike; Bitbucket requests never above today; the order of `sprintIssues` read only by the hash; the grouped search equal to the per-sprint searches by design; the three build departures.
+  - Findings: 0 critical, 1 important, 3 minor, all fixed. 1 (important): the per-sprint search, now the fallback, had lost the tests of its paging, its failed-page gap and its rate-limit rethrow (three mutations survived); one test added, failing first against each (7efaca1). 2: README said a project's data is never kept longer than its pull requests, false with the 30 s floor. 3: PRD §7.5's row for `/api/pull-requests/:project` without the cap. 4: a stale server test title and a JSDoc wrap (2 to 4: bb18f57).
+  - Scoped re-review of 7efaca1 and bb18f57 (a fresh Sonnet subagent): no finding.
+  - Figures: `npm test` 497 tests, 495 pass, 2 skipped, 0 fail (496 at the build, +1 test). No page file and no response changed: the filter pass stands as measured at the build.
 
 **Remains**
-- The PR review (stage 6).
 - The owner's Jira check (above), before PR 1 merges.
+- The merge of #161 (the owner's).
 - The changelog line and the version, at the release that ships PR 1 (Decision 8).
 
 **Open minors (not planned)**
-- None yet.
+- None.
 
 **By design**
 - Fixture mode reads no entry (the generator builds whole projects): `/api/cache/stats` lists project entries only there; the repository entries are checked through the tests' fakes (Decision 1).
