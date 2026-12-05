@@ -4,16 +4,20 @@ import { writeFileDurably, removeTemporaryFilesOfStoppedProcesses } from './dura
 
 /**
  * The tracked repositories and Jira projects of the dashboard: read from
- * tracked.json at start (written from projects.js at a first start, edited by
- * hand until the admin of PR 3), their mappings (the Jira projects the pull
- * requests of each repository mention, grown by the builds and written
- * durably), and the names a request may carry (selectionFromRequest). The
- * sets are the start's: a hand edit is read at the next start. It does not
- * fetch anything.
+ * tracked.json at start (written from projects.js at a first start, changed by
+ * the admin page's Save, never by a hand edit while the server runs: that one
+ * is read at the next start), their mappings (the Jira projects the pull
+ * requests of each repository mention, grown by the builds, replaced and dated
+ * by the scans, written durably), and the names a request may carry
+ * (selectionFromRequest). The file is the store's document; fixture mode's
+ * document is memory. It does not fetch anything.
  */
 
 const repositoryPattern = /^(?!\.\.?$)[A-Za-z0-9._-]+$/;
 const jiraProjectPattern = /^[A-Z][A-Z0-9_]*$/;
+
+export const isRepositoryName = name => typeof name === 'string' && repositoryPattern.test(name);
+export const isJiraProjectKey = key => typeof key === 'string' && jiraProjectPattern.test(key);
 
 export class TrackedFileError extends Error {
     constructor(message) {
@@ -39,17 +43,17 @@ function parseTracked(text, source) {
     if (!Array.isArray(value.repositories)) fail('repositories is not a list');
     if (!Array.isArray(value.jiraProjects)) fail('jiraProjects is not a list');
     for (const name of value.repositories) {
-        if (typeof name !== 'string' || !repositoryPattern.test(name)) fail(`"${name}" is not a repository name`);
+        if (!isRepositoryName(name)) fail(`"${name}" is not a repository name`);
     }
     for (const key of value.jiraProjects) {
-        if (typeof key !== 'string' || !jiraProjectPattern.test(key)) fail(`"${key}" is not a Jira project key`);
+        if (!isJiraProjectKey(key)) fail(`"${key}" is not a Jira project key`);
     }
     const mappings = value.mappings === undefined ? {} : value.mappings;
     if (!isObject(mappings)) fail('mappings is not an object');
     for (const [name, mapping] of Object.entries(mappings)) {
-        if (!repositoryPattern.test(name)) fail(`"${name}" is not a repository name`);
+        if (!isRepositoryName(name)) fail(`"${name}" is not a repository name`);
         if (!isObject(mapping) || !Array.isArray(mapping.jiraProjects)
-            || !mapping.jiraProjects.every(key => typeof key === 'string' && jiraProjectPattern.test(key))
+            || !mapping.jiraProjects.every(isJiraProjectKey)
             || (mapping.updatedAt !== undefined && typeof mapping.updatedAt !== 'string')) {
             fail(`the mapping of "${name}" does not list Jira project keys`);
         }
@@ -59,93 +63,151 @@ function parseTracked(text, source) {
 
 const serialize = value => JSON.stringify(value, null, 2) + '\n';
 
+// A document the store reads and writes: a file, or memory
+function fileDocument(filePath, fileSystem) {
+    const name = path.basename(filePath);
+    return {
+        name,
+        async read() {
+            try {
+                return await fileSystem.readFile(filePath, 'utf8');
+            } catch (error) {
+                if (error.code === 'ENOENT') return undefined;
+                throw new TrackedFileError(`${name}: cannot be read (${error.message})`);
+            }
+        },
+        write: text => writeFileDurably(filePath, text, { fileSystem })
+    };
+}
+
+function memoryDocument(name, initial) {
+    let text = initial;
+    return { name, read: async () => text, write: async next => { text = next; } };
+}
+
 /**
  * Opens the tracked set: reads tracked.json, or, when it is missing, builds it
- * from the union of projects.js and writes it at once. An invalid or
- * unreadable file rejects with a TrackedFileError and is left as it was.
+ * from the union of projects.js (nothing when there is none) and writes it at
+ * once. An invalid or unreadable file rejects with a TrackedFileError and is
+ * left as it was.
  * @param {object} options
  * @param {string} options.filePath - tracked.json
- * @param {() => object} options.readProjects - projects.js, read at a first start only
+ * @param {() => object | null} options.readProjects - projects.js, read at a first start only; null: nothing tracked
  * @param {{ access: Function, error: Function }} options.log
  * @param {object} [options.fileSystem] - fs/promises, for the tests
+ * @returns {Promise<object>} the store (see createStore)
  */
 export async function openTrackedStore({ filePath, readProjects, log, fileSystem = fsPromises }) {
-    const fileName = path.basename(filePath);
     removeTemporaryFilesOfStoppedProcesses(filePath);
+    const document = fileDocument(filePath, fileSystem);
 
     let tracked;
-    let text;
-    try {
-        text = await fileSystem.readFile(filePath, 'utf8');
-    } catch (error) {
-        if (error.code !== 'ENOENT') throw new TrackedFileError(`${fileName}: cannot be read (${error.message})`);
-    }
+    const text = await document.read();
     if (text !== undefined) {
-        tracked = parseTracked(text, fileName);
+        tracked = parseTracked(text, document.name);
     } else {
+        const projects = readProjects();
         const repositories = new Set();
         const jiraProjects = new Set();
-        for (const project of Object.values(readProjects())) {
+        for (const project of Object.values(projects ?? {})) {
             for (const name of project.repositories) repositories.add(name);
             for (const key of project.jiraProjects) jiraProjects.add(key);
         }
         tracked = parseTracked(JSON.stringify({ version: 1, repositories: [...repositories].sort(), jiraProjects: [...jiraProjects].sort(), mappings: {} }), 'projects.js');
         try {
-            await writeFileDurably(filePath, serialize(tracked), { fileSystem });
-            log.access(`${fileName} written from projects.js: ${tracked.repositories.length} repositories, ${tracked.jiraProjects.length} Jira projects`);
+            await document.write(serialize(tracked));
+            log.access(projects == null
+                ? `${document.name} written: nothing tracked (no projects.js), choose the repositories in the admin page`
+                : `${document.name} written from projects.js: ${tracked.repositories.length} repositories, ${tracked.jiraProjects.length} Jira projects`);
         } catch (error) {
-            log.error(`Error writing ${fileName}: ${error.message}`);
+            log.error(`Error writing ${document.name}: ${error.message}`);
         }
     }
+    return createStore({ document, tracked, log });
+}
 
+/**
+ * The tracked set of fixture mode: the same rules over a document held in
+ * memory, no file.
+ * @param {object} content - what tracked.json would hold
+ * @param {{ log?: { access: Function, error: Function } }} [options]
+ */
+export function createMemoryTrackedStore(content, { log = { access() {}, error() {} } } = {}) {
+    const source = 'the fixture tracked set';
+    const tracked = parseTracked(JSON.stringify(content), source);
+    return createStore({ document: memoryDocument(source, serialize(tracked)), tracked, log });
+}
+
+function createStore({ document, tracked, log }) {
     const repositories = new Set(tracked.repositories);
     const jiraProjects = new Set(tracked.jiraProjects);
     // each repository's mapping as read at start, plus what was added since
     const memory = new Map(Object.entries(tracked.mappings).map(([name, mapping]) => [name, new Set(mapping.jiraProjects)]));
-    // the additions not written yet
+    // each repository's date, as read or set by a scan
+    const dates = new Map(Object.entries(tracked.mappings).filter(([, mapping]) => mapping.updatedAt !== undefined).map(([name, mapping]) => [name, mapping.updatedAt]));
+    // the additions and the scans' replacements not written yet
     const pending = new Map();
+    const replacements = new Map();
+    let revision = 0;
     let writing = Promise.resolve();
 
-    // Writes the pending additions; resolves whether it wrote, never rejects
-    async function writePending() {
-        if (pending.size === 0) return false;
+    // One write: the pending mappings, then the change; resolves whether it wrote
+    async function writeDocument(change, strict) {
+        if (pending.size === 0 && replacements.size === 0 && !change) return false;
+        const taken = new Map(pending);
         const snapshot = new Map([...pending].map(([name, keys]) => [name, new Set(keys)]));
+        const replaced = new Map(replacements);
         try {
-            let fileText;
-            try {
-                fileText = await fileSystem.readFile(filePath, 'utf8');
-            } catch (error) {
-                if (error.code !== 'ENOENT') throw new TrackedFileError(`${fileName}: cannot be read (${error.message})`);
-            }
+            const fileText = await document.read();
             let content;
             if (fileText === undefined) {
-                const mappings = new Map([...memory].map(([name, keys]) => [name, { jiraProjects: [...keys].sort() }]));
+                const mappings = new Map([...memory].map(([name, keys]) => [name, { jiraProjects: [...keys].sort(), ...(dates.has(name) ? { updatedAt: dates.get(name) } : {}) }]));
                 content = { version: 1, repositories: [...repositories].sort(), jiraProjects: [...jiraProjects].sort(), mappings: Object.fromEntries(mappings) };
             } else {
-                const current = parseTracked(fileText, fileName);
+                const current = parseTracked(fileText, document.name);
                 const mappings = new Map(Object.entries(current.mappings));
+                for (const [name, replacement] of replaced) {
+                    mappings.set(name, { ...mappings.get(name), jiraProjects: replacement.jiraProjects, updatedAt: replacement.updatedAt });
+                }
                 for (const [name, keys] of snapshot) {
                     const existing = mappings.get(name);
                     mappings.set(name, { ...existing, jiraProjects: [...new Set([...(existing?.jiraProjects ?? []), ...keys])].sort() });
                 }
                 content = { ...current, mappings: Object.fromEntries(mappings) };
             }
-            await writeFileDurably(filePath, serialize(content), { fileSystem });
+            if (change) content = change(content);
+            await document.write(serialize(content));
         } catch (error) {
-            log.error(error instanceof TrackedFileError ? `${error.message}: the mappings are written at the next change` : `Error writing ${fileName}: ${error.message}`);
+            if (strict) throw error;
+            log.error(error instanceof TrackedFileError ? `${error.message}: the mappings are written at the next change` : `Error writing ${document.name}: ${error.message}`);
             return false;
         }
         for (const [name, keys] of snapshot) {
+            // a scan deleted the entry, or a later growth made a new one: not this write's
+            if (pending.get(name) !== taken.get(name)) continue;
             const left = pending.get(name);
             for (const key of keys) left.delete(key);
             if (left.size === 0) pending.delete(name);
         }
+        for (const [name, written] of replaced) {
+            if (replacements.get(name) === written) replacements.delete(name);
+        }
         return true;
+    }
+
+    // Queued behind the writes already asked for; the queue never rejects
+    function write(change, { strict }) {
+        const result = writing.then(() => writeDocument(change, strict));
+        writing = result.catch(() => {});
+        return result;
     }
 
     return {
         repositories,
         jiraProjects,
+        get revision() {
+            return revision;
+        },
         body() {
             return {
                 repositories: [...repositories].sort().map(name => ({
@@ -154,6 +216,17 @@ export async function openTrackedStore({ filePath, readProjects, log, fileSystem
                 })),
                 jiraProjects: [...jiraProjects].sort()
             };
+        },
+        /**
+         * Every mapping, sorted by repository: the Jira projects and, when a
+         * scan or the file dated it, updatedAt.
+         * @returns {Map<string, { jiraProjects: string[], updatedAt?: string }>}
+         */
+        allMappings() {
+            return new Map([...memory].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, keys]) => [
+                name,
+                { jiraProjects: [...keys].sort(), ...(dates.has(name) ? { updatedAt: dates.get(name) } : {}) }
+            ]));
         },
         /**
          * Adds the Jira projects the builds found per repository to the mappings:
@@ -166,9 +239,9 @@ export async function openTrackedStore({ filePath, readProjects, log, fileSystem
         addMappings(found) {
             let added = false;
             for (const [name, keys] of found) {
-                if (!repositoryPattern.test(name)) continue;
+                if (!isRepositoryName(name)) continue;
                 for (const key of keys) {
-                    if (!jiraProjectPattern.test(key)) continue;
+                    if (!isJiraProjectKey(key)) continue;
                     if (!memory.has(name)) memory.set(name, new Set());
                     if (memory.get(name).has(key)) continue;
                     memory.get(name).add(key);
@@ -178,11 +251,70 @@ export async function openTrackedStore({ filePath, readProjects, log, fileSystem
                 }
             }
             if (!added) return Promise.resolve(false);
-            const result = writing.then(writePending);
-            writing = result;
-            return result;
+            return write(null, { strict: false });
+        },
+        /**
+         * Replaces and dates the mapping of each repository a scan read: memory
+         * at once, the file after the writes already queued. Names outside the
+         * patterns are skipped. Resolves whether it wrote; never rejects.
+         * @param {Map<string, Iterable<string>>} found
+         * @param {string} updatedAt - the scan's date, ISO 8601
+         * @returns {Promise<boolean>}
+         */
+        replaceMappings(found, updatedAt) {
+            let replaced = false;
+            for (const [name, keys] of found) {
+                if (!isRepositoryName(name)) continue;
+                const valid = [...new Set([...keys].filter(isJiraProjectKey))].sort();
+                memory.set(name, new Set(valid));
+                dates.set(name, updatedAt);
+                pending.delete(name);
+                replacements.set(name, { jiraProjects: valid, updatedAt });
+                replaced = true;
+            }
+            if (!replaced) return Promise.resolve(false);
+            return write(null, { strict: false });
+        },
+        /**
+         * Replaces the tracked sets, in the document and then in place in
+         * memory. Rejects, changing nothing, when a name does not fit its
+         * pattern, the document is invalid or cannot be written.
+         * @param {{ repositories: string[], jiraProjects: string[] }} tracked
+         * @returns {Promise<void>}
+         */
+        async save({ repositories: names, jiraProjects: keys }) {
+            for (const name of names) {
+                if (!isRepositoryName(name)) throw new Error(`"${name}" is not a repository name`);
+            }
+            for (const key of keys) {
+                if (!isJiraProjectKey(key)) throw new Error(`"${key}" is not a Jira project key`);
+            }
+            const sortedNames = [...new Set(names)].sort();
+            const sortedKeys = [...new Set(keys)].sort();
+            await write(content => ({ ...content, repositories: sortedNames, jiraProjects: sortedKeys }), { strict: true });
+            const jiraChanged = sortedKeys.join('\n') !== [...jiraProjects].sort().join('\n');
+            repositories.clear();
+            for (const name of sortedNames) repositories.add(name);
+            jiraProjects.clear();
+            for (const key of sortedKeys) jiraProjects.add(key);
+            if (jiraChanged) revision += 1;
+            log.access(`${document.name} saved: ${sortedNames.length} repositories, ${sortedKeys.length} Jira projects`);
         }
     };
+}
+
+/**
+ * Whether a config.js failure is the old `require('./projects')` that PR 3
+ * removed: the message to print, otherwise null. index.mjs prints it when
+ * config.js fails to load.
+ * @param {unknown} error
+ * @returns {string | null}
+ */
+export function configRequiresProjects(error) {
+    if (error?.code === 'MODULE_NOT_FOUND' && /^Cannot find module '\.\/projects(?:\.js)?'/.test(error.message)) {
+        return "config.js requires ./projects, which is gone: remove the lines `const projects = require('./projects');` and `projects: projects,` from config.js, then start again";
+    }
+    return null;
 }
 
 /**
