@@ -217,6 +217,16 @@ Anti-goals (any of these makes it a failure, even if it works):
     sprint keeps its entry in `sprintIssues`, an empty list included,
     as today. The keys come in the search's order, so the hash may
     change once, at the first build after the upgrade.
+- *Changed on 2026-12-05 (plan)*, Decisions 2 and 3 of
+  `docs/superpowers/plans/2026-12-05-repository-cache.md`:
+  - the field is looked up at the first build that has an active
+    sprint, and the builds at once share that lookup;
+  - an issue of the grouped search whose field lists none of the
+    sprints searched means the field is not read right (`sprint in (…)`
+    matches only issues listing one of them): the field is dropped until
+    a restart, logged once, and that build and the next ones search
+    sprint by sprint. Without it, the sprints would show empty in
+    silence.
 - Issue details (`issueKey in` batches of 50), orphaned issues and
   parents are already grouped and stay as they are.
 
@@ -532,7 +542,10 @@ Anti-goals (any of these makes it a failure, even if it works):
 - **PR 1:** README's request-saving paragraph, the "Pseudo-cache"
   bullets (they still say the counts follow the hash), PRD §7.5's
   `/api/cache/stats` line, and the changelog line if the owner
-  releases.
+  releases. *Changed on 2026-12-05 (plan)*, Decision 7 of the plan:
+  also PRD §7.4 (the TTLs, the shared builds, the counts remembered per
+  repository) and F8.5 ("no separate cache"), and CLAUDE.md's
+  `cache.mjs` line and "Debug performance", which PR 1 would make false.
 - **PR 2:** README (selection, URL, collapse state, orphaned-issue
   caveat, the pause per selection, the issue-key rule's consequences,
   the upgrade note on `config.js`), PRD F1 (F1.1 to F1.4 replaced),
@@ -677,3 +690,17 @@ review:
 - §6.6: how the page sends its build for the 409 (minor).
 - §6.5: the folds of a repository no longer tracked are pruned
   (minor).
+
+## 12. Changed on 2026-12-05 (plan of PR 1)
+
+The plan of PR 1 (`docs/superpowers/plans/2026-12-05-repository-cache.md`,
+stage 3, unattended) changed two passages; its Decisions say why:
+- §6.2: the sprint field is looked up lazily, the lookup shared; a field
+  whose values list none of the sprints searched is dropped until a
+  restart (Decisions 2 and 3; 3 is open for the plan review).
+- §6.9: PR 1 also updates PRD §7.4 and F8.5 and two CLAUDE.md lines
+  (Decision 7).
+
+It also settled §8's first point: the cache reaches a build as an
+argument, `getCachedProjectData` handing it the entries, not through the
+factory of `project-data.mjs` (Decision 1).
