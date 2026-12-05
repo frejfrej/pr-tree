@@ -1,10 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { pullRequestKey } from '../public/pull-request-key.mjs';
-import { extractJiraIssues, createJiraIssuesMap, missingParentKeys, inheritFixVersions, calculateHash, assembleProjectData } from '../project-assembly.mjs';
+import { extractJiraIssues, issueKeyRegex, jiraProjectsByRepository, createJiraIssuesMap, missingParentKeys, inheritFixVersions, calculateHash, assembleProjectData } from '../project-assembly.mjs';
 
-const projects = createRequire(import.meta.url)('../projects.js');
 const jiraRegex = /(PROJ-\d+|OTHER-\d+)/gi;
 function pullRequest(id, title = `PROJ-${id} change ${id}`, repository = 'repo-a') {
     return { id, title, source: { branch: { name: `feat-${id}` }, commit: { hash: `s${id}` }, repository: { name: repository } }, destination: { branch: { name: 'master' }, commit: { hash: `d${id}` }, repository: { name: repository } } };
@@ -48,11 +46,20 @@ test('createJiraIssuesMap reads the branch when the title names no key, the titl
     ]);
 });
 
-test('every project of projects.js reads its keys whatever their case: branches often write them in lower case', () => {
-    for (const [name, project] of Object.entries(projects)) {
-        assert.ok(project.jiraRegex.flags.includes('i'), `${name}: ${project.jiraRegex}`);
-        assert.deepEqual(extractJiraIssues('feature/webcmn-5-fix and PRDOSLC-6', project.jiraRegex), ['WEBCMN-5', 'PRDOSLC-6'], name);
-    }
+test('issueKeyRegex reads the keys of the Jira projects given, at the start or after a character that is neither a letter nor a digit, whatever their case', () => {
+    const regex = issueKeyRegex(['OSLC', 'SE', 'SECOLLAB']);
+    assert.deepEqual(extractJiraIssues('SECOLLAB-12 fix, see oslc-3 and WEBOSLC-12', regex), ['SECOLLAB-12', 'OSLC-3']);
+    assert.deepEqual(extractJiraIssues('release-3 and SE-4', regex), ['SE-4']);
+    assert.deepEqual(extractJiraIssues('FR_251205_SECOLLAB-7_Slug', regex), ['SECOLLAB-7']);
+    assert.deepEqual(extractJiraIssues('feature/se-5-fix xSE-6', regex), ['SE-5']);
+    assert.deepEqual(extractJiraIssues('SECOLLAB-1 then SECOLLAB-1', regex), ['SECOLLAB-1', 'SECOLLAB-1']); // repeats, as before
+    assert.deepEqual(extractJiraIssues('A.B-1 AXB-2', issueKeyRegex(['A.B'])), ['A.B-1']); // escaped
+    assert.deepEqual(extractJiraIssues('SECOLLAB-1', issueKeyRegex([])), []);
+});
+
+test('jiraProjectsByRepository lists the Jira projects of the keys each repository\'s pull requests mention', () => {
+    const map = new Map([['repo-a/1', ['PROJ-1', 'OTHER-2']], ['repo-a/2', ['PROJ-3']], ['repo-b/1', []]]);
+    assert.deepEqual([...jiraProjectsByRepository(map)].map(([repository, keys]) => [repository, [...keys]]), [['repo-a', ['PROJ', 'OTHER']], ['repo-b', []]]);
 });
 
 test('createJiraIssuesMap does without a source branch', () => {
