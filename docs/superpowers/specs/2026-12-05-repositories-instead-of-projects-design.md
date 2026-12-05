@@ -795,4 +795,8 @@ open Decisions:
 - §6.3: a repository name is never `.` or `..`; a name outside the
   patterns is never written to the mappings; and PR 2 relies on a pull
   request's `destination.repository.name` being the tracked slug, as the
-  commit counts and SYNC already do.
+  commit counts and SYNC already do with the source repository's name
+  (the same but for a fork);
+- §6.5: a selection with nothing open (no pull request, no issue in
+  review without one: `?jira=PRDOSLC` in the fixtures) says so in the
+  main pane, which was blank.

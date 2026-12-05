@@ -1018,7 +1018,7 @@ Expected: FAIL:
 - the module `selection.js` is missing;
 - `storageKeys` and `migrateCollapseStates` are not exported;
 - two of the three title tests fail (the one without a view passes already);
-- in `test/atlassian-pause.test.mjs`, the test listing `pauseIndicatorTitle`'s new text.
+- in `test/atlassian-pause.test.mjs`, `the texts name the end of the pause`, on its last assertion (`pauseIndicatorTitle`'s new text).
 
 The edited URL tests pass already, the special-characters one included once its `projectFromUrl` line is gone: the old `urlWithFilters` drops `project` when it is not given. The stale-page test passes too: `pageUpdatedStateText` takes any phrase.
 
@@ -1126,12 +1126,13 @@ Expected: FAIL: `projectSelect` is in the page, `selection-panel.js` is missing.
   - The button's text is `selectionButtonText(applied, tracked)`, with its `title` the same.
 - `public/styles.css` (section 3, replacing `.project-select`):
   - `.selection-panel { position: relative; min-width: 0; }`;
-  - `.selection-button` looks like the former project select: `--header-control-bg`, `--header-control-border`, `--header-text`, max-width 360px, ellipsis, the arrow; `.selection-button[aria-expanded="true"] .selection-button-arrow { transform: rotate(180deg); }` (the rehearsal's arrow turned a quarter only);
+  - `.selection-button` looks like the former project select: `--header-control-bg`, `--header-control-border`, `--header-text`, `max-width: min(360px, 100%)` (a fixed 360px does not shrink with `.selection-panel`: at 400 px the text ran under the theme, help and GitHub icons), ellipsis, the arrow; `.selection-button[aria-expanded="true"] .selection-button-arrow { transform: rotate(180deg); }` (the rehearsal's arrow turned a quarter only);
   - `.selection-dropdown`: absolute below the button, `left: 0`, width `min(600px, calc(100vw - 24px))`, `--surface-color`, `--border-color`, `--shadow-color`, z-index above the sidebar, `color: var(--text-color)`. In the `max-width: 899.98px` block it is `position: fixed; top: calc(var(--header-height) + 4px); left: 12px;`: the button starts about 84 px from the left there, and an absolute panel would pass the window's right edge;
   - `.selection-dropdown :focus-visible { outline-color: var(--primary-color); }`, after the banner's `.app-header :focus-visible` rule: inside the banner, that rule would draw a white ring on the panel's white surface;
   - `.selection-columns`: a two-column grid (`1.35fr 1fr`), each column's options scrolling past `max-height: 50vh`; below 600px (a query nested in the 900px block, or after it), one column;
   - the legend in the column-heading style of the mockup (12px, bold, upper case, `--text-muted`), laid out as a heading with `float: left; width: 100%` and the options list after it with `clear: both`;
-  - `.selection-option-hint` in `--neutral-strong`: `--text-muted` on the highlighted row is 4.01:1 in the light theme, `--neutral-strong` 4.50:1;
+  - `.selection-option` a flex row (`display: flex; align-items: baseline; gap: 6px`), so the hint's `margin-left: auto` reaches the right end;
+  - `.selection-option-hint` at the right end of its row, as in the mockup (`margin-left: auto; padding-left: 10px; white-space: nowrap`), in `--neutral-strong`: `--text-muted` on the highlighted row is 4.01:1 in the light theme, `--neutral-strong` 4.50:1;
   - `.selection-option.changed` with a new token `--selection-changed-bg` (light `#E9F2FF`, dark `#1C2B41`) in both theme blocks;
   - the footer a flex row, the spacer `flex: 1`;
   - `.button.button-primary`: background and border `--primary-color`, text `--on-accent-text`, and hover keeping the text `--on-accent-text`;
@@ -1146,9 +1147,10 @@ Expected: FAIL: `projectSelect` is in the page, `selection-panel.js` is missing.
   - `applySelection(selection)` (the panel's `onApply`): `cancelSelectionWrite()`; `history.pushState({}, '', urlWithSelection(urlWithViewSelection(new URL(location), selection, tracked), wantedRowKey))` (the filters kept, and the row the user selected last, even one whose 250 ms write was still waiting; Safari's throw caught as elsewhere); then `loadSelection(selection)`.
   - `handlePopState`: `selectionFromUrl` (on `rewrite`, `replaceState` first). If `selectionKey` differs from the current one (nothing counts as `'|'`), `loadSelection`; otherwise today's path.
   - `fetchData(selection)`: `` apiFetch(`/api/pull-requests?${selectionQuery(selection)}`) ``. Before `readProjectResponse`, a 404 whose JSON is `{ error: 'Not tracked' }` returns `{ notTracked: true }`.
-  - On `{ notTracked }`, in a load or a check (after the generation check): `refreshTracked()` fetches `/api/tracked` again, updates `tracked` and the panel, checks the generation again, and reads `selectionFromUrl`. When it asks for a rewrite, or the selection it gives differs from the one sent (`selectionKey`; a bare URL never asks for a rewrite, but its "everything" shrank): `replaceState` on a rewrite, then `loadSelection` (Decision 12). Otherwise, the error message over nothing rendered; a tree already shown stays, and the failure is logged to the console. A load that ends there still starts the periodic checks, as after any failed load: the message says "The next automatic check will retry", and a check meeting the 404 again runs this path again (one request every 2 minutes). A check does not await this path, so the refresh icon stops at once.
+  - On `{ notTracked }`, in a load or a check (after the generation check): `refreshTracked()` fetches `/api/tracked` again, updates `tracked` and the panel, checks the generation again, and reads `selectionFromUrl`. When it asks for a rewrite, or the selection it gives differs from the one sent (`selectionKey`; a bare URL never asks for a rewrite, but its "everything" shrank): `replaceState` on a rewrite, then `loadSelection` (Decision 12). Otherwise, the error message over nothing rendered; a tree already shown stays, and the failure is logged to the console. A load that ends there still starts the periodic checks, as after any failed load: the message says "The next automatic check will retry", and a check meeting the 404 again runs this path again (two requests every 2 minutes: the refused one and `/api/tracked`). A check does not await this path, so the refresh icon stops at once.
   - Every answer with data (load and check, the hash unchanged included): `tracked = { ...tracked, repositories: data.mappings }` when `data.mappings` is a list, then `selectionPanel.setTracked(tracked)` (§6.4). `mappings` lists every tracked repository, not only the selected ones (Task 4's server test compares it with `/api/tracked` for a four-repository selection): the pruning reads its names as the tracked set, and a shorter list would drop the folds of every repository not selected.
   - Names: `updateDocumentTitle({ view: selectionTitle(currentSelection ?? empty, tracked), attentionCount })`. `showLoadingState` says `` `Loading ${selectionPhrase(…)}…` `` ("Loading all repositories…", "Loading products.oslc…"). `showErrorState` (outside a pause: `` `Could not load ${phrase}. The next automatic check will retry.` ``), `failedDuringPauseText` and `pageUpdatedStateText` get the phrase; `pausedStateText` gets the title (Task 5).
+  - A selection with nothing open, no pull request and no orphaned issue (a Jira project with no issue in review, a repository with no pull request): `renderEverything`, right after it writes the tree, shows `` `No open pull request or issue in review in ${phrase}` `` with `fas fa-inbox` through `showStateMessage`, where the pane was blank. The filters stay usable; the message stays through a filter change.
   - Collapse: `migrateCollapseStates()` once at `DOMContentLoaded`, before `loadTracked()`. `storedToggleStates()` and `storeToggleStates()` take no argument. `pruneStoredToggleStates({ selectedRepositories: currentSelection.repositories, trackedRepositories: tracked.repositories.map(r => r.name) })`.
   - `initializeSyncControls({ getRepositories: () => currentSelection?.repositories ?? [], … })`.
   - `loadPrefersTypedText` goes (a load is always from the URL: `preferTypedText: false`); `projectLoading` becomes `selectionLoading`, `renderProjectLoad` becomes `renderSelectionLoad`. `saveCollapseState`, `renderEverything`, `handleIssueLinkChange`, `checkForUpdates` and the `visibilitychange` listener test `currentSelection` where they tested `currentProject`.
@@ -1171,7 +1173,7 @@ Expected: PASS, 526 tests, 2 skipped (the server test's `selects.length >= 2` li
 5. Fold a stack in `products.secollab`, untick `products.secollab` (Apply), tick it again (Apply): the stack is still folded. Reload: still folded. In the console, `localStorage` has `prTree.collapsed` only.
 6. Back and Forward over the steps above: each selection comes back with its filters, and no entry is pushed.
 7. Clear all, Apply: the button reads `Nothing selected`, the main pane shows the message, the title is the app name, no `/api/pull-requests` request appears in the Network tab, and the URL is `?repository=` plus the filters.
-8. `?jira=PRDOSLC`: `No repository · PRDOSLC`, the sprints of PRDOSLC, no tree rows, and the SYNC load button disabled.
+8. `?jira=PRDOSLC`: `No repository · PRDOSLC`, the sprints of PRDOSLC, no tree rows, the main pane saying `No open pull request or issue in review in PRDOSLC`, and the SYNC load button disabled.
 9. `?project=SECOLLAB&q=fix`: the URL becomes `?q=fix` (replaced, no entry), and everything shows.
 10. `?repository=products.gone&repository=products.oslc`: the URL becomes `?repository=products.oslc` (replaced). `?repository=products.gone` alone gives the empty state.
 11. Every filter after the change (CLAUDE.md "Tests"): text, sprint, fix version, epic, story, participants, Work, Hide drafts, SYNC (load it, filter by Conflicts, then change the selection: the SYNC filter resets with its statuses), the Links setting. Clear filters leaves the selection alone, and the filter badge does not count it.
@@ -1181,7 +1183,7 @@ Expected: PASS, 526 tests, 2 skipped (the server test's `selects.length >= 2` li
 
 - [ ] **Step 6: Measure the filter pass**
 
-The snippet of PR 1's plan ("Baseline"), at `http://localhost:3101/?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN` (112 rows), three runs. Expected: the medians within ±0.2 ms of the baseline.
+The snippet of PR 1's plan ("Baseline"), at `http://localhost:3101/?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN` (112 rows), three runs. Expected: the medians within ±0.2 ms of the baseline. Measure over a DevTools connection that enables no domain: with `Runtime.enable` and `Log.enable` on, every click took about 10 times longer, the baseline code's included (plan review). A figure far off the baseline is first measured on the baseline code in the same harness.
 
 - [ ] **Step 7: Commit**
 
@@ -1265,9 +1267,18 @@ On 088ed48 (2026-12-05, stage 3): fixture server `PORT=3101`, `http://localhost:
 
 PR 1's build measured 0.80 / 0.80 / 0.70, 0.60 and 0.60 on b635cfc; the first run's fix version (1.20) is the noise of one run. Task 6 compares its three runs with these medians (±0.2 ms, the fix version against 0.80 to 0.90).
 
+The plan review (2026-12-05) measured the rehearsal of Tasks 1 to 6 at the SECOLLAB selection's URL, and the baseline code (16fbb2b) at `?project=SECOLLAB` in the same harness: three runs each, 112 rows, a fresh tab, a DevTools connection enabling no domain. Each run's median, in ms:
+
+| Code | participants | sprint | fix version |
+|---|---|---|---|
+| 16fbb2b, `?project=SECOLLAB` | 0.70, 0.70, 0.80 | 0.70, 0.70, 0.70 | 0.70, 0.70, 0.70 |
+| PR 2 rehearsal, the SECOLLAB selection | 0.70, 0.80, 0.80 | 0.70, 0.70, 0.70 | 0.70, 0.60, 0.70 |
+
+With `Runtime.enable` and `Log.enable` on the connection, both measured 8 to 10 ms: the harness, not the code.
+
 ## Status
 
-Updated 2026-12-05 (stage 3: plan).
+Updated 2026-12-05 (stage 4: plan review).
 
 **Done**
 - Mockups chosen by the owner (2026-12-05), on two batches: the first (two multi-selects, six questions) was turned down ("I want to select both at the same time / in the same UI"). From the second the owner chose one banner panel, then removed its "All · None" and its "Select all", and answered the rest: Apply and Cancel, "vice versa", a message for the empty state, "All repositories". See "Chosen design"; spec §6.5 "Changed on 2026-12-05 (owner, mockups)".
@@ -1290,14 +1301,19 @@ Updated 2026-12-05 (stage 3: plan).
 
     The clones are deleted.
 - Decision 1 measured in the rehearsal: median 1722 ms with the listings one after the other, 1459 ms with 4 at a time.
-
+- Plan review (stage 4, 2026-12-05, unattended; cd5d542 and this commit). The plan carried out again from its words in a throwaway clone of 16fbb2b: Tasks 1 to 4 by one fresh subagent, Tasks 5 and 6 by another on its commits, the browser checks and the measurement by the review itself. Every test count as the plan says: 508, 514, 517, 518, 525, 526 (2 skipped each, 0 fail). Decision 1 measured again: 1726 / 1459 ms. The start checks of Task 4 passed, and an old `config.js` with no `tracked.json` (the owner's first start) wrote the file and sent nothing.
+  - Task 6 Step 5, all 14 checks, in both themes, passed once the review's fixes were in; also the button before `/api/tracked` answers and the page's 404 path (Decision 12) both ways, with `fetch` faked in the page: a shrunk tracked set rewrote the URL and loaded again, and an unresolved 404 showed the error and started the checks.
+  - Step 6: the filter pass as the baseline (see "Baseline measurement").
+  - 30 findings, none critical, two important: an unresolved 404 never started the checks its message promised, and the button's fixed width ran under the banner's icons at 400 px. Both fixed in the plan's words, as were 26 minor ones. They are listed in the topic's ledger (stage 4 of PR 2); the clone is deleted.
+  - Decisions ruled: 1, 2 and 18 kept; 7 follows every row of the owner's mockup (spec §13).
+  - Build method: subagent-driven (seven tasks, sharing interfaces across the server and the page).
+  - Scoped re-review of the stage's changes (a fresh subagent, the diff from 16fbb2b only): 5 minor wording points (the option row a flex row for the hint's `margin-left: auto`; the source repository's name in the commit-count and SYNC URLs; the pause test named; each run's median; two requests per check on an unresolved 404), applied without another review.
 **Remains**
-- The plan review (stage 4): Decisions 1, 2, 7 and 18 are open; it may propose a split (Decision 2) and names the build method.
-- The build (Tasks 1 to 7), the PR review, the merge after #161's.
+- The build (Tasks 1 to 7, subagent-driven), the PR review, the merge after #161's.
 
 **Open minors (not planned)**
 - None.
 
 **By design**
-- PR 2 matches the tracked repository names against `destination.repository.name`, the name a pull request gives its repository (its key, the collapse keys, the mappings). The code already relies on that name being the slug: the commit counts and SYNC put `repository.name` in Bitbucket URLs. If a name differed from its slug (its case, say), the tree header would show it, and that repository's mappings and folds would not follow (plan review).
+- PR 2 matches the tracked repository names against `destination.repository.name`, the name a pull request gives its repository (its key, the collapse keys, the mappings). The code already relies on that name being the slug: the commit counts and SYNC put the source repository's `repository.name` in Bitbucket URLs (the destination's, but for a fork), while the listing uses the tracked slug itself. If a name differed from its slug (its case, say), the tree header would show it, and that repository's mappings and folds would not follow (plan review).
 - Fixture mode has a fixed tracked set: the 404 "Not tracked" of a check after a restart cannot be reproduced there (Decision 12).
