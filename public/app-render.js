@@ -1,6 +1,6 @@
 /**
  * Rendering of the pull-request tree and of the orphaned issues as HTML
- * strings, from the data of /api/pull-requests/:project.
+ * strings, from the data of /api/pull-requests (the selection shown).
  *
  * Nothing here depends on the filter state: the tree is rendered in full, and
  * the filter pass (app-filter.js) hides and counts on the rendered result.

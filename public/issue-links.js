@@ -7,7 +7,7 @@
  * same way. Also the stored selection of the setting: its localStorage key,
  * its default ("is blocked by", the inward wording of Jira's default Blocks
  * type: what holds an issue up) and the merge that
- * keeps the phrases a project does not offer. The links come from the
+ * keeps the phrases a selection does not offer. The links come from the
  * server as normalizeIssueLinks (project-data.mjs) shapes them, under
  * `fields.issueLinks`. Pure: no DOM, no storage access (app.js reads and
  * writes through local-storage.js); not a filter: the filter pass never
@@ -66,10 +66,10 @@ export function readIssueLinkPhrases(text) {
 }
 
 /**
- * The selection to store after the user changed the control: what they
- * ticked, then the phrases of the current selection the project shown does
- * not offer (switching to a project without "clones" links does not forget
- * "clones"; a first change keeps the default's phrases this project lacks)
+ * The phrases to store after the user changed the control: what they
+ * ticked, then the phrases stored before that the selection shown does not
+ * offer (switching to a selection without "clones" links does not forget
+ * "clones"; a first change keeps the default's phrases this selection lacks)
  */
 export function mergeIssueLinkPhrases(ticked, current, offered) {
     return [...ticked, ...current.filter(phrase => !offered.includes(phrase) && !ticked.includes(phrase))];

@@ -243,6 +243,19 @@ test('every button and link of the page has a name of its own, and the icons ins
     }
 });
 
+test('the banner holds the selection panel in place of the project select: one button named by its text, nothing else to name yet (#159)', async () => {
+    const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
+    assert.doesNotMatch(html, /projectSelect|project-select/);
+    assert.match(html, /<header class="app-header">[\s\S]*<div id="selectionPanel" class="selection-panel"><\/div>[\s\S]*<\/header>/);
+    const source = readFileSync(path.join(root, 'public', 'selection-panel.js'), 'utf8');
+    assert.match(source, /role="dialog"/);
+    assert.match(source, /aria-label="Repositories and Jira projects"/);
+    assert.match(source, /aria-controls="selectionDropdown"/);
+    assert.match(source, /aria-label="Search repositories and Jira projects"/);
+    assert.match(source, /<legend>Repositories<\/legend>[\s\S]*<legend>Jira projects<\/legend>/);
+    assert.doesNotMatch(source, /Select all/);
+});
+
 test('the copy buttons of the tree report to screen readers through one status region, outside the tree pane a render replaces', async () => {
     const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
     const [region] = openingTags(html, 'span').filter(span => attribute(span, 'id') === 'copyStatus');
