@@ -138,3 +138,21 @@ test('scanRepositories: each name once, the mappings found replaced and dated in
     const none = await scanRepositories({ names: ['repo-pause'], jiraRegex: /x/g, scanRepository, store, now });
     assert.deepEqual([none, replaced.length], [{ scanned: {}, failed: [], rateLimited: true }, 1]);
 });
+
+test('names a plain object holds already are names like any other (#105): a tracked toString or constructor the catalogue lacks is missing, a scanned __proto__ is a field of the answer (#160)', async () => {
+    const catalogue = { readAt: 'x', repositories: [{ name: 'repo-a', project: null, updatedOn: 'y' }], jiraProjects: [{ key: 'PROJ', name: 'Project' }] };
+    const store = { repositories: new Set(['repo-a', 'toString', 'constructor']), jiraProjects: new Set(['PROJ', 'VALUEOF']), allMappings: () => new Map() };
+    assert.deepEqual(joinCatalogue(catalogue, store).missing, { repositories: ['constructor', 'toString'], jiraProjects: ['VALUEOF'] });
+    const replaced = [];
+    const result = await scanRepositories({
+        names: ['__proto__', 'constructor'],
+        jiraRegex: /x/g,
+        scanRepository: async name => (name === '__proto__' ? ['PROJ'] : []),
+        store: { replaceMappings: found => { replaced.push([...found.keys()]); return Promise.resolve(true); } },
+        now: () => new Date('2026-12-05T14:00:00.000Z')
+    });
+    assert.deepEqual(Object.keys(result.scanned), ['__proto__', 'constructor']);
+    assert.deepEqual(result.scanned.__proto__, { jiraProjects: ['PROJ'], updatedAt: '2026-12-05T14:00:00.000Z' });
+    assert.equal(Object.getPrototypeOf(result.scanned), Object.prototype);
+    assert.deepEqual(replaced, [['__proto__', 'constructor']]);
+});
