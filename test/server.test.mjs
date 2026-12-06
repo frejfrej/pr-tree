@@ -12,6 +12,7 @@ import { multiSelectFilters } from '../public/filter-registry.js';
 import { pullRequestKey } from '../public/pull-request-key.mjs';
 import { contentSecurityPolicy } from '../security-headers.mjs';
 import { pageBuildHeader, pageBuildOf } from '../page-build.mjs';
+import { conflictRuleVersion } from '../conflicts.mjs';
 
 /**
  * Runs the server in fixture mode on an ephemeral port and checks what it
@@ -316,7 +317,7 @@ test('the help is a dialog the browser makes modal: focus moved in, page behind 
 
 test('every /api answer names the build of the page served, a 404 included; the page files do not (#125)', async () => {
     const build = pageBuildOf(path.join(root, 'public'));
-    for (const route of ['version', 'tracked', 'catalogue', 'cache/stats', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
+    for (const route of ['version', 'tracked', 'catalogue', 'cache/stats', 'export', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
         const response = await fetch(`${baseUrl}/api/${route}`);
         await response.arrayBuffer();
         assert.equal(response.headers.get(pageBuildHeader), build, route);
@@ -532,6 +533,80 @@ test('a save changes the tracked set at once: the next build reads the keys of t
         assert.equal(restored.status, 200);
     }
     assert.deepEqual(await (await fetch(`${baseUrl}/api/tracked`)).json(), before);
+});
+
+test('the export holds the tracked set, the mappings and no SYNC result in fixture mode, and no credential (#164)', async () => {
+    const response = await fetch(`${baseUrl}/api/export`);
+    assert.equal(response.status, 200);
+    const text = await response.text();
+    const body = JSON.parse(text);
+    const tracked = await (await fetch(`${baseUrl}/api/tracked`)).json();
+    assert.deepEqual(Object.keys(body).sort(), ['exportedAt', 'format', 'syncResults', 'tracked', 'version']);
+    assert.deepEqual([body.format, body.version], ['pr-tree-export', 1]);
+    assert.ok(Math.abs(Date.parse(body.exportedAt) - Date.now()) < 60000, 'the server\'s clock');
+    assert.deepEqual([body.tracked.repositories, body.tracked.jiraProjects], [tracked.repositories.map(repository => repository.name), tracked.jiraProjects]);
+    assert.deepEqual(body.tracked.mappings['products.web.oslc'], { jiraProjects: ['PRDOSLC', 'WEBCMN'] });
+    assert.deepEqual(body.syncResults, { conflictRuleVersion, entries: {} });
+    assert.doesNotMatch(text, /password|apiKey|username|bbAuth|jiraAuth/);
+});
+
+test('an import merges what the catalogue knows and drops the rest; it never changes the tracked set, and an export imported back changes nothing (#164)', async () => {
+    const before = await (await fetch(`${baseUrl}/api/tracked`)).json();
+    const syncCacheFile = path.join(root, 'sync-cache.json');
+    const syncCacheBefore = existsSync(syncCacheFile) ? readFileSync(syncCacheFile, 'utf8') : null;
+    const response = await writeJson('POST', 'import', {
+        format: 'pr-tree-export', version: 1, exportedAt: new Date().toISOString(),
+        tracked: {
+            repositories: ['products.oslc.samples', 'products.gone', 'constructor', 7],
+            jiraProjects: ['WEBOSLC', 'GONE', '__proto__'],
+            mappings: { 'products.secollab.server': { jiraProjects: ['DOCS', 'NOPE'], updatedAt: '2026-12-01T00:00:00.000Z' }, 'products.gone': { jiraProjects: ['DOCS'] } }
+        },
+        syncResults: { conflictRuleVersion, entries: { 'products.oslc/aaaaaaa..bbbbbbb': { conflicts: false, computedAt: new Date().toISOString() } } }
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+        tracked: { repositories: ['products.oslc.samples'], jiraProjects: ['WEBOSLC'] },
+        mappings: { merged: 1, kept: 0, dropped: 1 },
+        syncResults: { added: 0, kept: 0, dropped: 1 },
+        unknown: { repositories: ['constructor', 'products.gone'], jiraProjects: ['GONE', '__proto__'] }
+    });
+    const catalogue = await (await fetch(`${baseUrl}/api/catalogue`)).json();
+    assert.deepEqual(catalogue.repositories.find(repository => repository.name === 'products.secollab.server').mapping, { jiraProjects: ['DOCS'], updatedAt: '2026-12-01T00:00:00.000Z' }, 'never scanned by an earlier test: taken');
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/tracked`)).json(), before, 'the tracked set unchanged: the page ticks, the user saves');
+    assert.equal(existsSync(syncCacheFile) ? readFileSync(syncCacheFile, 'utf8') : null, syncCacheBefore, 'fixture mode writes no sync-cache.json');
+    const exported = await (await fetch(`${baseUrl}/api/export`)).json();
+    const again = await (await writeJson('POST', 'import', exported)).json();
+    assert.deepEqual(again, {
+        tracked: { repositories: before.repositories.map(repository => repository.name), jiraProjects: before.jiraProjects },
+        mappings: { merged: 0, kept: Object.keys(exported.tracked.mappings).length, dropped: 0 },
+        syncResults: { added: 0, kept: 0, dropped: 0 },
+        unknown: { repositories: [], jiraProjects: [] }
+    }, 'imported back: every mapping kept');
+    assert.deepEqual((await (await fetch(`${baseUrl}/api/export`)).json()).tracked, exported.tracked, 'imported back: nothing changed');
+});
+
+test('the import takes JSON only, from a page of the build served, 2 MB at most, an export only; each refusal is JSON and writes nothing (#164)', async () => {
+    const before = await (await fetch(`${baseUrl}/api/export`)).json();
+    const json = { 'Content-Type': 'application/json' };
+    const file = JSON.stringify({ format: 'pr-tree-export', version: 1, tracked: { mappings: { 'products.oslc': { jiraProjects: ['DOCS'], updatedAt: '2030-01-01T00:00:00.000Z' } } } });
+    for (const type of [undefined, 'text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x']) {
+        const response = await rawRequest('POST', '/api/import', type ? { 'Content-Type': type } : {}, file);
+        assert.deepEqual([response.status, JSON.parse(response.body)], [415, { error: 'JSON only' }], String(type));
+    }
+    assert.equal((await rawRequest('POST', '/api/import', { ...json, 'Sec-Fetch-Site': 'cross-site' }, file)).status, 403);
+    const stale = await rawRequest('POST', '/api/import', { ...json, [pageBuildHeader]: '0000000000000000' }, file);
+    assert.deepEqual([stale.status, JSON.parse(stale.body)], [409, { error: 'Page build' }]);
+    const broken = await rawRequest('POST', '/api/import', json, '{ "format": ');
+    assert.deepEqual([broken.status, JSON.parse(broken.body)], [400, { error: 'Body is not JSON' }]);
+    const large = await rawRequest('POST', '/api/import', json, JSON.stringify({ format: 'pr-tree-export', version: 1, tracked: { repositories: ['x'.repeat(2.1 * 1024 * 1024)] } }));
+    assert.deepEqual([large.status, JSON.parse(large.body)], [413, { error: 'Body over 2 MB' }]);
+    const middle = await writeJson('POST', 'import', { format: 'pr-tree-export', version: 1, tracked: { repositories: ['x'.repeat(150 * 1024)] } });
+    assert.equal(middle.status, 200, 'over the other write routes\' 100 kB, under 2 MB');
+    for (const body of [{ version: 1, repositories: [], jiraProjects: [], mappings: {} }, { version: 1, entries: {} }, [], { format: 'pr-tree-export', version: 2, tracked: {} }]) {
+        const refused = await writeJson('POST', 'import', body);
+        assert.deepEqual([refused.status, await refused.json()], [400, { error: 'Not a pr-tree export' }], JSON.stringify(body));
+    }
+    assert.deepEqual((await (await fetch(`${baseUrl}/api/export`)).json()).tracked, before.tracked);
 });
 
 test('fixture mode neither reads nor writes tracked.json', () => {
