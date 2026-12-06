@@ -66,7 +66,7 @@ Numbered for the plan review; each has its recommendation, taken unless the revi
   - the tracked store gains `mergeMappings(found: Map<string, { jiraProjects: string[], updatedAt?: string }>): { merged: number, kept: number, written: Promise<boolean> }` (Decisions 2 to 4);
   - the sync cache gains `entriesForExport(): Object<string, object>` (the current rule version's entries computed within the last 90 days, keys without the version prefix, each with its `computedAt`, sorted by key) and `mergeEntries(entries: Map<string, object>): { added: number, kept: number }` (keys without the prefix; memory only: the caller calls `save()`) (Decision 5).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `test/tracked.test.mjs`, at the end:
 
@@ -191,12 +191,12 @@ test('merged entries: a fresh entry here is kept, one past 90 days or undated co
 });
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `node --test test/tracked.test.mjs test/sync-cache.test.mjs`
 Expected: FAIL: the four new tests (`store.mergeMappings is not a function`, `entriesForExport is not a function`, `mergeEntries is not a function`); every other test passes.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `tracked.mjs`, in `createStore`, `mergeMappings(found)`, with a JSDoc saying the rule and the counts. A private `parsedDate(value)` (the string when `Date.parse` reads it, else `undefined`). For each `[name, mapping]` whose name passes `isRepositoryName`: `keys` = its `jiraProjects` filtered by `isJiraProjectKey`, once each, sorted; `date = parsedDate(mapping.updatedAt)`; `here = memory.get(name)`; `hereDate = parsedDate(dates.get(name))`; then:
   - no `here` (taken, merged): with `date`, a replacement (below); without, `memory.set(name, new Set(keys))` and `pending.set(name, new Set(keys))`, an empty set included (a mapping with no key is still written);
@@ -209,12 +209,12 @@ Expected: FAIL: the four new tests (`store.mergeMappings is not a function`, `en
   - `entriesForExport()`: the entries whose key starts with `prefix` and that are fresh, keys without the prefix, values as stored (with `computedAt`), sorted by key (`<`), as an object built with `Object.fromEntries`;
   - `mergeEntries(entries)`: for each `[key, entry]`, `prefix + key` present and fresh: counted `kept`; else `entries.set(prefix + key, entry)` (its own `computedAt`, not `set()`'s), counted `added`; `dirty = true` only when `added > 0`; answers `{ added, kept }`. The header gains a sentence: an import merges entries, keeping the fresh ones known; the export reads the fresh ones.
 
-- [ ] **Step 4: Run them to see them pass**
+- [x] **Step 4: Run them to see them pass**
 
 Run: `node --test test/tracked.test.mjs test/sync-cache.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test` — Expected: 578 tests (574 + 4), 576 pass, 2 skipped, 0 fail.
 
@@ -236,7 +236,7 @@ git commit -m "feat: the tracked store merges imported mappings, the sync cache 
   - `isExportEnvelope(body: unknown): boolean`;
   - `readImport(body: object, { repositories: Set<string>, jiraProjects: Set<string>, ruleVersion: number, now: number, maxAgeDays?: number = 90 }): { tracked: { repositories: string[], jiraProjects: string[] }, unknown: { repositories: string[], jiraProjects: string[] }, mappings: Map<string, { jiraProjects: string[], updatedAt?: string }>, mappingsDropped: number, syncEntries: Map<string, object>, syncDropped: number }` (`body` already passed `isExportEnvelope`; `now` in epoch ms).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `test/migration.test.mjs`:
 
@@ -357,12 +357,12 @@ test('readImport writes the file\'s dates as ISO 8601, a date after now as now, 
 });
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `node --test test/migration.test.mjs`
 Expected: FAIL: the file fails to load (`Cannot find module '…/migration.mjs'`).
 
-- [ ] **Step 3: Implement `migration.mjs`**
+- [x] **Step 3: Implement `migration.mjs`**
 
 Header comment: the export of the server's state (what is tracked, the mappings, the SYNC results) for a migration, and the reading of an import against the catalogue's names (§5.3, §5.4); pure, nothing written; `config.js` never in it; names matched through `Set`s, objects built from them with `Map`s or `Object.fromEntries`.
 - `buildExport`: `{ format: 'pr-tree-export', version: 1, exportedAt: now.toISOString(), tracked: { repositories, jiraProjects, mappings: Object.fromEntries(mappings) }, syncResults: { conflictRuleVersion: ruleVersion, entries: syncResults } }`.
@@ -373,12 +373,12 @@ Header comment: the export of the server's state (what is tracked, the mappings,
   - mappings (`Object.entries` of `tracked.mappings`, absent: none): kept when the name is in the repository `Set` and the value a non-list object whose `jiraProjects` is a list; its keys the strings in the Jira `Set`, sorted, once each; `updatedAt` = `fileDate(updatedAt, now)` when not `null`, else left out; any other entry counted in `mappingsDropped`; the kept mappings in a `Map`, in the file's order;
   - SYNC results (absent: none, nothing dropped): `conflictRuleVersion !== ruleVersion`: every entry dropped; else an entry is kept when its key matches `^([A-Za-z0-9._-]+)\/([0-9a-f]{7,40})\.\.([0-9a-f]{7,40})$` with the first group in the repository `Set`, its value a non-list object of one of the two shapes (`conflicts` a boolean, `files` absent or a list of strings, `reason` absent or a string; or `error === true` and `reason` a string, no `conflicts`), and `fileDate(computedAt, now)` not `null` and `>= now - maxAgeDays * 86400000` once parsed; the kept value holds only `conflicts`, `files`, `reason` (when present) or `error`, `reason`, then `computedAt` (the normalized date); the others counted in `syncDropped`.
 
-- [ ] **Step 4: Run them to see them pass**
+- [x] **Step 4: Run them to see them pass**
 
 Run: `node --test test/migration.test.mjs`
 Expected: PASS, 5 tests.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test` — Expected: 583 tests (578 + 5), 581 pass, 2 skipped, 0 fail.
 
@@ -400,7 +400,7 @@ git commit -m "feat: the export of the server's state and the reading of an impo
   - `GET /api/export` → the document of `buildExport`;
   - `POST /api/import` → `{ tracked: { repositories, jiraProjects }, mappings: { merged, kept, dropped }, syncResults: { added, kept, dropped }, unknown: { repositories, jiraProjects } }`; the refusals of Global Constraints.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `test/server.test.mjs`: the imports gain `import { conflictRuleVersion } from '../conflicts.mjs';`; `'export'` joins the route list of `every /api answer names the build…`. Three tests just before `fixture mode neither reads nor writes tracked.json` (that test then also pins that the import wrote no tracked.json):
 
@@ -480,12 +480,12 @@ test('the import takes JSON only, from a page of the build served, 2 MB at most,
 });
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `node --test test/server.test.mjs`
 Expected: FAIL: the three new tests (404 on both routes); the build list passes (a 404 names the build too); every other test passes.
 
-- [ ] **Step 3: Implement (index.mjs, CRLF)**
+- [x] **Step 3: Implement (index.mjs, CRLF)**
 
 Edit with a tool that keeps the CRLF line endings (each new line ends with `\r\n`; the last line keeps no newline).
 - Imports: `import { buildExport, isExportEnvelope, readImport } from './migration.mjs';` after the `tracked.mjs` import.
@@ -494,12 +494,12 @@ Edit with a tool that keeps the CRLF line endings (each new line ends with `\r\n
 - `POST /api/import`, `importGuards`: not `isExportEnvelope(req.body)` → 400 `{ error: 'Not a pr-tree export' }`. In a `try`: `const listed = await readCachedCatalogue();` `const read = readImport(req.body, { repositories: new Set(listed.repositories.map(repository => repository.name)), jiraProjects: new Set(listed.jiraProjects.map(project => project.key)), ruleVersion: conflictRuleVersion, now: Date.now() });` `const mappings = tracked.mergeMappings(read.mappings);` (its `written` not awaited: it logs its own failure, Decision 8); the SYNC results: in fixture mode `{ added: 0, kept: 0 }` with every result dropped, else `syncCache.mergeEntries(read.syncEntries)`, then, when `added > 0`, ``syncCache.save().catch(error => log(`Error writing sync-cache.json: ${error.message}`, errorLogStream))``; one access line `Import: ${read.tracked.repositories.length} repositories and ${read.tracked.jiraProjects.length} Jira projects known, ${mappings.merged} mappings merged, ${sync.added} SYNC results added`; answers `{ tracked: read.tracked, mappings: { merged: mappings.merged, kept: mappings.kept, dropped: read.mappingsDropped }, syncResults: { added: sync.added, kept: sync.kept, dropped: read.syncDropped + (fixtureSource ? read.syncEntries.size : 0) }, unknown: read.unknown }`. The `catch`: ``answerFailure(res, `Error importing: ${error.message}`, error, { error: 'Internal Server Error' })``. A comment: the mappings and the SYNC results merged at once, the tracked sets never (the page ticks the names, the user saves, §5.4).
 - Check: `grep -c $'\r$' index.mjs` equals `wc -l < index.mjs`; `tail -c 1 index.mjs` is not a newline.
 
-- [ ] **Step 4: Run them to see them pass**
+- [x] **Step 4: Run them to see them pass**
 
 Run: `node --test test/server.test.mjs test/request-guard.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test` — Expected: 586 tests (583 + 3), 584 pass, 2 skipped, 0 fail.
 
@@ -521,7 +521,7 @@ git commit -m "feat: the export and import routes: the server's state for a migr
   - `local-storage.js`: `takeSessionStorage(key): string | null` (reads then removes; never throws);
   - `app-shell.js`: `export const SAVED_NOTICE_STORAGE_KEY = 'prTree.savedNotice';` (comment: the confirmation a Save leaves for the dashboard it returns to, shown once).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 `test/admin-model.test.mjs`: the import gains `footerText, addImported, importedText, exportFileName, exportedText`; its header gains "the Save's waiting reason, the import's ticks and message, the export's file name and message (#164)"; at the end:
 
@@ -581,12 +581,12 @@ test('takeSessionStorage reads an entry once: the value, then null; null and no 
 });
 ```
 
-- [ ] **Step 2: Run them to see them fail**
+- [x] **Step 2: Run them to see them fail**
 
 Run: `node --test test/admin-model.test.mjs test/local-storage.test.mjs`
 Expected: FAIL: both files fail to load (`does not provide an export named 'addImported'` or another of the new names, `'takeSessionStorage'`).
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `admin-model.js` (its header gains: the footer's waiting reason, the import's ticks and message, the export's file name and message):
   - `footerText`: `unsavedSummary(saved, draft)`, plus ` · Save after the scan` when it is not `No unsaved change` and `waitingForScan`;
@@ -597,12 +597,12 @@ Expected: FAIL: both files fail to load (`does not provide an export named 'addI
 - `local-storage.js`: `takeSessionStorage(key)`: `getItem`, then `removeItem` when it held a value, in one `try`, `null` on any failure; its header names the confirmation entry.
 - `app-shell.js`: `SAVED_NOTICE_STORAGE_KEY` after `DASHBOARD_VIEW_STORAGE_KEY`.
 
-- [ ] **Step 4: Run them to see them pass**
+- [x] **Step 4: Run them to see them pass**
 
 Run: `node --test test/admin-model.test.mjs test/local-storage.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test` — Expected: 591 tests (586 + 5), 589 pass, 2 skipped, 0 fail.
 
@@ -621,7 +621,7 @@ git commit -m "feat: the admin page's footer reason, import ticks and message, e
 **Interfaces:**
 - Consumes: `takeSessionStorage` (local-storage.js), `SAVED_NOTICE_STORAGE_KEY` (app-shell.js), Task 4.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/server.test.mjs`, after the gear test (`the banner links to the admin page…`):
 
@@ -632,12 +632,12 @@ test('the dashboard has the bar a Save\'s confirmation shows in: a status region
 });
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `node --test test/server.test.mjs`
 Expected: FAIL: the new test only.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `index.html`: the bar of the test, first in `<main>`.
 - `app.js`: the import from `./local-storage.js` gains `takeSessionStorage`, the one from `./app-shell.js` `SAVED_NOTICE_STORAGE_KEY`. A comment over two functions: a Save in the admin page leaves its confirmation for the dashboard it returns to (§5.2); shown once, kept across loads, selections and filters until closed (Decision 13).
@@ -685,12 +685,12 @@ Expected: FAIL: the new test only.
   }
   ```
 
-- [ ] **Step 4: Run it to see it pass**
+- [x] **Step 4: Run it to see it pass**
 
 Run: `node --test test/server.test.mjs test/styles.test.mjs`
 Expected: PASS, every test.
 
-- [ ] **Step 5: Run the suite and commit**
+- [x] **Step 5: Run the suite and commit**
 
 Run: `npm test` — Expected: 592 tests (591 + 1), 590 pass, 2 skipped, 0 fail.
 
@@ -709,7 +709,7 @@ git commit -m "feat: the dashboard shows a Save's confirmation until it is close
 **Interfaces:**
 - Consumes: Task 3's routes, Task 4's `footerText`, `addImported`, `importedText`, `exportFileName`, `exportedText`, `SAVED_NOTICE_STORAGE_KEY`; `writeSessionStorage` (local-storage.js).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/server.test.mjs`, in `the admin page is served from public/…`, after the `scanProgressBar` assertion:
 
@@ -717,12 +717,12 @@ git commit -m "feat: the dashboard shows a Save's confirmation until it is close
     assert.match(html, /<button type="button" id="catalogueRefresh" class="link-button">[\s\S]*?<\/button> · <button type="button" id="exportButton" class="link-button"><i class="fas fa-file-export" aria-hidden="true"><\/i> Export<\/button> · <button type="button" id="importButton" class="link-button" disabled><i class="fas fa-file-import" aria-hidden="true"><\/i> Import<\/button><input type="file" id="importFile" accept="\.json,application\/json" aria-label="Import file" hidden>/);
 ```
 
-- [ ] **Step 2: Run it to see it fail**
+- [x] **Step 2: Run it to see it fail**
 
 Run: `node --test test/server.test.mjs`
 Expected: FAIL: the admin page test only.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 - `admin.html`: in `.admin-catalogue`, after Refresh, the markup of the test (Import starts disabled, Decision 10).
 - `admin.js` (its header: a Save returns to the dashboard view, leaving its confirmation; nothing changes the draft while a Save is in flight; Export and Import):
@@ -750,11 +750,11 @@ Expected: FAIL: the admin page test only.
   - No `innerHTML`; every request through `apiFetch` (the server test checks both).
 - `styles.css` (Decision 15): `.admin-catalogue` gains `flex-wrap: wrap` and loses `white-space: nowrap`; `.admin-catalogue .link-button` gets `white-space: nowrap`; the `.admin-message-link` rules go.
 
-- [ ] **Step 4: Run the tests**
+- [x] **Step 4: Run the tests**
 
 Run: `npm test` — Expected: 592 tests (the admin test changed, none added), 590 pass, 2 skipped, 0 fail.
 
-- [ ] **Step 5: Check in the browser**
+- [x] **Step 5: Check in the browser**
 
 Fixture server (`PORT=3101 node index.mjs --fixtures` from the worktree, a fresh start per theme: the checks change its tracked set), headless Chrome over CDP (port 9333, `--user-data-dir` in the scratchpad), each stopped by its PID; both themes (`localStorage['prTree.theme']`, then a reload); downloads through `Browser.setDownloadBehavior` to a scratch folder; a request held by a `window.fetch` wrapper installed with `Runtime.evaluate` (delays the matching URL 2 s: `apiFetch` reads the global `fetch` at each call); files picked with `DOM.setFileInputFiles` on `#importFile` (it fires `change`); a `Page.javascriptDialogOpening` listener records and cancels any dialog. Clicks and ticks are trusted (`Input.dispatchMouseEvent`): a page without a user activation never asks before leaving, so a click through `Runtime.evaluate` would hide a `beforeunload` that fires; check 1 includes the control. Before each import or export whose message is read, hide `#adminMessage`, so the wait reads the new message.
 1. From `/?repository=products.web.oslc&jira=WEBCMN`, the gear (the admin page's "← Dashboard" is that view), tick DOCS; the control: "← Dashboard" asks before leaving (`beforeunload`), Cancel keeps the page; Save: the tab lands on `/?repository=products.web.oslc&jira=WEBCMN` with the bar "Saved at HH:MM: 6 repositories and 4 Jira projects tracked. Open dashboard tabs follow at their next check.", no dialog; a filter change and a selection change keep the bar; × hides it and the focus goes to Collapse all; a reload shows no bar.
@@ -771,7 +771,7 @@ Fixture server (`PORT=3101 node index.mjs --fixtures` from the worktree, a fresh
 12. The filter pass at the SECOLLAB selection (`?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN`, 112 rows), three runs over a connection enabling no domain: medians within ±0.2 ms of the baseline's 0.60 to 0.70 (app.js changed).
 13. Back after a Save (Decision 12): after check 2's Save, Back (`Page.navigateToHistoryEntry` to the previous entry) to the admin page: it is restored, then reloaded (a `pageshow` recorder added with `Page.addScriptToEvaluateOnNewDocument` appends each `event.persisted` to a sessionStorage entry, which outlives the reload: `[true, false]` after Back, where a page the cache did not keep reads `[false]` and a page left frozen `[true]`), its checkboxes, Refresh and Import enabled, the footer "No unsaved change". The control: an admin page left with a tick unsaved (the leave confirmed in the dialog), then Back: the tick still there, Save enabled, no dialog.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add public/admin.html public/admin.js public/styles.css test/server.test.mjs
@@ -785,7 +785,7 @@ git commit -m "feat: the admin page's Save returns to the dashboard and waits fo
 **Files:**
 - Modify: `README.md`, `PRD.md`, `CLAUDE.md`, this plan (`## Status`)
 
-- [ ] **Step 1: Write the documents**
+- [x] **Step 1: Write the documents**
 
 The rehearsal's wording, each an exact replacement (the old text occurs once):
 - README.md:
@@ -804,7 +804,7 @@ The rehearsal's wording, each an exact replacement (the old text occurs once):
   - pitfall 1: `by the mapping writes (builds, scans) only, never served.` becomes ``by the mapping writes (builds, scans, `POST /api/import`) only, never served; `sync-cache.json` by the SYNC loads and `POST /api/import`.``;
   - "Add or change an endpoint": ``takes `writeGuards` (index.mjs: JSON only, the page's build, 100 kB)`` becomes ``takes `writeGuards` (index.mjs: JSON only, the page's build, 100 kB; `importGuards` the same with 2 MB)``.
 
-- [ ] **Step 2: Update the Status and commit**
+- [x] **Step 2: Update the Status and commit**
 
 Tick the steps; write `## Status` (Done with commits and the figures against the baseline, Remains, Open minors, By design).
 
@@ -817,20 +817,39 @@ git commit -m "docs: Save returns to the dashboard; export and import (#164)"
 
 ## Status
 
-Plan written (2026-12-06, stage 3), reviewed (stage 4). Not built.
+Plan written (2026-12-06, stage 3), reviewed (stage 4), built (stage 5, subagent-driven, unattended). Every step ticked.
 
 **Done**
+- Built (stage 5, 2026-12-06), a fresh implementer and a task review per task (Sonnet; Opus for Task 6 and its review), each Step 2 failure seen as written:
+  - Task 1: f3d9265, 0100f93 (review fix: the tracked.mjs header's "merged by an import"). `npm test` 578 (576 pass, 2 skipped, 0 fail).
+  - Task 2: 3769b75. 583 (581, 2, 0).
+  - Task 3: 9f5866a. 586 (584, 2, 0); `index.mjs` CRLF kept (531 and 531, no final newline).
+  - Task 4: a84847c. 591 (589, 2, 0).
+  - Task 5: fac9227. 592 (590, 2, 0).
+  - Task 6: 69eea82, f87ddc2 (review fix, see the departures below). 592 (590, 2, 0).
+  - Task 7: 8b5ae13 (Step 1), this commit (Step 2). 592 (590, 2, 0).
+  - The diff against the plan (133b468, before this commit): 21 files, 993 insertions, 104 deletions.
+- Task 6 Step 5 with a CDP driver of the build's own (fixture server on 3101, headless Chrome on 9333, a fresh start of each per theme, every process stopped by its PID): at 69eea82 112 of 112 assertions in each theme (checks 1 to 13); at f87ddc2 105 of 105 in each theme (checks 1 to 11 and 13, plus the disabled Import's look during the 90-day scan and check 9's flags reset). Console: only the 400 check 9 provokes. Dialogs: only check 1's and check 13's controls. Check 13: `[true, false]` after Back. The screenshots match §5.2 and §5.4 (the bar's success border and icon; the toolbar wrapping, no horizontal scroll at 400 px). The filter pass at the SECOLLAB selection (112 rows, three runs per theme, medians participants / sprint / fix version): light 0.80 / 0.60 / 0.60, 0.60 / 0.60 / 0.50, 0.70 / 0.60 / 0.60 ms; dark 0.60 / 0.60 / 0.50, 0.70 / 0.60 / 0.60, 0.70 / 0.50 / 0.50 ms: within 0.2 ms of the baseline's 0.60 to 0.70.
+- Departures from this plan (stage 5, unattended rulings):
+  - Task 6's task review (Minor 1): a disabled `.link-button` showed nothing (Import is disabled from the page's load to the first catalogue and through every scan): `.link-button:disabled` now reads `--text-muted` with `cursor: not-allowed`, as `.button:disabled` does, and the hover background only when enabled. The rule also mutes the dashboard's disabled link-buttons (Clear filters, Collapse all, Expand all, the selection panel's Clear all).
+  - Task 6's task review (Minor 2): `importFile` returns at once while a Save, an import or a scan runs, and sets `importing` right after the 2 MB check, before reading the file (Step 3 set it after the parse), so Save is disabled from the pick on whatever path the file came by.
+  - Task 6 Step 5 ran after the task's commit (Step 6), by a dedicated checker, so its fault (none found) would have been a fix commit; Task 7 is two commits (Step 1 the documents, Step 2 this Status).
 - The draft of 4f4a19d revised from the spec review's rulings (cf06f44, f59ff42): the merge's counts (`merged`, `kept`) and the one-dated union (Task 1); the shared 90-day test of the sync cache (Task 1); the file's dates normalized and clamped (Task 2); the answer's `mappings: { merged, kept, dropped }` (Task 3); `exportedText` and the "nothing new" text with unknown names (Task 4); "Close the confirmation" (Task 5); nothing changes the draft during a Save, Save waits for a read, Import waits for any scan, the export's unsaved note (Task 6); PRD §14.2, README's Network access line reworded whole and its fixture bullet (Task 7). Decisions numbered (1 to 16), none open.
 - Rehearsed in a throwaway clone of f59ff42, each task from this plan's words, tests first: every Step 2 failure as written; `npm test` 578, 583, 586, 591, 592, 592, 592 tests (2 skipped, 0 fail), the counts planned; `index.mjs` CRLF kept (533 and 533 after Task 3, no final newline). Task 6 Step 5 on the clone's fixture server (port 3101, a fresh start per theme) and headless Chrome over CDP (port 9333), both stopped by their PIDs: 48 of 48 checks in each theme; the one console line, the 400 check 9 provokes; the screenshots match §5.2 and §5.4's sketches (the bar above the toolbar; Export and Import after Refresh, Import wrapping at 400 px). The filter pass at the SECOLLAB selection (112 rows, three runs, medians participants / sprint / fix version): 0.80 / 0.60 / 0.60, 0.70 / 0.70 / 0.60, 0.70 / 0.60 / 0.60 ms, within 0.2 ms of the baseline. The rehearsal's diff: 21 files, 959 insertions, 92 deletions.
 - What the rehearsal changed in this plan: no `package.json` change (`*.mjs` already covers `migration.mjs`); the CRLF check (`grep -c` equals `wc -l`); the `replaceOne` and `growOne` helpers named (Task 1); `unsavedSummary` dropped from admin.js's imports (Task 6); Decision 15's widths; Step 5's method (trusted clicks, the `beforeunload` control, a fresh server per theme, the message hidden before each wait), check 8 on `products.secollab.server` (an hour-ago date for a repository check 3 scanned would be kept, not merged), the counts seen in checks 3 and 4; Task 7's exact wording.
 - Plan review (stage 4, 2026-12-06): every task carried out again from this plan's words in a fresh throwaway clone of 66a7709: every Step 2 failure as written, `npm test` 578, 583, 586, 591, 592, 592, 592 (2 skipped, 0 fail), `index.mjs` CRLF kept, Task 7's old texts each found once; the diff 21 files, 936 insertions, 90 deletions. Task 6 Step 5 with a CDP driver of the review's own: 61 of 62 checks in each theme, the failure its finding 1. The filter pass medians 0.60 / 0.50 / 0.50, 0.40 / 0.40 / 0.40, 0.40 / 0.40 / 0.40 ms. Four findings, ruled by the owner "ok with your recommendations": 1 (Important) Back after a Save restored the admin page frozen from the back/forward cache: Decision 12 changed, the `pageshow` reload in Task 6 Step 3, check 13; 2 (Minor) the admin.js comments and CLAUDE.md lines made stale, named in Task 6 Step 3 and Task 7; 3 (Minor) check 5 with a tick unsaved, check 4 without a count; 4 (Minor) the dangling separator at 400 px, an Open minor. Rehearsed after the rulings: 592 tests; 62 of 62 checks in each theme, check 13 and its control included. The scoped re-review's two findings applied (unattended, as recommended): the wrapped comment's old text quoted as it occurs, check 13's recorder kept in sessionStorage (`[true, false]` seen after Back).
 
 **Remains**
-- The build (subagent-driven, Decision 16, named by the plan review), the PR, its reviews and the owner's merge.
+- The PR's simplify pass, its PR review and security review (stages 6 to 8), and the owner's merge.
 - The routes outside fixture mode (the SYNC export from and the merge into the real `sync-cache.json`, its save) are run by no test: the PR review runs them once against a fake `config.js` and fake Atlassian answers, as #157's Decision 23.
+- The SDD skill's whole-branch review was not run in the build: the PR review (stage 7) is that review (ruled in the build's ledger).
 
 **Open minors (not planned)**
 - At 400 px the admin toolbar's catalogue part wraps after "Export ·": the separator stays at the end of the first line, Import on the second (plan review finding 4, ruled 2026-12-06: recorded, not fixed; a fix wraps each "· button" pair in a `nowrap` span and changes Task 6's test).
+- After an import's 200, a catalogue read that fails is hidden by the import's success message (Decision 14): the rows keep their old mappings until the next Refresh (Task 6 review, Minor 3).
+- A Save whose navigation the user stops before the dashboard loads leaves the admin page with `saving` true, every control disabled, until a reload (Decision 12; Task 6 review, Minor 4).
+- PRD NFR-SEC9 says the write routes "match every name of the body against the catalogue"; the import drops an unknown name rather than refusing it, as §7.5 says (Task 7 review).
+- The build's task reviews' other Minors (comment line lengths, a literal compared where `isUnsaved` exists, optional JSDoc, test coupling) are in the build's ledger for the PR review to triage.
 
 **By design**
 - The import never changes the tracked sets: its names are ticked in the draft, the user's Save applies them (§2, 6).
