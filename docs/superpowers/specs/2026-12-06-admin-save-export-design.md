@@ -1,6 +1,6 @@
 # Admin page: Save returns to the dashboard; export and import
 
-Date: 2026-12-06. Follow-up to topic #157 (the admin page, PR #163, merged
+Date: 2026-12-06. Topic #164. Follow-up to topic #157 (the admin page, PR #163, merged
 4e84a63). Designed with the owner in one conversation; the choices marked
 *My call* are the designer's, open to the owner's correction at approval.
 
@@ -287,7 +287,15 @@ import message, the union into the draft) in admin-model.js with tests; the
 browser checks of the redirect, the bar, Save disabled during a scan, export
 and import in both themes.
 
-## 7. Left to the builder
+## 7. Delivery
+
+One pull request, `claude/admin-save-export` to `master`, `Fixes #164`. Its
+plan: `docs/superpowers/plans/2026-12-06-admin-save-export.md` (a draft
+written before the spec review; the plan stage brings it in line with the
+review's rulings and rehearses it). Progress lives in the plan's `## Status`
+and on #164's dashboard (relay.md: specs here carry no Progress section).
+
+## 8. Left to the builder
 
 The names of the new functions and modules beyond those above; where the
 import's validation lives (a pure module tested on its own is welcome); the
