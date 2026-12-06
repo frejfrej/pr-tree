@@ -99,6 +99,13 @@ Anti-goals (a failure even if it works):
   stay enabled. *My call:* while Save waits for a scan, the footer's summary
   reads "Unsaved: … · Save after the scan", so the disabled button has a
   visible reason.
+- *Changed on 2026-12-06, spec review (finding 3)*: while a Save is in
+  flight nothing changes the draft: the ticks, Discard and the scan buttons
+  are disabled (Import already is, §5.4), since a tick, a Discard or a
+  scan's landing in that window would make the draft differ from the
+  answer, the leave ask "Leave site?", and a cancelled leave strand the
+  confirmation in sessionStorage for a later dashboard load. A successful
+  Save then always leaves without the browser's question.
 
 ### 5.2 The confirmation on the dashboard (index.html, app.js, styles.css)
 
@@ -112,7 +119,10 @@ it):
 
 - `<div id="savedNotice" class="saved-notice" role="status" hidden>`: a
   check icon (`aria-hidden`), the text in a `<span>` (`textContent`), a close
-  button (`icon-button`, `aria-label="Close"`, an `fa-times` icon).
+  button (`icon-button`, `aria-label="Close the confirmation"`, an
+  `fa-times` icon). *Changed on 2026-12-06, spec review (finding 7)*: the
+  name was "Close", which says nothing out of context (the help's is "Close
+  help").
 - At start, app.js reads `prTree.savedNotice` from sessionStorage, removes it
   at once, and shows the bar when it held text. It stays until × (the focus
   then goes to the main pane's first focusable control, or the page); a
@@ -145,15 +155,23 @@ it):
   ```
 
   `tracked` comes from the store (its Sets and `allMappings()`), the SYNC
-  results from the sync cache: the entries of the current rule version,
-  their keys without the version prefix, with `computedAt` (a new
-  `entriesForExport()` in sync-cache.mjs). Nothing else: no `config.js`,
-  log, catalogue or cache entry.
+  results from the sync cache: the entries of the current rule version
+  computed within the last 90 days, their keys without the version prefix,
+  with `computedAt` (a new `entriesForExport()` in sync-cache.mjs). Nothing
+  else: no `config.js`, log, catalogue or cache entry. *Changed on
+  2026-12-06, spec review (finding 4)*: "within the last 90 days" added: the
+  sync cache prunes only when it writes, so entries past 90 days stay in
+  memory until the next SYNC load, and the import would drop them anyway.
 - Behind the request guard like every `/api` route; a GET, so no write
   guard. Sends nothing to Atlassian.
 - The admin page: an "Export" button reads it through `apiFetch` and saves
   it as `pr-tree-export-YYYY-MM-DD.json` (a `Blob`, an `<a download>`
-  clicked, the object URL revoked; nothing inline, CSP unchanged).
+  clicked, the object URL revoked; nothing inline, CSP unchanged; checked
+  in Chrome under the served policy at the spec review), then says
+  "Exported to pr-tree-export-2026-12-06.json." above the lists. *Changed
+  on 2026-12-06, spec review (finding 5)*: the file holds what the server
+  tracks, not the ticks on screen, so with unsaved changes the message adds
+  "Unsaved changes are not in it: save first to include them."
 
 ### 5.4 Import (`POST /api/import`)
 
@@ -184,6 +202,13 @@ an object with `conflictRuleVersion` and `entries`. Then the catalogue
   `computedAt`, a date within the sync cache's 90 days. Only those fields
   are kept.
 
+*Changed on 2026-12-06, spec review (finding 4)*: a date kept from the file
+(a mapping's `updatedAt`, a SYNC result's `computedAt`) is written as
+ISO 8601 (`new Date(…).toISOString()`), and a date after the server's now
+is taken as now: an odd but parsable date, or one in the future, would
+otherwise be stored as written, read "scanned just now" for good and win
+every later merge.
+
 Malformed contents inside a valid envelope (a name that is not a string, a
 mapping that is not an object or whose `jiraProjects` is not a list, a SYNC
 entry of neither shape) are dropped and counted like unknown data, never a
@@ -192,16 +217,28 @@ entry of neither shape) are dropped and counted like unknown data, never a
 **The merge** (the server, at once):
 - mappings (a new `mergeMappings(found)` in tracked.mjs, on the store's one
   write queue, memory first as `replaceMappings`): absent here, taken; both
-  dated, the later `updatedAt` wins; one dated, the dated one wins (a scan
-  read the whole first page; *My call*: the undated side is a build's
-  partial growth); both undated, the union of their keys. Written durably,
-  logged as the store logs; never rejects (it logs);
+  dated, the later `updatedAt` wins; one dated, the union of both sides'
+  keys with the dated side's date (*My call*, changed below); both undated,
+  the union of their keys. Written durably, logged as the store logs; never
+  rejects (it logs). It reports, from memory before any await, how many of
+  the file's mappings changed one here (`merged`: taken, replaced by a later
+  scan, dated, or given a key it lacked) and how many left it as it was
+  (`kept`), beside its write. *Changed on 2026-12-06, spec review (findings
+  1 and 2)*: the counts were not defined (counting every mapping kept from
+  the file, a second import of the same file read "6 mappings merged" with
+  nothing changed); and with one side dated the dated side won whole,
+  dropping the undated side's keys, while the store itself adds a build's
+  growth to a scanned mapping and keeps its date (Decision 4 of PR 3's
+  plan): those keys come from real pull requests, so they are kept;
 - SYNC results (a new `mergeEntries(entries)` in sync-cache.mjs): a key the
   cache has (under the current rule version's prefix) keeps its entry; a new
   one is added as it came, with the file's `computedAt` (not `set()`, which
   stamps now); the cache is marked changed only when something was added,
-  then `save()`; it returns the counts added and kept. A write failure is logged, the answer still 200 (the entries
-  stay pending for the next save, as today).
+  then `save()`; it returns the counts added and kept. A write failure is
+  logged, the answer still 200 (the entries stay pending for the next save,
+  as today). *Changed on 2026-12-06, spec review (finding 4)*: an entry here
+  computed more than 90 days ago counts as absent (the file's is added):
+  kept, it would be pruned at the save and the key left with neither.
 - The tracked sets are **not** changed by the import.
 
 **The answer:**
@@ -209,7 +246,7 @@ entry of neither shape) are dropped and counted like unknown data, never a
 ```json
 {
   "tracked": { "repositories": ["products.oslc"], "jiraProjects": ["PRDOSLC"] },
-  "mappings": { "merged": 6, "dropped": 1 },
+  "mappings": { "merged": 6, "kept": 24, "dropped": 1 },
   "syncResults": { "added": 110, "kept": 6, "dropped": 0 },
   "unknown": { "repositories": ["products.old"], "jiraProjects": [] }
 }
@@ -232,11 +269,17 @@ lists says what happened, its counts those of the names newly added to the
 draft:
 "Imported: 2 repositories and 1 Jira project ticked (Save to track them),
 6 mappings and 110 SYNC results merged. Not found here, so not imported:
-products.old." (the parts with nothing to say left out; names as text). A
+products.old." (the parts with nothing to say left out; names as text; the
+counts merged are `mappings.merged` and `syncResults.added`; with nothing
+ticked or merged, "Imported: nothing new.", so a second import of the same
+file says so). A
 refusal shows its reason (400 "This file is not a pr-tree export.", 413 "This
 file is over 2 MB.", 503 the pause text, 409 the stale text); the draft is
-untouched. Import is disabled while a scan runs or a Save is in flight, and
-Save while an import is in flight (*My call*); the catalogue read after an
+untouched. Import is disabled while a scan runs (a batch scan or any scan
+request in flight, the tick's own included, as for Save: *changed on
+2026-12-06, spec review, finding 7*, "a scan runs" was ambiguous) or a Save
+is in flight, and Save while an import is in flight (*My call*); the
+catalogue read after an
 import keeps the scans in flight and the repositories waiting for a mapping,
 as a Refresh does today. The file input is cleared after each pick (the same
 file can be picked again).
@@ -262,6 +305,12 @@ holds until the server stops). The SYNC part: fixture mode exports no SYNC
 results (`syncResults.entries` empty) and its import counts them `dropped`,
 writing nothing: fixture mode writes no file (§6.3 of topic #157's spec; the
 sync cache is opened there but fixture SYNC statuses never use it).
+*Changed on 2026-12-06, spec review (finding 7)*, the reason that matters:
+the fixture server opens the checkout's real `sync-cache.json` (index.mjs
+opens it whatever the mode; a fixture start logs "sync-cache.json: N
+conflict results loaded"), so an export reading it would carry the
+developer's real results, and an import merging into it would write that
+file. #157's §6.3 speaks of `tracked.json` only.
 
 ### 5.6 Documents
 
@@ -271,6 +320,13 @@ route's 2 MB), PRD (F1 lines for the redirect and the export/import; §7.5's
 two routes and their refusals; NFR-SEC9 names the import), CLAUDE.md ("Where
 things are": the two routes; pitfall 1: `tracked.json` and `sync-cache.json`
 are also written by an import). No version, no changelog (the owner's call).
+
+*Changed on 2026-12-06, spec review (finding 6)*, also: PRD §14.2's CSRF
+bullet (it lists the requests that change the server's state and what they
+write: the import writes `tracked.json` and `sync-cache.json`); README's
+"Network access" line on "the two routes that change the server's state"
+(three now); README's fixture-mode bullet (an import there merges the
+mappings in memory and drops the SYNC results).
 
 ## 6. Constraints
 
