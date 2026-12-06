@@ -21,6 +21,9 @@ export const WIDE_LAYOUT_QUERY = '(min-width: 900px)';
 // the admin page's "← Dashboard" goes back to it. The server sends no Referer
 // (NFR-SEC8), so the admin page cannot learn it otherwise
 export const DASHBOARD_VIEW_STORAGE_KEY = 'prTree.dashboardView';
+// The confirmation a Save leaves in the tab's sessionStorage for the dashboard
+// it returns to, shown once
+export const SAVED_NOTICE_STORAGE_KEY = 'prTree.savedNotice';
 
 let wideLayout = null;
 // The keys of the tree (tree-keyboard.js through app.js), after the shell's own

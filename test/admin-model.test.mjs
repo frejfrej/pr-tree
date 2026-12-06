@@ -1,11 +1,13 @@
 /**
  * The admin page's pure parts (public/admin-model.js): the catalogue as the
  * linked ticks read it, the groups and rows the page draws, the scan's
- * candidates and texts, the unsaved summary, the ages (#160).
+ * candidates and texts, the unsaved summary, the ages (#160), the Save's
+ * waiting reason, the import's ticks and message, the export's file name and
+ * message (#164).
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adminUniverse, trackedSets, missingNote, mappingHint, ageText, catalogueAgeText, repositoryGroups, jiraRows, recentScan, recentScanText, groupScanText, unsavedSummary, isUnsaved, savedText, dashboardHref, scanBatches, applyScan } from '../public/admin-model.js';
+import { adminUniverse, trackedSets, missingNote, mappingHint, ageText, catalogueAgeText, repositoryGroups, jiraRows, recentScan, recentScanText, groupScanText, unsavedSummary, isUnsaved, savedText, dashboardHref, scanBatches, applyScan, footerText, addImported, importedText, exportFileName, exportedText } from '../public/admin-model.js';
 import { tickJiraProject, tickRepository, untickRepository } from '../public/selection.js';
 
 const now = Date.parse('2026-12-05T14:32:00Z');
@@ -159,4 +161,40 @@ test('scanBatches and applyScan: five names a request; a scan replaces the mappi
     assert.equal(catalogue.repositories.find(repository => repository.name === 'products.secollab.docs').mapping, null);
     assert.equal(after.repositories[0], catalogue.repositories[0]);
     assert.equal(adminUniverse(after).repositories.find(repository => repository.name === 'products.secollab.docs').jiraProjects[0], 'DOCS');
+});
+
+test('footerText: the unsaved summary, and why Save waits while a scan runs (#164)', () => {
+    const saved = { repositories: ['a'], jiraProjects: ['X'] };
+    const draft = { repositories: ['a', 'b'], jiraProjects: ['X'] };
+    assert.equal(footerText(saved, draft, { waitingForScan: false }), 'Unsaved: 1 repository added');
+    assert.equal(footerText(saved, draft, { waitingForScan: true }), 'Unsaved: 1 repository added · Save after the scan');
+    assert.equal(footerText(saved, saved, { waitingForScan: true }), 'No unsaved change');
+});
+
+test('addImported: the known names join the draft, the user\'s ticks kept, an unticked name ticked again; added lists the new ones (#164)', () => {
+    const draft = { repositories: ['products.oslc'], jiraProjects: ['PRDOSLC'] };
+    assert.deepEqual(addImported(draft, { repositories: ['products.web.oslc', 'products.oslc'], jiraProjects: ['WEBCMN'] }), {
+        draft: { repositories: ['products.oslc', 'products.web.oslc'], jiraProjects: ['PRDOSLC', 'WEBCMN'] },
+        added: { repositories: ['products.web.oslc'], jiraProjects: ['WEBCMN'] }
+    });
+    assert.deepEqual(addImported(draft, draft), { draft, added: { repositories: [], jiraProjects: [] } });
+});
+
+test('importedText: what was ticked, what was merged, what was not found, the empty parts left out (#164)', () => {
+    const answer = (merged, added, unknown = { repositories: [], jiraProjects: [] }) => ({ mappings: { merged, kept: 3, dropped: 0 }, syncResults: { added, kept: 5, dropped: 0 }, unknown });
+    const none = { repositories: [], jiraProjects: [] };
+    assert.equal(importedText(answer(6, 110, { repositories: ['products.old'], jiraProjects: [] }), { repositories: ['a', 'b'], jiraProjects: ['X'] }),
+        'Imported: 2 repositories and 1 Jira project ticked (Save to track them), 6 mappings and 110 SYNC results merged. Not found here, so not imported: products.old.');
+    assert.equal(importedText(answer(1, 0), none), 'Imported: 1 mapping merged.');
+    assert.equal(importedText(answer(0, 0), { repositories: ['a'], jiraProjects: [] }), 'Imported: 1 repository ticked (Save to track them).');
+    assert.equal(importedText(answer(0, 1, { repositories: ['a.b'], jiraProjects: ['GONE'] }), none), 'Imported: 1 SYNC result merged. Not found here, so not imported: a.b, GONE.');
+    assert.equal(importedText(answer(0, 0), none), 'Imported: nothing new.');
+    assert.equal(importedText(answer(0, 0, { repositories: ['products.old'], jiraProjects: [] }), none), 'Imported: nothing new. Not found here, so not imported: products.old.');
+});
+
+test('exportFileName and exportedText: the local date; the unsaved changes the file does not hold (#164)', () => {
+    assert.equal(exportFileName(new Date(2026, 11, 6, 23, 59)), 'pr-tree-export-2026-12-06.json');
+    assert.equal(exportFileName(new Date(2027, 0, 2, 0, 1)), 'pr-tree-export-2027-01-02.json');
+    assert.equal(exportedText('pr-tree-export-2026-12-06.json', false), 'Exported to pr-tree-export-2026-12-06.json.');
+    assert.equal(exportedText('pr-tree-export-2026-12-06.json', true), 'Exported to pr-tree-export-2026-12-06.json. Unsaved changes are not in it: save first to include them.');
 });

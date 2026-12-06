@@ -1,9 +1,10 @@
 /**
  * The page's preferences in localStorage (theme, sidebar, collapse state),
  * and in the tab's sessionStorage the dashboard view the admin page goes back
- * to, read and written without ever throwing: in a private window or with
- * blocked site data the storage is unavailable, and the preference is then
- * simply not remembered.
+ * to and the confirmation a Save leaves for the dashboard (taken once), read
+ * and written without ever throwing: in a private window or with blocked site
+ * data the storage is unavailable, and the preference is then simply not
+ * remembered.
  */
 
 export function readStorage(key) {
@@ -58,5 +59,16 @@ export function writeSessionStorage(key, value) {
         sessionStorage.setItem(key, value);
     } catch (error) {
         // Storage unavailable (private window, blocked site data) or full: the entry is not remembered
+    }
+}
+
+/** The tab's sessionStorage entry, removed once read; null when absent or when the storage is unavailable */
+export function takeSessionStorage(key) {
+    try {
+        const value = sessionStorage.getItem(key);
+        if (value !== null) sessionStorage.removeItem(key);
+        return value;
+    } catch (error) {
+        return null;
     }
 }

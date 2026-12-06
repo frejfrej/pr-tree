@@ -2,7 +2,9 @@
  * The admin page's pure parts (#160, the owner's mockup 1A, 2A, 3A, 6A): the
  * catalogue's answer as selection.js's linked ticks read it (`adminUniverse`),
  * the tracked set saved and its draft, the groups and rows the page draws, the
- * scan's candidates and texts, the unsaved summary, the ages.
+ * scan's candidates and texts, the unsaved summary, the ages, the Save's
+ * waiting reason, the import's ticks and message, the export's file name and
+ * message (#164).
  *
  * No DOM, no storage, no fetch: admin.js draws and sends. Names from Atlassian
  * are data: nothing here builds an object by assignment from a name.
@@ -178,6 +180,47 @@ export function unsavedSummary(saved, draft) {
 
 export function isUnsaved(saved, draft) {
     return unsavedSummary(saved, draft) !== 'No unsaved change';
+}
+
+/** The unsaved summary, with why Save waits while a scan runs */
+export function footerText(saved, draft, { waitingForScan }) {
+    const summary = unsavedSummary(saved, draft);
+    return summary !== 'No unsaved change' && waitingForScan ? `${summary} · Save after the scan` : summary;
+}
+
+/**
+ * The import's known names joined to the draft (each once, sorted), and the
+ * ones the draft lacked.
+ */
+export function addImported(draft, tracked) {
+    const union = (have, names) => sorted(new Set([...have, ...names]));
+    return {
+        draft: { repositories: union(draft.repositories, tracked.repositories), jiraProjects: union(draft.jiraProjects, tracked.jiraProjects) },
+        added: { repositories: sorted(difference(tracked.repositories, draft.repositories)), jiraProjects: sorted(difference(tracked.jiraProjects, draft.jiraProjects)) }
+    };
+}
+
+/** What the page says after an import: `answer` is the server's, `added` what addImported ticked */
+export function importedText(answer, added) {
+    const ticked = phrase(added.repositories.length, added.jiraProjects.length);
+    const merged = [
+        answer.mappings.merged > 0 ? plural(answer.mappings.merged, 'mapping', 'mappings') : null,
+        answer.syncResults.added > 0 ? plural(answer.syncResults.added, 'SYNC result', 'SYNC results') : null
+    ].filter(Boolean).join(' and ');
+    const parts = [ticked && `${ticked} ticked (Save to track them)`, merged && `${merged} merged`].filter(Boolean);
+    const unknown = [...answer.unknown.repositories, ...answer.unknown.jiraProjects];
+    const head = parts.length === 0 ? 'Imported: nothing new.' : `Imported: ${parts.join(', ')}.`;
+    return unknown.length === 0 ? head : `${head} Not found here, so not imported: ${unknown.join(', ')}.`;
+}
+
+/** The export's file name: the local date */
+export function exportFileName(date) {
+    const two = number => String(number).padStart(2, '0');
+    return `pr-tree-export-${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}.json`;
+}
+
+export function exportedText(fileName, unsaved) {
+    return `Exported to ${fileName}.${unsaved ? ' Unsaved changes are not in it: save first to include them.' : ''}`;
 }
 
 /** What the page says after a Save: `body` is the tracked body the server answered, `date` the local time */

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readStorage, writeStorage, removeStorage, storageKeys, readSessionStorage, writeSessionStorage } from '../public/local-storage.js';
+import { readStorage, writeStorage, removeStorage, storageKeys, readSessionStorage, writeSessionStorage, takeSessionStorage } from '../public/local-storage.js';
 
 function withLocalStorage(t, storage) {
     const previous = globalThis.localStorage;
@@ -56,4 +56,18 @@ test('readSessionStorage and writeSessionStorage go to the tab\'s sessionStorage
     assert.doesNotThrow(() => writeSessionStorage('prTree.dashboardView', 'x'));
     delete globalThis.sessionStorage;
     assert.equal(readSessionStorage('prTree.dashboardView'), null);
+});
+
+test('takeSessionStorage reads an entry once: the value, then null; null and no throw when storage is blocked or absent (#164)', t => {
+    const previous = globalThis.sessionStorage;
+    t.after(() => { globalThis.sessionStorage = previous; });
+    const map = new Map([['prTree.savedNotice', 'Saved at 14:32']]);
+    globalThis.sessionStorage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: key => map.delete(key) };
+    assert.equal(takeSessionStorage('prTree.savedNotice'), 'Saved at 14:32');
+    assert.equal(takeSessionStorage('prTree.savedNotice'), null);
+    const blocked = () => { throw new Error('SecurityError'); };
+    globalThis.sessionStorage = { getItem: blocked, setItem: blocked, removeItem: blocked };
+    assert.equal(takeSessionStorage('prTree.savedNotice'), null);
+    delete globalThis.sessionStorage;
+    assert.equal(takeSessionStorage('prTree.savedNotice'), null);
 });
