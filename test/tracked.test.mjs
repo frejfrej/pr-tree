@@ -365,3 +365,73 @@ test('a config.js still requiring ./projects is recognised, with the two lines t
     assert.equal(configRequiresProjects(new SyntaxError('Unexpected token')), null);
     assert.equal(configRequiresProjects(undefined), null);
 });
+
+test('an import merges the mappings: absent here, taken; both dated, the later wins whole; one dated, the keys united under its date; both undated, united; each counted merged or kept; memory first; the tracked sets untouched (#164)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['PROJ'], mappings: {
+        'repo-a': { jiraProjects: ['A1'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-b': { jiraProjects: ['B1'], updatedAt: '2026-12-03T00:00:00.000Z' },
+        'repo-c': { jiraProjects: ['C1'] },
+        'repo-d': { jiraProjects: ['D1'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-e': { jiraProjects: ['E1'] },
+        'repo-h': { jiraProjects: ['H1'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-i': { jiraProjects: ['I1'] },
+        'repo-j': { jiraProjects: ['J1', 'J2'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-k': { jiraProjects: ['K1'], updatedAt: 'yesterday' }
+    } });
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log: logs().log });
+    const found = new Map([
+        ['repo-a', { jiraProjects: ['A2'], updatedAt: '2026-12-02T00:00:00.000Z' }],
+        ['repo-b', { jiraProjects: ['B2'], updatedAt: '2026-12-02T00:00:00.000Z' }],
+        ['repo-c', { jiraProjects: ['C2'], updatedAt: '2026-11-01T00:00:00.000Z' }],
+        ['repo-d', { jiraProjects: ['D2'] }],
+        ['repo-e', { jiraProjects: ['E2'] }],
+        ['repo-f', { jiraProjects: ['F1'], updatedAt: '2026-12-04T00:00:00.000Z' }],
+        ['repo-g', { jiraProjects: ['lower', 'G1'] }],
+        ['repo-h', { jiraProjects: ['H2'], updatedAt: '2026-12-01T00:00:00.000Z' }],
+        ['repo-i', { jiraProjects: ['I1'], updatedAt: '2026-12-02T00:00:00.000Z' }],
+        ['repo-j', { jiraProjects: ['J1'] }],
+        ['repo-k', { jiraProjects: ['K2'], updatedAt: '2026-12-01T00:00:00.000Z' }],
+        ['repo-l', { jiraProjects: [] }],
+        ['bad name', { jiraProjects: ['X'] }]
+    ]);
+    const { merged, kept, written } = store.mergeMappings(found);
+    const expected = {
+        'repo-a': { jiraProjects: ['A2'], updatedAt: '2026-12-02T00:00:00.000Z' },
+        'repo-b': { jiraProjects: ['B1'], updatedAt: '2026-12-03T00:00:00.000Z' },
+        'repo-c': { jiraProjects: ['C1', 'C2'], updatedAt: '2026-11-01T00:00:00.000Z' },
+        'repo-d': { jiraProjects: ['D1', 'D2'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-e': { jiraProjects: ['E1', 'E2'] },
+        'repo-f': { jiraProjects: ['F1'], updatedAt: '2026-12-04T00:00:00.000Z' },
+        'repo-g': { jiraProjects: ['G1'] },
+        'repo-h': { jiraProjects: ['H1'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-i': { jiraProjects: ['I1'], updatedAt: '2026-12-02T00:00:00.000Z' },
+        'repo-j': { jiraProjects: ['J1', 'J2'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-k': { jiraProjects: ['K1', 'K2'], updatedAt: '2026-12-01T00:00:00.000Z' },
+        'repo-l': { jiraProjects: [] }
+    };
+    assert.deepEqual([merged, kept], [9, 3], 'a, c, d, e, f, g, i, k, l merged; b, h, j kept; the bad name in neither');
+    assert.deepEqual(Object.fromEntries(store.allMappings()), expected, 'memory before any await');
+    assert.equal(await written, true);
+    const file = readJson(filePath);
+    assert.deepEqual(file.mappings, expected);
+    assert.deepEqual([file.repositories, file.jiraProjects, store.revision], [['repo-a'], ['PROJ'], 0]);
+    const again = store.mergeMappings(found);
+    assert.deepEqual([again.merged, again.kept, await again.written], [0, 12, false], 'the same mappings again: nothing changed, nothing written');
+});
+
+test('an import\'s merge during a mapping write in flight ends cleanly, and both reach the file (#164)', async t => {
+    const filePath = trackedFile(t, { version: 1, repositories: ['repo-a'], jiraProjects: ['K', 'L'], mappings: {} });
+    const holding = holdingFirstRename();
+    const { lines, log } = logs();
+    const store = await openTrackedStore({ filePath, readProjects: notRead, log, fileSystem: holding.fileSystem });
+    const grown = store.addMappings(new Map([['repo-b', ['K']]]));
+    await holding.renameReached;
+    const { written } = store.mergeMappings(new Map([
+        ['repo-a', { jiraProjects: ['L'], updatedAt: '2026-12-05T14:00:00.000Z' }],
+        ['repo-b', { jiraProjects: ['L'] }]
+    ]));
+    holding.release();
+    assert.deepEqual(await Promise.all([grown, written]), [true, true]);
+    assert.deepEqual(lines.error, []);
+    assert.deepEqual(readJson(filePath).mappings, { 'repo-a': { jiraProjects: ['L'], updatedAt: '2026-12-05T14:00:00.000Z' }, 'repo-b': { jiraProjects: ['K', 'L'] } });
+});

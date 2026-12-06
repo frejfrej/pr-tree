@@ -97,7 +97,7 @@ function memoryDocument(name, initial) {
  * @param {() => object | null} options.readProjects - projects.js, read at a first start only; null: nothing tracked
  * @param {{ access: Function, error: Function }} options.log
  * @param {object} [options.fileSystem] - fs/promises, for the tests
- * @returns {Promise<object>} the store: the repositories and jiraProjects sets, body(), allMappings(), addMappings, replaceMappings, save, revision (see createStore)
+ * @returns {Promise<object>} the store: the repositories and jiraProjects sets, body(), allMappings(), addMappings, replaceMappings, mergeMappings, save, revision (see createStore)
  */
 export async function openTrackedStore({ filePath, readProjects, log, fileSystem = fsPromises }) {
     removeTemporaryFilesOfStoppedProcesses(filePath);
@@ -154,6 +154,27 @@ function createStore({ document, tracked, log }) {
     const replacements = new Map();
     let revision = 0;
     let writing = Promise.resolve();
+
+    // One repository's mapping replaced and dated, as a scan does (valid: sorted keys)
+    function replaceOne(name, valid, updatedAt) {
+        memory.set(name, new Set(valid));
+        dates.set(name, updatedAt);
+        pending.delete(name);
+        replacements.set(name, { jiraProjects: valid, updatedAt });
+    }
+
+    // One key added to a repository's mapping, as a build does; whether it was new
+    function growOne(name, key) {
+        if (!memory.has(name)) memory.set(name, new Set());
+        if (memory.get(name).has(key)) return false;
+        memory.get(name).add(key);
+        if (!pending.has(name)) pending.set(name, new Set());
+        pending.get(name).add(key);
+        return true;
+    }
+
+    // The string when Date.parse reads it, else undefined
+    const parsedDate = value => (typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : undefined);
 
     // One write: the pending mappings, then the change; resolves whether it wrote (with strict it rejects on a failure instead)
     async function writeDocument(change, strict) {
@@ -247,12 +268,7 @@ function createStore({ document, tracked, log }) {
                 if (!isRepositoryName(name)) continue;
                 for (const key of keys) {
                     if (!isJiraProjectKey(key)) continue;
-                    if (!memory.has(name)) memory.set(name, new Set());
-                    if (memory.get(name).has(key)) continue;
-                    memory.get(name).add(key);
-                    if (!pending.has(name)) pending.set(name, new Set());
-                    pending.get(name).add(key);
-                    added = true;
+                    if (growOne(name, key)) added = true;
                 }
             }
             if (!added) return Promise.resolve(false);
@@ -271,14 +287,61 @@ function createStore({ document, tracked, log }) {
             for (const [name, keys] of found) {
                 if (!isRepositoryName(name)) continue;
                 const valid = [...new Set([...keys].filter(isJiraProjectKey))].sort();
-                memory.set(name, new Set(valid));
-                dates.set(name, updatedAt);
-                pending.delete(name);
-                replacements.set(name, { jiraProjects: valid, updatedAt });
+                replaceOne(name, valid, updatedAt);
                 replaced = true;
             }
             if (!replaced) return Promise.resolve(false);
             return write(null, { strict: false });
+        },
+        /**
+         * Merges the mappings of an import, memory at once, the file after the
+         * writes already queued. A name outside the pattern counts in neither
+         * number. A repository absent here is taken. Both sides dated: the
+         * later date wins whole (an equal or earlier one is kept). Only the
+         * file's side dated (a date here that does not parse counts as none):
+         * the keys united under the file's date. Otherwise the keys here lack
+         * are added, the date here kept. Merged: taken, replaced, dated or
+         * given a key; kept: left as it was.
+         * @param {Map<string, { jiraProjects: string[], updatedAt?: string }>} found
+         * @returns {{ merged: number, kept: number, written: Promise<boolean> }} written never rejects
+         */
+        mergeMappings(found) {
+            let merged = 0;
+            let kept = 0;
+            for (const [name, mapping] of found) {
+                if (!isRepositoryName(name)) continue;
+                const keys = [...new Set(mapping.jiraProjects.filter(isJiraProjectKey))].sort();
+                const date = parsedDate(mapping.updatedAt);
+                const here = memory.get(name);
+                const hereDate = parsedDate(dates.get(name));
+                if (!here) {
+                    if (date) {
+                        replaceOne(name, keys, date);
+                    } else {
+                        memory.set(name, new Set(keys));
+                        pending.set(name, new Set(keys));
+                    }
+                    merged++;
+                } else if (date && hereDate) {
+                    if (Date.parse(date) > Date.parse(hereDate)) {
+                        replaceOne(name, keys, date);
+                        merged++;
+                    } else {
+                        kept++;
+                    }
+                } else if (date) {
+                    replaceOne(name, [...new Set([...here, ...keys])].sort(), date);
+                    merged++;
+                } else {
+                    let grown = false;
+                    for (const key of keys) {
+                        if (growOne(name, key)) grown = true;
+                    }
+                    if (grown) merged++;
+                    else kept++;
+                }
+            }
+            return { merged, kept, written: merged > 0 ? write(null, { strict: false }) : Promise.resolve(false) };
         },
         /**
          * Replaces the tracked sets, in the document and then in place in
