@@ -7,7 +7,7 @@ import { writeFileDurably, removeTemporaryFilesOfStoppedProcesses } from './dura
  * tracked.json at start (written from projects.js at a first start, changed by
  * the admin page's Save), their mappings (the Jira projects the pull requests
  * of each repository mention, grown by the builds, replaced and dated by the
- * scans, written durably), and the names a request may carry
+ * scans, merged by an import, written durably), and the names a request may carry
  * (selectionFromRequest). A hand edit made while the server runs is read at
  * the next start; a Save made before then overwrites the hand-edited tracked
  * sets, while hand-edited mappings and unknown fields are kept, since each
