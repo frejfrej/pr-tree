@@ -779,8 +779,13 @@ select:disabled {
     cursor: pointer;
 }
 
-.link-button:hover {
+.link-button:hover:not(:disabled) {
     background-color: var(--surface-muted);
+}
+
+.link-button:disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
 }
 
 .sync-warning {

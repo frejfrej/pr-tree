@@ -587,13 +587,18 @@ async function exportState() {
  * An export file sent to the server, its text as read (Decision 9): the server
  * merges its mappings and SYNC results, then the catalogue is read again and
  * the names it tracks are ticked in the draft, highlighted (Decision 14). A
- * refusal leaves the draft untouched
+ * refusal leaves the draft untouched. Under the conditions that disable Import
+ * it does nothing (a change event needs no button); from the pick on, through
+ * the file's reading, Save waits for it (Decision 11)
  */
 async function importFile(file) {
+    if (saving || importing || scanning()) return;
     if (file.size > 2 * 1024 * 1024) {
         showMessage(overSizeText, 'error');
         return;
     }
+    importing = true;
+    render();
     try {
         const text = await file.text();
         try {
@@ -602,8 +607,6 @@ async function importFile(file) {
             showMessage(notAnExportText, 'error');
             return;
         }
-        importing = true;
-        render();
         const response = await apiFetch('/api/import', { method: 'POST', headers: jsonHeaders, body: text });
         if (!response) {
             showMessage(staleText, 'error');
