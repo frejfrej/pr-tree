@@ -265,6 +265,11 @@ test('the banner links to the admin page with a gear named for screen readers, b
     assert.match(html, /<a href="admin\.html" id="adminLink" class="icon-button" aria-label="Tracked repositories and Jira projects" title="Tracked repositories and Jira projects">\s*<i class="fas fa-cog" aria-hidden="true"><\/i>\s*<\/a>\s*<button type="button" id="themeToggle"/);
 });
 
+test('the dashboard has the bar a Save\'s confirmation shows in: a status region above the tree, an icon hidden from screen readers, a named close button (#164)', async () => {
+    const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
+    assert.match(html, /<main id="main" class="main-pane">\s*<div id="savedNotice" class="saved-notice" role="status" hidden>\s*<i class="fas fa-check-circle" aria-hidden="true"><\/i>\s*<span id="savedNoticeText"><\/span>\s*<button type="button" id="savedNoticeClose" class="icon-button" aria-label="Close the confirmation" title="Close the confirmation">\s*<i class="fas fa-times" aria-hidden="true"><\/i>\s*<\/button>\s*<\/div>\s*<div id="treeToolbar"/);
+});
+
 test('the admin page is served from public/, loads local files only, names every control, has nothing the policy would block, and writes the names it gets as text (#160)', async () => {
     const response = await fetch(`${baseUrl}/admin.html`);
     assert.equal(response.status, 200);

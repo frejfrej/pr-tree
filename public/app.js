@@ -1,13 +1,13 @@
 import { initializeFilter, filterBranches, countActiveFilters } from './app-filter.js';
 import { renderRepositories, renderOrphanedIssues, initializePopovers, treeRelatedPullRequests } from './app-render.js';
 import { issueLinkStorageKey, issueLinkOptions, readIssueLinkPhrases, mergeIssueLinkPhrases } from './issue-links.js';
-import { readStorage, writeStorage } from './local-storage.js';
+import { readStorage, writeStorage, takeSessionStorage } from './local-storage.js';
 import { initializeSyncControls, resetSyncStatuses, syncStatusesLoaded, loadedSyncStatuses, syncPauseEnd, applySyncStatuses, updateSyncControls } from './app-sync.js';
 import { createMultiSelect, getMultiSelect } from './multi-select.js';
 import { handleCopyClick } from './copy-branch.js';
 import { handleTreeClick, captureToggleStates, restoreToggleStates, storedToggleStates, storeToggleStates, pruneStoredToggleStates, migrateCollapseStates, onFoldChange, unfoldToRow } from './tree-toggle.js';
 import { handleTreeKey, captureFocusedRow, restoreFocusedRow, paintSelectedRow, markSelectedRow, rowOf, rowKey } from './tree-keyboard.js';
-import { initializeAppShell, updateDocumentTitle, closeSidebarDrawer, updateActiveFilterBadge, setToolbarVisible, showPartialDataIndicator } from './app-shell.js';
+import { SAVED_NOTICE_STORAGE_KEY, initializeAppShell, updateDocumentTitle, closeSidebarDrawer, updateActiveFilterBadge, setToolbarVisible, showPartialDataIndicator } from './app-shell.js';
 import { filtersFromUrl, urlWithFilters, filtersKeptOverGaps, selectedFromUrl, urlWithSelection } from './app-url.js';
 import { selectionFromUrl, urlWithViewSelection, selectionKey, isEmptySelection, selectionQuery, selectionTitle, selectionPhrase, trackedNamesChanged } from './selection.js';
 import { createSelectionPanel } from './selection-panel.js';
@@ -899,6 +899,24 @@ function handleIssueLinkChange(ticked) {
     if (currentSelection && currentApiResult) renderEverything(currentApiResult);
 }
 
+// A Save in the admin page leaves its confirmation for the dashboard it returns to (#164, spec 5.2):
+// shown once, kept across loads, selections and filters until it is closed (Decision 13)
+function showSavedNotice(text) {
+    if (!text) return;
+    const notice = document.getElementById('savedNotice');
+    notice.hidden = false;
+    document.getElementById('savedNoticeText').textContent = text;
+}
+
+function closeSavedNotice() {
+    const notice = document.getElementById('savedNotice');
+    const focusWasInBar = notice.contains(document.activeElement);
+    notice.hidden = true;
+    document.getElementById('savedNoticeText').textContent = '';
+    if (!focusWasInBar) return;
+    document.querySelector('#treeToolbar:not([hidden]) button, #pull-requests a[href], #pull-requests button')?.focus();
+}
+
 // Update the DOMContentLoaded event listener
 document.addEventListener('DOMContentLoaded', function() {
     initializeAppShell({
@@ -912,6 +930,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // Not the empty state: it would flash on every bare URL, which shows everything
     showStateMessage('fas fa-spinner fa-spin', 'Loading…');
     migrateCollapseStates();
+    showSavedNotice(takeSessionStorage(SAVED_NOTICE_STORAGE_KEY));
+    document.getElementById('savedNoticeClose').addEventListener('click', closeSavedNotice);
     loadTracked();
     initializePopovers({ isShown: row => treeRows.includes(row), reveal: revealRow });
     const treePane = document.getElementById('pull-requests');
