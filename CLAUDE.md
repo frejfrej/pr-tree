@@ -24,12 +24,13 @@ project-data.mjs       Bitbucket and Jira fetchers, the /api/pull-requests respo
 project-assembly.mjs   Pure post-processing of a selection's data, shared with the fixture generator
 sync-statuses.mjs      SYNC computation of a selection (diffstats, patches, limiter, sync-cache.json)
 conflicts.mjs          Pure conflict rule from the patches of both sides; conflictRuleVersion
-sync-cache.mjs         Conflict results on disk (sync-cache.json), keyed by rule version
+sync-cache.mjs         Conflict results on disk (sync-cache.json), keyed by rule version; the fresh ones exported, an import's merged
 cache.mjs              node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause, the repository and boards entries a build reads, the selection entry capped by them, the catalogue (an hour)
 limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts, the repository listings of a selection)
 config.js.default      Template of config.js (git-ignored, credentials); its comments say which token goes where
-tracked.mjs            tracked.json, or memory in fixture mode: the tracked sets (changed by the admin page's Save), the mappings grown by the builds and dated by the scans, the names a request may carry
+tracked.mjs            tracked.json, or memory in fixture mode: the tracked sets (changed by the admin page's Save), the mappings grown by the builds, dated by the scans and merged by an import, the names a request may carry
 catalogue.mjs          The workspace's repositories and the site's Jira projects for the admin page, joined with the tracked set
+migration.mjs          The export document and the reading of an import against the catalogue (pure)
 durable-file.mjs       A file replaced durably (fsync, rename), shared by sync-cache.mjs and tracked.mjs
 fixtures/generate.mjs  Deterministic data modelled on the real projects (volumes, the 24-deep SECOLLAB stack)
 fixtures/index.mjs     Fixture-mode options, config replacement, data source
@@ -45,7 +46,7 @@ public/page-updated.js apiFetch, the one way to /api: a tab whose server serves 
 public/page-build-header.mjs   The X-Page-Build header name, shared with page-build.mjs
 public/atlassian-pause.js      The Atlassian pause on the page: 503 of a selection load, pause end, banner indicator
 public/admin.html      The admin page: the catalogue, the tick lists, scans, Save
-public/admin.js        The admin page's state, drawing, scans and Save
+public/admin.js        The admin page's state, drawing, scans, Save (back to the dashboard), Export and Import
 public/admin-model.js  The admin page's pure parts (linked ticks, groups, scan candidates, unsaved summary)
 public/app-shell.js    Banner, sidebar, theme, help, keyboard shortcuts, tab title
 public/filter-registry.js      The five multi-select filters (key, element, URL parameter) and the single-value ones (Work, Hide drafts, SYNC: default, URL form, control property), defaultFilters()
@@ -54,7 +55,7 @@ public/pull-request-status.js  Status band, reviewers and SYNC key of a pull req
 public/pull-request-key.mjs    Keys naming the repository: pull request "repository/id", root branch "repository:branch" (.mjs: the server imports it)
 public/copy-branch.js  The branch actions of a pull request: copy the branch name, copy `git fetch` + `git switch` + `git pull --ff-only --no-rebase`, quoted for POSIX shells and PowerShell alike (feedback, status region), the Sourcetree link
 public/tree-toggle.js  Collapse/expand, the tree pane's one click handler, toggle states across re-renders and, in one localStorage entry, across reloads
-public/local-storage.js        localStorage read and written without throwing (theme, sidebar, collapse state) and, in the tab's sessionStorage, the dashboard view the admin page's ← Dashboard goes back to
+public/local-storage.js        localStorage read and written without throwing (theme, sidebar, collapse state) and, in the tab's sessionStorage, the dashboard view the admin page's ← Dashboard goes back to, and the confirmation a Save leaves for it
 public/tree-keyboard.js        The tree keys (arrows, j, k, o, i, c, b, Enter, Space, x) over the rows of the last filter pass (branch headers included), the selected row, focus kept across re-renders
 public/selection.js    The selection of the view: URL forms, linked ticks, names (pure)
 public/selection-panel.js      The banner panel choosing the repositories and Jira projects (draft, Apply, Cancel)
@@ -102,7 +103,7 @@ Bump `version` and `releaseDate` in package.json (the UI shows them through `/ap
 
 **Add a Jira field**: the `fields` of the request in `fetchJiraIssuesDetails` (project-data.mjs, and `fetchInReviewIssuesWithoutPR` if orphaned issues need it), the fixture generator, the rendering in app-render.js through `escapeHtml`; it reaches the hash through `calculateHash` (project-assembly.mjs) since the details are hashed whole. A custom field has a different id on every site: its id goes in config.js's `jira` block, passed to `createProjectData`, and the fetcher renames it so the page and the fixtures never see the id (the approvers of the orphaned issues, `approvalFields`, #146).
 
-**Add or change an endpoint**: route in index.mjs, cache in cache.mjs if it calls Atlassian, `try`/`catch` with `log(message, errorLogStream)` and a 500, a `performanceLogStream` line for anything slow, every Atlassian request through `atlassianFetch`; a route that changes state takes `writeGuards` (index.mjs: JSON only, the page's build, 100 kB) and matches every name of its body against the catalogue or the tracked set through a `Set`; a test of each refusal; a test in server.test.mjs; PRD.md section 7.5.
+**Add or change an endpoint**: route in index.mjs, cache in cache.mjs if it calls Atlassian, `try`/`catch` with `log(message, errorLogStream)` and a 500, a `performanceLogStream` line for anything slow, every Atlassian request through `atlassianFetch`; a route that changes state takes `writeGuards` (index.mjs: JSON only, the page's build, 100 kB; `importGuards` the same with 2 MB) and matches every name of its body against the catalogue or the tracked set through a `Set`; a test of each refusal; a test in server.test.mjs; PRD.md section 7.5.
 
 **Update a vendored library**: `npm pack <package>@<version>` (npm checks the tarball against the registry's hash), copy the same files over the ones in `public/vendor/` (the version is in each file's header; Font Awesome: `css/all.min.css` and the three `webfonts/*.woff2`, the only format a current browser fetches), check the help modal and the icons in the browser, then a changelog entry.
 
@@ -120,7 +121,7 @@ Bump `version` and `releaseDate` in package.json (the UI shows them through `/ap
 
 ## Pitfalls (each one happened)
 
-1. **Security**: only `public/` and `README.md` (its own route) are served; never mount a static middleware on the project directory, it served config.js, the logs and the sources before 2.5.2 (server.test.mjs checks it). `sync-cache.json` and the logs are git-ignored. The server listens on 127.0.0.1 and ::1 (`PR_TREE_HOST` opens it) and `request-guard.mjs`, first in the chain, refuses unknown `Host` names and cross-site `/api` requests (3.1.0); a new route needs nothing, but never put a middleware before it. `tracked.json` is written at the first start, by `PUT /api/tracked` (a Save) and by the mapping writes (builds, scans) only, never served.
+1. **Security**: only `public/` and `README.md` (its own route) are served; never mount a static middleware on the project directory, it served config.js, the logs and the sources before 2.5.2 (server.test.mjs checks it). `sync-cache.json` and the logs are git-ignored. The server listens on 127.0.0.1 and ::1 (`PR_TREE_HOST` opens it) and `request-guard.mjs`, first in the chain, refuses unknown `Host` names and cross-site `/api` requests (3.1.0); a new route needs nothing, but never put a middleware before it. `tracked.json` is written at the first start, by `PUT /api/tracked` (a Save) and by the mapping writes (builds, scans, `POST /api/import`) only, never served; `sync-cache.json` by the SYNC loads and `POST /api/import`.
 2. **Untrusted text**: anyone with Jira write access can put `<script>` in a summary. app-render.js and multi-select.js escape every Bitbucket and Jira text they interpolate with the one `escapeHtml` (`public/escape-html.js`), the issue popover uses `textContent`, the main-pane messages and the selection panel's options are DOM nodes, their names through `textContent` (selection-panel.js); keep it that way, never put such a text, nor a repository or Jira project name, through `innerHTML` (NFR-SEC7). The only HTML shown as HTML is Bitbucket's rendered pull-request title and description in the popover, safe only as far as Bitbucket's renderer is, and README.md in the help.
 3. **Rate limits**: every Atlassian request goes through `atlassianFetch` (index.mjs). After any 429 from Bitbucket or Jira nothing is sent for 10 minutes after the last 429, every cache TTL is raised to cover the pause, responses built meanwhile carry `rateLimited: true`, and an uncached endpoint answers 503. A fetcher that tolerates failures must still rethrow a `RateLimitError` (`rethrowRateLimit` in project-data.mjs), or a response missing its parents, sprints or counts is cached for the whole pause. A tolerated non-429 Jira failure records its part in the build's `gaps` (the response's `incomplete`): cache.mjs then keeps the response 30 seconds, and the page shows "Partial data" and keeps the URL values of the filters a gap feeds (`filtersKeptOverGaps`; 3.0.0, #91).
 4. **Jira search paging**: `/rest/api/3/search/jql` has no `total` and ignores `startAt`; page with `nextPageToken` until `isLast` (`searchIssuePages`). Reading `total` truncated sprints to 100 issues and the orphaned issues to 50 before 2.7.2.
