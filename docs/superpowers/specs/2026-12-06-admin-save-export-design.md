@@ -105,7 +105,10 @@ Anti-goals (a failure even if it works):
   scan's landing in that window would make the draft differ from the
   answer, the leave ask "Leave site?", and a cancelled leave strand the
   confirmation in sessionStorage for a later dashboard load. A successful
-  Save then always leaves without the browser's question.
+  Save then always leaves without the browser's question. A catalogue read
+  changes the draft too (a later read drops the names the catalogue no
+  longer lists): Refresh is disabled while a Save is in flight, and Save
+  while a catalogue read is (`reading`), as for a scan (scoped re-review).
 
 ### 5.2 The confirmation on the dashboard (index.html, app.js, styles.css)
 
@@ -207,7 +210,13 @@ an object with `conflictRuleVersion` and `entries`. Then the catalogue
 ISO 8601 (`new Date(…).toISOString()`), and a date after the server's now
 is taken as now: an odd but parsable date, or one in the future, would
 otherwise be stored as written, read "scanned just now" for good and win
-every later merge.
+every later merge. The clamp comes first, then the 90-day check (a future
+`computedAt` becomes now and passes). Dates are compared through
+`Date.parse`, never as strings (tracked.json accepts any string as
+`updatedAt`); a mapping here whose `updatedAt` does not parse counts as
+undated; a SYNC result here whose `computedAt` does not parse counts as
+past the 90 days, as the sync cache's own prune treats it (scoped
+re-review).
 
 Malformed contents inside a valid envelope (a name that is not a string, a
 mapping that is not an object or whose `jiraProjects` is not a list, a SYNC
@@ -223,13 +232,18 @@ entry of neither shape) are dropped and counted like unknown data, never a
   rejects (it logs). It reports, from memory before any await, how many of
   the file's mappings changed one here (`merged`: taken, replaced by a later
   scan, dated, or given a key it lacked) and how many left it as it was
-  (`kept`), beside its write. *Changed on 2026-12-06, spec review (findings
-  1 and 2)*: the counts were not defined (counting every mapping kept from
-  the file, a second import of the same file read "6 mappings merged" with
-  nothing changed); and with one side dated the dated side won whole,
-  dropping the undated side's keys, while the store itself adds a build's
-  growth to a scanned mapping and keeps its date (Decision 4 of PR 3's
-  plan): those keys come from real pull requests, so they are kept;
+  (`kept`), beside its write: each of the file's mappings kept after the
+  catalogue check counts in exactly one of the two; equal dates are kept;
+  a date taken with the same keys is merged. *Changed on 2026-12-06, spec
+  review (findings 1 and 2)*: the counts were not defined (counting every
+  mapping kept from the file, a second import of the same file read "6
+  mappings merged" with nothing changed); and with one side dated the dated
+  side won whole, dropping the undated side's keys, while the store itself
+  adds a build's growth to a scanned mapping and keeps its date (Decision 4
+  of PR 3's plan): those keys come from real pull requests, so they are
+  kept. This refines §2 item 6 for the one-dated case (the scanned side's
+  keys and date are kept, the other side's keys added), ruled by the owner
+  with finding 2; with both sides dated the later still wins whole;
 - SYNC results (a new `mergeEntries(entries)` in sync-cache.mjs): a key the
   cache has (under the current rule version's prefix) keeps its entry; a new
   one is added as it came, with the file's `computedAt` (not `set()`, which
@@ -237,8 +251,10 @@ entry of neither shape) are dropped and counted like unknown data, never a
   then `save()`; it returns the counts added and kept. A write failure is
   logged, the answer still 200 (the entries stay pending for the next save,
   as today). *Changed on 2026-12-06, spec review (finding 4)*: an entry here
-  computed more than 90 days ago counts as absent (the file's is added):
-  kept, it would be pruned at the save and the key left with neither.
+  not computed within the last 90 days (an unparsable `computedAt`
+  included) counts as absent (the file's is added): kept, it would be
+  pruned at the save and the key left with neither. `entriesForExport`,
+  `mergeEntries` and the prune share that one test.
 - The tracked sets are **not** changed by the import.
 
 **The answer:**
@@ -323,10 +339,12 @@ are also written by an import). No version, no changelog (the owner's call).
 
 *Changed on 2026-12-06, spec review (finding 6)*, also: PRD §14.2's CSRF
 bullet (it lists the requests that change the server's state and what they
-write: the import writes `tracked.json` and `sync-cache.json`); README's
-"Network access" line on "the two routes that change the server's state"
-(three now); README's fixture-mode bullet (an import there merges the
-mappings in memory and drops the SYNC results).
+write: `POST /api/import` joins it, writing `tracked.json` and
+`sync-cache.json`); README's "Network access" line on "the two routes that
+change the server's state", reworded: three routes, 100 kB at most for Save
+and the scan, 2 MB for the import, names of the catalogue only for all
+three; README's fixture-mode bullet (an import there merges the mappings in
+memory and drops the SYNC results).
 
 ## 6. Constraints
 
