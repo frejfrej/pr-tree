@@ -273,7 +273,8 @@ app.get('/api/catalogue', async (req, res) => {
 // The guards of the write routes, in this order (Decision 9). The request guard, first in the
 // chain, has refused another site already; JSON only, so no form of another site can send one
 // without a preflight; the page's build, so a stale tab writes nothing (§6.6); then the body, read
-// here only, 100 kB at most (the import alone takes 2 MB: a full export passes 100 kB). Each refusal is JSON, never Express's HTML page, and writes nothing
+// here only, 100 kB at most (the import alone takes 2 MB: a full export passes 100 kB). Each
+// refusal is JSON, never Express's HTML page, and writes nothing
 const requireJson = (req, res, next) => {
     if (/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) return next();
     res.status(415).json({ error: 'JSON only' });
@@ -302,6 +303,12 @@ const importGuards = [requireJson, samePageBuild, jsonBodyWithin('2mb', 'Body ov
 // Atlassian URL or tracked.json only after this exact match (#105: constructor and __proto__ are
 // names like any other)
 const firstUnknown = (names, known) => names.find(name => !known.has(name));
+
+// The catalogue's names, as the Sets a request's names are matched against
+const catalogueNames = listed => ({
+    repositories: new Set(listed.repositories.map(repository => repository.name)),
+    jiraProjects: new Set(listed.jiraProjects.map(project => project.key))
+});
 
 // The Jira projects of each repository given, read from its open pull requests against the keys of
 // every Jira project of the catalogue; the mappings found are replaced and dated (catalogue.mjs).
@@ -344,9 +351,8 @@ app.put('/api/tracked', writeGuards, async (req, res) => {
         return;
     }
     try {
-        const listed = await readCachedCatalogue();
-        const name = firstUnknown(repositories, new Set(listed.repositories.map(repository => repository.name)))
-            ?? firstUnknown(jiraProjects, new Set(listed.jiraProjects.map(project => project.key)));
+        const known = catalogueNames(await readCachedCatalogue());
+        const name = firstUnknown(repositories, known.repositories) ?? firstUnknown(jiraProjects, known.jiraProjects);
         if (name !== undefined) {
             res.status(400).json({ error: 'Not in the catalogue', name });
             return;
@@ -379,10 +385,8 @@ app.post('/api/import', importGuards, async (req, res) => {
         return;
     }
     try {
-        const listed = await readCachedCatalogue();
         const read = readImport(req.body, {
-            repositories: new Set(listed.repositories.map(repository => repository.name)),
-            jiraProjects: new Set(listed.jiraProjects.map(project => project.key)),
+            ...catalogueNames(await readCachedCatalogue()),
             ruleVersion: conflictRuleVersion,
             now: Date.now()
         });

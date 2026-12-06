@@ -672,10 +672,6 @@ html.sidebar-hidden .sidebar {
     font-size: 13px;
 }
 
-.saved-notice[hidden] {
-    display: none;
-}
-
 .saved-notice > i {
     color: var(--success-strong);
 }

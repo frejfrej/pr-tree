@@ -817,7 +817,7 @@ git commit -m "docs: Save returns to the dashboard; export and import (#164)"
 
 ## Status
 
-Plan written (2026-12-06, stage 3), reviewed (stage 4), built (stage 5, subagent-driven, unattended). Every step ticked.
+Plan written (2026-12-06, stage 3), reviewed (stage 4), built (stage 5, subagent-driven, unattended), simplified (stage 6). Every step ticked.
 
 **Done**
 - Built (stage 5, 2026-12-06), a fresh implementer and a task review per task (Sonnet; Opus for Task 6 and its review), each Step 2 failure seen as written:
@@ -830,6 +830,7 @@ Plan written (2026-12-06, stage 3), reviewed (stage 4), built (stage 5, subagent
   - Task 7: 8b5ae13 (Step 1), this commit (Step 2). 592 (590, 2, 0).
   - The diff against the plan (133b468, before this commit): 21 files, 993 insertions, 104 deletions.
 - Task 6 Step 5 with a CDP driver of the build's own (fixture server on 3101, headless Chrome on 9333, a fresh start of each per theme, every process stopped by its PID): at 69eea82 112 of 112 assertions in each theme (checks 1 to 13); at f87ddc2 105 of 105 in each theme (checks 1 to 11 and 13, plus the disabled Import's look during the 90-day scan and check 9's flags reset). Console: only the 400 check 9 provokes. Dialogs: only check 1's and check 13's controls. Check 13: `[true, false]` after Back. The screenshots match §5.2 and §5.4 (the bar's success border and icon; the toolbar wrapping, no horizontal scroll at 400 px). The filter pass at the SECOLLAB selection (112 rows, three runs per theme, medians participants / sprint / fix version): light 0.80 / 0.60 / 0.60, 0.60 / 0.60 / 0.50, 0.70 / 0.60 / 0.60 ms; dark 0.60 / 0.60 / 0.50, 0.70 / 0.60 / 0.60, 0.70 / 0.50 / 0.50 ms: within 0.2 ms of the baseline's 0.60 to 0.70.
+- Simplify pass (stage 6, 2026-12-06, unattended), quality only, no change of behaviour: `catalogueNames` shared by Save and the import (index.mjs), `validKeys` by `replaceMappings` and `mergeMappings` (tracked.mjs), `twoDigits` by `exportFileName` and `savedText` and the "No unsaved change" text a constant (admin-model.js, the build's deferred Minor of Task 4), `.saved-notice[hidden]` dropped (the global `[hidden]` rule), the guards' comment wrapped. `npm test` 592 (590 pass, 2 skipped, 0 fail); `index.mjs` CRLF kept (535 and 535, no final newline).
 - Departures from this plan (stage 5, unattended rulings):
   - Task 6's task review (Minor 1): a disabled `.link-button` showed nothing (Import is disabled from the page's load to the first catalogue and through every scan): `.link-button:disabled` now reads `--text-muted` with `cursor: not-allowed`, as `.button:disabled` does, and the hover background only when enabled. The rule also mutes the dashboard's disabled link-buttons (Clear filters, Collapse all, Expand all, the selection panel's Clear all).
   - Task 6's task review (Minor 2): `importFile` returns at once while a Save, an import or a scan runs, and sets `importing` right after the 2 MB check, before reading the file (Step 3 set it after the parse), so Save is disabled from the pick on whatever path the file came by.
@@ -840,7 +841,7 @@ Plan written (2026-12-06, stage 3), reviewed (stage 4), built (stage 5, subagent
 - Plan review (stage 4, 2026-12-06): every task carried out again from this plan's words in a fresh throwaway clone of 66a7709: every Step 2 failure as written, `npm test` 578, 583, 586, 591, 592, 592, 592 (2 skipped, 0 fail), `index.mjs` CRLF kept, Task 7's old texts each found once; the diff 21 files, 936 insertions, 90 deletions. Task 6 Step 5 with a CDP driver of the review's own: 61 of 62 checks in each theme, the failure its finding 1. The filter pass medians 0.60 / 0.50 / 0.50, 0.40 / 0.40 / 0.40, 0.40 / 0.40 / 0.40 ms. Four findings, ruled by the owner "ok with your recommendations": 1 (Important) Back after a Save restored the admin page frozen from the back/forward cache: Decision 12 changed, the `pageshow` reload in Task 6 Step 3, check 13; 2 (Minor) the admin.js comments and CLAUDE.md lines made stale, named in Task 6 Step 3 and Task 7; 3 (Minor) check 5 with a tick unsaved, check 4 without a count; 4 (Minor) the dangling separator at 400 px, an Open minor. Rehearsed after the rulings: 592 tests; 62 of 62 checks in each theme, check 13 and its control included. The scoped re-review's two findings applied (unattended, as recommended): the wrapped comment's old text quoted as it occurs, check 13's recorder kept in sessionStorage (`[true, false]` seen after Back).
 
 **Remains**
-- The PR's simplify pass, its PR review and security review (stages 6 to 8), and the owner's merge.
+- The PR review and security review (stages 7 and 8), and the owner's merge.
 - The routes outside fixture mode (the SYNC export from and the merge into the real `sync-cache.json`, its save) are run by no test: the PR review runs them once against a fake `config.js` and fake Atlassian answers, as #157's Decision 23.
 - The SDD skill's whole-branch review was not run in the build: the PR review (stage 7) is that review (ruled in the build's ledger).
 

@@ -16,6 +16,7 @@ const recentLimit = 100;
 
 const sorted = names => [...names].sort();
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const twoDigits = number => String(number).padStart(2, '0');
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const repositoriesPhrase = count => plural(count, 'repository', 'repositories');
 const jiraProjectsPhrase = count => plural(count, 'Jira project', 'Jira projects');
@@ -165,6 +166,8 @@ const phrase = (repositories, jiraProjects) => [
     jiraProjects > 0 ? jiraProjectsPhrase(jiraProjects) : null
 ].filter(Boolean).join(' and ');
 
+const noUnsavedChange = 'No unsaved change';
+
 const difference = (from, without) => {
     const excluded = new Set(without);
     return from.filter(name => !excluded.has(name));
@@ -175,17 +178,17 @@ export function unsavedSummary(saved, draft) {
     const added = phrase(difference(draft.repositories, saved.repositories).length, difference(draft.jiraProjects, saved.jiraProjects).length);
     const removed = phrase(difference(saved.repositories, draft.repositories).length, difference(saved.jiraProjects, draft.jiraProjects).length);
     const parts = [added && `${added} added`, removed && `${removed} removed`].filter(Boolean);
-    return parts.length === 0 ? 'No unsaved change' : `Unsaved: ${parts.join(', ')}`;
+    return parts.length === 0 ? noUnsavedChange : `Unsaved: ${parts.join(', ')}`;
 }
 
 export function isUnsaved(saved, draft) {
-    return unsavedSummary(saved, draft) !== 'No unsaved change';
+    return unsavedSummary(saved, draft) !== noUnsavedChange;
 }
 
 /** The unsaved summary, with why Save waits while a scan runs */
 export function footerText(saved, draft, { waitingForScan }) {
     const summary = unsavedSummary(saved, draft);
-    return summary !== 'No unsaved change' && waitingForScan ? `${summary} · Save after the scan` : summary;
+    return summary !== noUnsavedChange && waitingForScan ? `${summary} · Save after the scan` : summary;
 }
 
 /**
@@ -215,8 +218,7 @@ export function importedText(answer, added) {
 
 /** The export's file name: the local date */
 export function exportFileName(date) {
-    const two = number => String(number).padStart(2, '0');
-    return `pr-tree-export-${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}.json`;
+    return `pr-tree-export-${date.getFullYear()}-${twoDigits(date.getMonth() + 1)}-${twoDigits(date.getDate())}.json`;
 }
 
 export function exportedText(fileName, unsaved) {
@@ -225,8 +227,7 @@ export function exportedText(fileName, unsaved) {
 
 /** What the page says after a Save: `body` is the tracked body the server answered, `date` the local time */
 export function savedText(body, date) {
-    const two = number => String(number).padStart(2, '0');
-    return `Saved at ${two(date.getHours())}:${two(date.getMinutes())}: ${repositoriesPhrase(body.repositories.length)} and ${jiraProjectsPhrase(body.jiraProjects.length)} tracked. Open dashboard tabs follow at their next check.`;
+    return `Saved at ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}: ${repositoriesPhrase(body.repositories.length)} and ${jiraProjectsPhrase(body.jiraProjects.length)} tracked. Open dashboard tabs follow at their next check.`;
 }
 
 /** The link back to the dashboard: the URL the gear stored when it is the dashboard's own, else the bare dashboard */

@@ -173,6 +173,9 @@ function createStore({ document, tracked, log }) {
         return true;
     }
 
+    // The keys that fit the pattern, once each, sorted
+    const validKeys = keys => [...new Set([...keys].filter(isJiraProjectKey))].sort();
+
     // The string when Date.parse reads it, else undefined
     const parsedDate = value => (typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : undefined);
 
@@ -286,8 +289,7 @@ function createStore({ document, tracked, log }) {
             let replaced = false;
             for (const [name, keys] of found) {
                 if (!isRepositoryName(name)) continue;
-                const valid = [...new Set([...keys].filter(isJiraProjectKey))].sort();
-                replaceOne(name, valid, updatedAt);
+                replaceOne(name, validKeys(keys), updatedAt);
                 replaced = true;
             }
             if (!replaced) return Promise.resolve(false);
@@ -310,7 +312,7 @@ function createStore({ document, tracked, log }) {
             let kept = 0;
             for (const [name, mapping] of found) {
                 if (!isRepositoryName(name)) continue;
-                const keys = [...new Set(mapping.jiraProjects.filter(isJiraProjectKey))].sort();
+                const keys = validKeys(mapping.jiraProjects);
                 const date = parsedDate(mapping.updatedAt);
                 const here = memory.get(name);
                 const hereDate = parsedDate(dates.get(name));
