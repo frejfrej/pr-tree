@@ -293,6 +293,7 @@ test('the admin page is served from public/, loads local files only, names every
     assert.match(html, /<input type="search" id="adminSearch"[^>]*aria-label="Search repositories and Jira projects"/);
     assert.match(html, /<label class="admin-tracked-only"><input type="checkbox" id="trackedOnly"> Tracked only<\/label>/);
     assert.match(html, /<progress id="scanProgressBar"[^>]*aria-label="Scan progress"/);
+    assert.match(html, /<button type="button" id="catalogueRefresh" class="link-button">[\s\S]*?<\/button> · <button type="button" id="exportButton" class="link-button"><i class="fas fa-file-export" aria-hidden="true"><\/i> Export<\/button> · <button type="button" id="importButton" class="link-button" disabled><i class="fas fa-file-import" aria-hidden="true"><\/i> Import<\/button><input type="file" id="importFile" accept="\.json,application\/json" aria-label="Import file" hidden>/);
     assert.match(html, /<h2 id="repositoriesHeading">Repositories<\/h2>[\s\S]*<h2 id="jiraProjectsHeading">Jira projects<\/h2>/);
     const source = readFileSync(path.join(root, 'public', 'admin.js'), 'utf8');
     assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML/, 'names from Atlassian through textContent only (NFR-SEC7)');

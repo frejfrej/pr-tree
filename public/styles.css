@@ -1893,8 +1893,12 @@ body.admin-page {
 
 .admin-catalogue {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
+}
+
+.admin-catalogue .link-button {
     white-space: nowrap;
 }
 
@@ -1961,19 +1965,6 @@ body.admin-page {
 
 .admin-message.error > i {
     color: var(--error-strong);
-}
-
-.admin-message-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--primary-color);
-    font-weight: 500;
-    text-decoration: none;
-}
-
-.admin-message-link:hover {
-    text-decoration: underline;
 }
 
 .admin-note {

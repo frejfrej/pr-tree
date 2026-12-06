@@ -1,25 +1,31 @@
 /**
  * The admin page (the owner's mockup, 2026-12-05: 1A, 2A, 3A, 6A): the
  * catalogue, the tracked set's draft edited with the view's linked ticks, the
- * scans, Save. It draws the names as text (DOM nodes and textContent: 546
- * names come from Atlassian, NFR-SEC7), sends through apiFetch, and never
- * imports app.js.
+ * scans, Save, Export and Import. It draws the names as text (DOM nodes and
+ * textContent: 546 names come from Atlassian, NFR-SEC7), sends through
+ * apiFetch, and never imports app.js.
  *
  * What it draws and how it words it comes from admin-model.js (pure); the
  * linked ticks are selection.js's, over the catalogue's universe. The server
  * owns the tracked set: Save sends the draft, and a tracked name the catalogue
- * lacks cannot be saved, so it is out of the draft from the first load. Its
+ * lacks cannot be saved, so it is out of the draft from the first load. Save
+ * waits for the scans and the catalogue reads; nothing changes the draft while
+ * a Save is in flight, and a Save returns to the dashboard view, leaving its
+ * confirmation in the tab's sessionStorage for the dashboard to show. Export
+ * downloads the server's state as a file; Import sends such a file, then ticks
+ * the names it tracks (the server merges its mappings and SYNC results). Its
  * work starts at DOMContentLoaded.
  */
 
 import {
     adminUniverse, trackedSets, missingNote, catalogueAgeText, repositoryGroups, jiraRows, recentScan, recentScanText,
-    groupScanText, unsavedSummary, isUnsaved, savedText, dashboardHref, scanBatches, applyScan
+    groupScanText, footerText, isUnsaved, savedText, dashboardHref, scanBatches, applyScan, addImported, importedText,
+    exportFileName, exportedText
 } from './admin-model.js';
 import { tickRepository, untickRepository, tickJiraProject, untickJiraProject } from './selection.js';
 import { apiFetch, initializePageUpdatedButton } from './page-updated.js';
-import { initializeTheme, initializeHelpModal, DASHBOARD_VIEW_STORAGE_KEY } from './app-shell.js';
-import { readSessionStorage } from './local-storage.js';
+import { initializeTheme, initializeHelpModal, DASHBOARD_VIEW_STORAGE_KEY, SAVED_NOTICE_STORAGE_KEY } from './app-shell.js';
+import { readSessionStorage, writeSessionStorage } from './local-storage.js';
 import { parsePauseEnd, formatPauseEnd } from './atlassian-pause.js';
 
 const kinds = ['repositories', 'jiraProjects'];
@@ -52,6 +58,9 @@ const failed = new Set();
 const awaiting = new Set();
 let saving = false;
 let reading = false;
+let importing = false;
+// A batch scan, or any scan request in flight: the tick's own included
+const scanning = () => scan !== null || inFlight.size > 0;
 // Bumped by each catalogue read: an answer a later read overtook is dropped
 let readGeneration = 0;
 // The kind of the message shown: 'success', 'error' or null
@@ -86,26 +95,13 @@ function noResultsNode() {
 
 // ---------------------------------------------------------------- message
 
-/**
- * The message above the lists, as nodes: its icon, its text and, after a
- * Save, the link back to the dashboard (returned, null without one)
- */
-function showMessage(text, kind, link = null) {
+// The message above the lists, as nodes: its icon and its text
+function showMessage(text, kind) {
     const message = byId('adminMessage');
-    const nodes = [iconNode(kind === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle'), text];
-    let anchor = null;
-    if (link) {
-        anchor = document.createElement('a');
-        anchor.className = 'admin-message-link';
-        anchor.href = link.href;
-        anchor.append(iconNode('fas fa-arrow-left'), link.text);
-        nodes.push(anchor);
-    }
     message.className = `admin-message ${kind}`;
-    message.replaceChildren(...nodes);
+    message.replaceChildren(iconNode(kind === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle'), text);
     message.hidden = false;
     messageKind = kind;
-    return anchor;
 }
 
 function hideMessage() {
@@ -201,6 +197,7 @@ function repositoryRowNode(row) {
     checkbox.dataset.kind = 'repositories';
     checkbox.value = row.name;
     checkbox.checked = row.checked;
+    checkbox.disabled = saving;
     label.append(checkbox, ' ', textNode('span', 'admin-option-name', row.name));
     const hint = document.createElement('span');
     hint.className = 'admin-option-hint';
@@ -213,7 +210,7 @@ function repositoryRowNode(row) {
     scanButton.dataset.scan = row.name;
     scanButton.setAttribute('aria-label', `Scan ${row.name}`);
     scanButton.append(iconNode('fas fa-sync-alt'), 'Scan');
-    scanButton.disabled = scan !== null || inFlight.has(row.name);
+    scanButton.disabled = scan !== null || inFlight.has(row.name) || saving;
     option.append(label, hint, scanButton);
     return option;
 }
@@ -241,7 +238,7 @@ function groupNode(group) {
         scanButton.type = 'button';
         scanButton.dataset.scanGroup = group.key;
         scanButton.setAttribute('aria-label', `${groupScanText(group.scan.length)} in ${group.key || group.name}`);
-        scanButton.disabled = scan !== null;
+        scanButton.disabled = scan !== null || saving;
         head.append(scanButton);
     }
     container.append(head);
@@ -262,6 +259,7 @@ function jiraRowNode(row) {
     checkbox.dataset.kind = 'jiraProjects';
     checkbox.value = row.key;
     checkbox.checked = row.checked;
+    checkbox.disabled = saving;
     label.append(checkbox, ' ', textNode('span', 'admin-option-key', row.key), ' ', textNode('span', 'admin-option-jira-name', row.name), ' ', textNode('span', 'admin-option-hint', row.hint));
     return label;
 }
@@ -271,7 +269,7 @@ function renderScanBar(now) {
     const text = recentScanText(recentScan(catalogue, now));
     setText(recentButton, text);
     recentButton.hidden = text === '';
-    recentButton.disabled = scan !== null;
+    recentButton.disabled = scan !== null || saving;
     byId('scanProgress').hidden = scan === null;
     if (scan) {
         setText(byId('scanProgressText'), scan.stopping ? 'Stopping after the scan in flight…' : `Scanning ${scan.done} of ${scan.total}…`);
@@ -302,10 +300,14 @@ function render() {
     const rows = jiraRows({ catalogue, universe, draft, changed, search, trackedOnly });
     byId('jiraProjectOptions').replaceChildren(...(rows.length > 0 ? rows.map(jiraRowNode) : [noResultsNode()]));
     renderScanBar(now);
-    setText(byId('unsavedSummary'), unsavedSummary(saved, draft));
+    setText(byId('unsavedSummary'), footerText(saved, draft, { waitingForScan: scanning() }));
     const unsaved = isUnsaved(saved, draft);
-    byId('discardButton').disabled = !unsaved;
-    byId('saveButton').disabled = !unsaved || saving;
+    // While a Save is in flight nothing changes the draft (Decision 11): the
+    // ticks and the scan buttons above, Discard, Refresh and Import here
+    byId('discardButton').disabled = !unsaved || saving;
+    byId('saveButton').disabled = !unsaved || saving || importing || reading || scanning();
+    byId('importButton').disabled = saving || importing || scanning();
+    byId('catalogueRefresh').disabled = reading || saving;
     // A control the lists no longer show: the search box, rather than the page
     if (focused && !restoreFocus(focused)) byId('adminSearch').focus();
 }
@@ -313,7 +315,7 @@ function render() {
 // -------------------------------------------------------------- catalogue
 
 // A catalogue read: the first sets the saved set and the draft; a later one
-// (Refresh, after a Save) the saved set, the draft keeping its names the
+// (Refresh, after an import) the saved set, the draft keeping its names the
 // catalogue still has
 function adoptCatalogue(next) {
     const first = catalogue === null;
@@ -331,7 +333,7 @@ function adoptCatalogue(next) {
         draft = Object.fromEntries(kinds.map(kind => [kind, draft[kind].filter(name => known[kind].has(name))]));
     }
     changed = noChange();
-    // A Save's message stays: this read follows it
+    // A read that succeeds hides an error; a success message (an export's, an import's) stays
     if (messageKind === 'error') hideMessage();
 }
 
@@ -343,6 +345,8 @@ async function loadCatalogue({ refresh = false } = {}) {
     reading = true;
     setText(age, 'Reading the catalogue…');
     refreshButton.disabled = true;
+    // Save shows disabled while the read runs (nothing drawn before the first catalogue)
+    render();
     let next = null;
     let failure = null;
     try {
@@ -360,7 +364,7 @@ async function loadCatalogue({ refresh = false } = {}) {
         console.error('Error reading the catalogue:', error);
         failure = 'Could not read the catalogue. Refresh to try again.';
     }
-    // A read started meanwhile (a Save's after a Refresh) answers for both
+    // A read started meanwhile (an import's after a Refresh) answers for both
     if (generation !== readGeneration) return;
     if (failure) showMessage(failure, 'error');
     reading = false;
@@ -507,11 +511,12 @@ async function scanOne(name) {
 
 // ------------------------------------------------------------------- save
 
+// Waits for the scans, the catalogue reads and an import (their landing changes
+// the draft); a Save that succeeds returns to the dashboard view (Decision 12)
 async function save() {
-    if (saving) return;
+    if (saving || importing || reading || scanning()) return;
     saving = true;
     render();
-    let link = null;
     try {
         const response = await apiFetch('/api/tracked', { method: 'PUT', headers: jsonHeaders, body: JSON.stringify(draft) });
         if (!response) {
@@ -519,9 +524,12 @@ async function save() {
         } else {
             const body = await readBody(response);
             if (response.ok) {
-                // At once: the footer, Save and the question before leaving follow without waiting for a read
+                // First: the question before leaving does not ask
                 saved = { repositories: body.repositories.map(repository => repository.name), jiraProjects: body.jiraProjects };
-                link = showMessage(savedText(body, new Date()), 'success', { href: byId('dashboardLink').getAttribute('href'), text: 'Dashboard' });
+                writeSessionStorage(SAVED_NOTICE_STORAGE_KEY, savedText(body, new Date()));
+                window.location.assign(byId('dashboardLink').href);
+                // saving stays true: the page is leaving, nothing changes the draft meanwhile
+                return;
             } else if (response.status === 400 && body.name) {
                 showMessage(`${body.name} is not in the catalogue any more: refresh the catalogue, then save again.`, 'error');
             } else if (response.status === 503) {
@@ -536,15 +544,100 @@ async function save() {
     }
     saving = false;
     render();
-    // Save was disabled while saving, which drops its focus to the page: the
-    // link back after a Save (Save is disabled now), else Save again
-    if (focusLost()) (link ?? byId('saveButton')).focus();
-    // The tracked flags and the missing names of the catalogue (cached: no Atlassian request)
-    if (link) loadCatalogue();
+    // Save was disabled while saving, which drops its focus to the page
+    if (focusLost()) byId('saveButton').focus();
 }
 
-// Back to the set saved (after a Save, the answer's, even when the read after
-// it failed), without the names the catalogue lacks (Decision 16)
+// ----------------------------------------------------------- export, import
+
+const notAnExportText = 'This file is not a pr-tree export.';
+const overSizeText = 'This file is over 2 MB.';
+
+// The server's state downloaded as a file: what it tracks, not the draft
+async function exportState() {
+    try {
+        const response = await apiFetch('/api/export');
+        if (!response) {
+            showMessage(staleText, 'error');
+            return;
+        }
+        if (!response.ok) {
+            showMessage(`Could not export: HTTP ${response.status}`, 'error');
+            return;
+        }
+        const body = await response.json();
+        const fileName = exportFileName(new Date());
+        const url = URL.createObjectURL(new Blob([`${JSON.stringify(body, null, 2)}\n`], { type: 'application/json' }));
+        const anchor = document.createElement('a');
+        anchor.hidden = true;
+        anchor.download = fileName;
+        anchor.href = url;
+        document.body.append(anchor);
+        anchor.click();
+        anchor.remove();
+        URL.revokeObjectURL(url);
+        showMessage(exportedText(fileName, catalogue !== null && isUnsaved(saved, draft)), 'success');
+    } catch (error) {
+        console.error('Error exporting:', error);
+        showMessage(`Could not export: ${error.message}`, 'error');
+    }
+}
+
+/**
+ * An export file sent to the server, its text as read (Decision 9): the server
+ * merges its mappings and SYNC results, then the catalogue is read again and
+ * the names it tracks are ticked in the draft, highlighted (Decision 14). A
+ * refusal leaves the draft untouched
+ */
+async function importFile(file) {
+    if (file.size > 2 * 1024 * 1024) {
+        showMessage(overSizeText, 'error');
+        return;
+    }
+    try {
+        const text = await file.text();
+        try {
+            JSON.parse(text);
+        } catch (error) {
+            showMessage(notAnExportText, 'error');
+            return;
+        }
+        importing = true;
+        render();
+        const response = await apiFetch('/api/import', { method: 'POST', headers: jsonHeaders, body: text });
+        if (!response) {
+            showMessage(staleText, 'error');
+            return;
+        }
+        const answer = await readBody(response);
+        if (response.status === 400) {
+            showMessage(notAnExportText, 'error');
+        } else if (response.status === 413) {
+            showMessage(overSizeText, 'error');
+        } else if (response.status === 503) {
+            showMessage(pauseText(answer.rateLimitedUntil, 'import again after that.', 'import again in a few minutes.'), 'error');
+        } else if (!response.ok) {
+            showMessage(`Could not import: ${answer.error ?? `HTTP ${response.status}`}`, 'error');
+        } else {
+            // The merged mappings show; the read keeps the scans in flight and the repositories waiting
+            await loadCatalogue();
+            const { draft: next, added } = addImported(draft, answer.tracked);
+            changed = { repositories: new Set(added.repositories), jiraProjects: new Set(added.jiraProjects) };
+            draft = next;
+            showMessage(importedText(answer, added), 'success');
+        }
+    } catch (error) {
+        console.error('Error importing:', error);
+        showMessage(`Could not import: ${error.message}`, 'error');
+    } finally {
+        importing = false;
+        render();
+        // Import was disabled while importing, which drops its focus to the page
+        if (focusLost()) byId('importButton').focus();
+    }
+}
+
+// Back to the set saved, without the names the catalogue lacks (Decision 16)
 function discard() {
     const missing = { repositories: new Set(catalogue.missing.repositories), jiraProjects: new Set(catalogue.missing.jiraProjects) };
     draft = Object.fromEntries(kinds.map(kind => [kind, saved[kind].filter(name => !missing[kind].has(name)).sort()]));
@@ -616,6 +709,21 @@ function start() {
     });
     byId('saveButton').addEventListener('click', save);
     byId('discardButton').addEventListener('click', discard);
+    byId('exportButton').addEventListener('click', exportState);
+    const importInput = byId('importFile');
+    byId('importButton').addEventListener('click', () => importInput.click());
+    importInput.addEventListener('change', () => {
+        const file = importInput.files[0];
+        // Emptied: the same file can be picked again
+        importInput.value = '';
+        if (file) importFile(file);
+    });
+    // A page the browser restores from its back/forward cache is as it was
+    // left: after a Save, saving, every control disabled, the footer of before
+    // the answer; such a page is read again, one left otherwise keeps its draft
+    window.addEventListener('pageshow', event => {
+        if (event.persisted && saving) window.location.reload();
+    });
     // 3A: the browser's own question before leaving with unsaved changes
     window.addEventListener('beforeunload', event => {
         if (catalogue && isUnsaved(saved, draft)) {
