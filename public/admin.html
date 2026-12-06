@@ -31,7 +31,7 @@
   <div class="admin-toolbar">
     <input type="search" id="adminSearch" class="admin-search" placeholder="Search repositories and Jira projects..." aria-label="Search repositories and Jira projects" autocomplete="off" spellcheck="false">
     <label class="admin-tracked-only"><input type="checkbox" id="trackedOnly"> Tracked only</label>
-    <span class="admin-catalogue"><span id="catalogueAge" class="admin-age">Reading the catalogue…</span> · <button type="button" id="catalogueRefresh" class="link-button"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</button></span>
+    <span class="admin-catalogue"><span id="catalogueAge" class="admin-age">Reading the catalogue…</span> · <button type="button" id="catalogueRefresh" class="link-button"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</button> · <button type="button" id="exportButton" class="link-button"><i class="fas fa-file-export" aria-hidden="true"></i> Export</button> · <button type="button" id="importButton" class="link-button" disabled><i class="fas fa-file-import" aria-hidden="true"></i> Import</button><input type="file" id="importFile" accept=".json,application/json" aria-label="Import file" hidden></span>
   </div>
   <div class="admin-scan-bar">
     <button type="button" id="recentScan" class="button admin-scan-button" hidden>Scan</button>

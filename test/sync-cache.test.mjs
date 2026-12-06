@@ -250,3 +250,48 @@ test('the temporary files of stopped processes are removed at open, those of run
     open(file);
     assert.deepEqual(readdirSync(directory).sort(), [running, ...others].sort());
 });
+
+test('the entries of the current rule version computed within the last 90 days, for an export: keys without the version, each with its date, sorted (#164)', () => {
+    const file = tempFile();
+    const now = () => Date.parse('2026-12-06T00:00:00.000Z');
+    writeFileSync(file, JSON.stringify({ version: syncCacheVersion, entries: {
+        '1:repo/0000000..1111111': { conflicts: true, computedAt: '2026-12-01T00:00:00.000Z' },
+        '2:repo/bbbbbbb..ccccccc': { conflicts: false, computedAt: '2026-12-02T00:00:00.000Z' },
+        '2:repo/aaaaaaa..ccccccc': { error: true, reason: 'too many files to check (300)', computedAt: '2026-12-03T00:00:00.000Z' },
+        '2:repo/ddddddd..eeeeeee': { conflicts: false, computedAt: '2026-09-01T00:00:00.000Z' },
+        '2:repo/fffffff..0000000': { conflicts: false, computedAt: 'not a date' },
+        '2:repo/1111111..2222222': { conflicts: false }
+    } }));
+    assert.deepEqual(open(file, { now }).entriesForExport(), {
+        'repo/aaaaaaa..ccccccc': { error: true, reason: 'too many files to check (300)', computedAt: '2026-12-03T00:00:00.000Z' },
+        'repo/bbbbbbb..ccccccc': { conflicts: false, computedAt: '2026-12-02T00:00:00.000Z' }
+    });
+});
+
+test('merged entries: a fresh entry here is kept, one past 90 days or undated counts as absent, a new one is added with its own date; written only when one was added (#164)', async () => {
+    const file = tempFile();
+    const now = () => Date.parse('2026-12-06T00:00:00.000Z');
+    writeFileSync(file, JSON.stringify({ version: syncCacheVersion, entries: {
+        '2:repo/eeeeeee..fffffff': { conflicts: true, computedAt: '2026-08-01T00:00:00.000Z' },
+        '2:repo/1111111..2222222': { conflicts: true, computedAt: 'not a date' }
+    } }));
+    const cache = open(file, { now });
+    cache.set('repo/aaaaaaa..bbbbbbb', { conflicts: true, files: ['a.js'] });
+    const counts = cache.mergeEntries(new Map([
+        ['repo/aaaaaaa..bbbbbbb', { conflicts: false, computedAt: '2026-12-01T00:00:00.000Z' }],
+        ['repo/ccccccc..ddddddd', { error: true, reason: 'too many files to check (300)', computedAt: '2026-12-02T00:00:00.000Z' }],
+        ['repo/eeeeeee..fffffff', { conflicts: false, computedAt: '2026-12-03T00:00:00.000Z' }],
+        ['repo/1111111..2222222', { conflicts: false, computedAt: '2026-12-04T00:00:00.000Z' }]
+    ]));
+    assert.deepEqual(counts, { added: 3, kept: 1 });
+    assert.deepEqual(cache.get('repo/aaaaaaa..bbbbbbb'), { conflicts: true, files: ['a.js'] });
+    assert.deepEqual(cache.get('repo/ccccccc..ddddddd'), { error: true, reason: 'too many files to check (300)' });
+    assert.deepEqual(cache.get('repo/eeeeeee..fffffff'), { conflicts: false });
+    assert.deepEqual(cache.get('repo/1111111..2222222'), { conflicts: false });
+    assert.equal(await cache.save(), true);
+    const entries = JSON.parse(readFileSync(file, 'utf8')).entries;
+    assert.deepEqual([entries['2:repo/ccccccc..ddddddd'].computedAt, entries['2:repo/eeeeeee..fffffff'].computedAt], ['2026-12-02T00:00:00.000Z', '2026-12-03T00:00:00.000Z'], 'the file\'s dates, not now');
+    const reopened = open(file, { now });
+    assert.deepEqual(reopened.mergeEntries(new Map([['repo/ccccccc..ddddddd', { conflicts: false, computedAt: '2026-12-05T00:00:00.000Z' }]])), { added: 0, kept: 1 });
+    assert.equal(await reopened.save(), false, 'nothing added, nothing written');
+});

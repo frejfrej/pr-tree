@@ -658,6 +658,39 @@ html.sidebar-hidden .sidebar {
     padding-top: 12px;
 }
 
+/* A Save's confirmation, above the tree (#164): shown once, until closed */
+.saved-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 24px 0;
+    padding: 6px 6px 6px 12px;
+    border: 1px solid var(--success-border);
+    border-radius: 4px;
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    font-size: 13px;
+}
+
+.saved-notice > i {
+    color: var(--success-strong);
+}
+
+.saved-notice > span {
+    flex: 1;
+}
+
+.saved-notice .icon-button {
+    flex-shrink: 0;
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
+}
+
+.saved-notice .icon-button:hover {
+    background-color: var(--surface-muted);
+}
+
 /* 4. Controls ------------------------------------------------------------- */
 select {
     padding: 8px 32px 8px 12px;
@@ -742,8 +775,13 @@ select:disabled {
     cursor: pointer;
 }
 
-.link-button:hover {
+.link-button:hover:not(:disabled) {
     background-color: var(--surface-muted);
+}
+
+.link-button:disabled {
+    color: var(--text-muted);
+    cursor: not-allowed;
 }
 
 .sync-warning {
@@ -1856,8 +1894,12 @@ body.admin-page {
 
 .admin-catalogue {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
+}
+
+.admin-catalogue .link-button {
     white-space: nowrap;
 }
 
@@ -1924,19 +1966,6 @@ body.admin-page {
 
 .admin-message.error > i {
     color: var(--error-strong);
-}
-
-.admin-message-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--primary-color);
-    font-weight: 500;
-    text-decoration: none;
-}
-
-.admin-message-link:hover {
-    text-decoration: underline;
 }
 
 .admin-note {

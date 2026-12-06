@@ -15,7 +15,8 @@ import { writeFileDurably, removeTemporaryFilesOfStoppedProcesses } from './dura
  * reaches the disk before it replaces the old one, so a power loss leaves
  * one or the other, never an empty file. The temporary files that a stopped
  * process left behind ("sync-cache.json.<pid>.tmp" of a pid no longer
- * running) are removed at open.
+ * running) are removed at open. An import merges entries, keeping the fresh
+ * ones already known; the export reads the fresh ones.
  */
 
 export const syncCacheVersion = 1;
@@ -52,12 +53,14 @@ export function openSyncCache(filePath, { ruleVersion, maxAgeDays = 90, now = ()
         if (error.code !== 'ENOENT') onError(error);
     }
 
+    // Computed within maxAgeDays; an unparsable date is not fresh
+    const fresh = entry => Date.parse(entry.computedAt) >= now() - maxAgeDays * dayMs;
+
     // The entries too old to matter (an unparsable date goes too) and those
     // of another rule version, never looked up
     function prune() {
-        const oldest = now() - maxAgeDays * dayMs;
         for (const [key, entry] of entries) {
-            if (!(Date.parse(entry.computedAt) >= oldest) || !key.startsWith(prefix)) entries.delete(key);
+            if (!fresh(entry) || !key.startsWith(prefix)) entries.delete(key);
         }
     }
 
@@ -91,6 +94,38 @@ export function openSyncCache(filePath, { ruleVersion, maxAgeDays = 90, now = ()
         set(key, result) {
             entries.set(prefix + key, { ...result, computedAt: new Date(now()).toISOString() });
             dirty = true;
+        },
+        /**
+         * The fresh entries of the current rule version for an export: keys
+         * without the version, values as stored (with computedAt), sorted by key.
+         * @returns {Object<string, object>}
+         */
+        entriesForExport() {
+            return Object.fromEntries([...entries]
+                .filter(([key, entry]) => key.startsWith(prefix) && fresh(entry))
+                .map(([key, entry]) => [key.slice(prefix.length), entry])
+                .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+        },
+        /**
+         * Merges imported entries into memory (the caller calls save()): a fresh
+         * entry known here is kept; any other is stored with its own computedAt.
+         * @param {Map<string, object>} imported - by key without the version
+         * @returns {{ added: number, kept: number }}
+         */
+        mergeEntries(imported) {
+            let added = 0;
+            let kept = 0;
+            for (const [key, entry] of imported) {
+                const known = entries.get(prefix + key);
+                if (known && fresh(known)) {
+                    kept++;
+                } else {
+                    entries.set(prefix + key, entry);
+                    added++;
+                }
+            }
+            if (added > 0) dirty = true;
+            return { added, kept };
         },
         /**
          * Writes the entries as they are now when something changed, after the

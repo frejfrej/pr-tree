@@ -21,6 +21,7 @@ import { createProjectData } from './project-data.mjs';
 import { createCatalogue, joinCatalogue, scanRepositories } from './catalogue.mjs';
 import { issueKeyRegex, jiraProjectsByRepository } from './project-assembly.mjs';
 import { openTrackedStore, selectionFromRequest, TrackedFileError, configRequiresProjects } from './tracked.mjs';
+import { buildExport, isExportEnvelope, readImport } from './migration.mjs';
 import { openSyncCache } from './sync-cache.mjs';
 import { conflictRuleVersion } from './conflicts.mjs';
 import { createLogFile } from './log-file.mjs';
@@ -269,10 +270,11 @@ app.get('/api/catalogue', async (req, res) => {
     }
 });
 
-// The guards of the two write routes, in this order (Decision 9). The request guard, first in the
+// The guards of the write routes, in this order (Decision 9). The request guard, first in the
 // chain, has refused another site already; JSON only, so no form of another site can send one
 // without a preflight; the page's build, so a stale tab writes nothing (§6.6); then the body, read
-// here only, 100 kB at most. Each refusal is JSON, never Express's HTML page, and writes nothing
+// here only, 100 kB at most (the import alone takes 2 MB: a full export passes 100 kB). Each
+// refusal is JSON, never Express's HTML page, and writes nothing
 const requireJson = (req, res, next) => {
     if (/^application\/json\s*(?:;|$)/i.test(req.headers['content-type'] ?? '')) return next();
     res.status(415).json({ error: 'JSON only' });
@@ -286,18 +288,27 @@ const samePageBuild = (req, res, next) => {
     }
     next();
 };
-const parseJson = express.json({ limit: '100kb' });
-const jsonBody = (req, res, next) => parseJson(req, res, error => {
-    if (!error) return next();
-    const status = [413, 415].includes(error.status) ? error.status : 400;
-    res.status(status).json({ error: status === 413 ? 'Body over 100 kB' : status === 415 ? 'JSON only' : 'Body is not JSON' });
-});
-const writeGuards = [requireJson, samePageBuild, jsonBody];
+const jsonBodyWithin = (limit, overText) => {
+    const parseJson = express.json({ limit });
+    return (req, res, next) => parseJson(req, res, error => {
+        if (!error) return next();
+        const status = [413, 415].includes(error.status) ? error.status : 400;
+        res.status(status).json({ error: status === 413 ? overText : status === 415 ? 'JSON only' : 'Body is not JSON' });
+    });
+};
+const writeGuards = [requireJson, samePageBuild, jsonBodyWithin('100kb', 'Body over 100 kB')];
+const importGuards = [requireJson, samePageBuild, jsonBodyWithin('2mb', 'Body over 2 MB')];
 
 // The first name a Set does not hold, or undefined: a name from a request body reaches an
 // Atlassian URL or tracked.json only after this exact match (#105: constructor and __proto__ are
 // names like any other)
 const firstUnknown = (names, known) => names.find(name => !known.has(name));
+
+// The catalogue's names, as the Sets a request's names are matched against
+const catalogueNames = listed => ({
+    repositories: new Set(listed.repositories.map(repository => repository.name)),
+    jiraProjects: new Set(listed.jiraProjects.map(project => project.key))
+});
 
 // The Jira projects of each repository given, read from its open pull requests against the keys of
 // every Jira project of the catalogue; the mappings found are replaced and dated (catalogue.mjs).
@@ -340,9 +351,8 @@ app.put('/api/tracked', writeGuards, async (req, res) => {
         return;
     }
     try {
-        const listed = await readCachedCatalogue();
-        const name = firstUnknown(repositories, new Set(listed.repositories.map(repository => repository.name)))
-            ?? firstUnknown(jiraProjects, new Set(listed.jiraProjects.map(project => project.key)));
+        const known = catalogueNames(await readCachedCatalogue());
+        const name = firstUnknown(repositories, known.repositories) ?? firstUnknown(jiraProjects, known.jiraProjects);
         if (name !== undefined) {
             res.status(400).json({ error: 'Not in the catalogue', name });
             return;
@@ -352,6 +362,48 @@ app.put('/api/tracked', writeGuards, async (req, res) => {
     } catch (error) {
         // A tracked.json invalid on disk says why: the admin page shows it
         answerFailure(res, `Error saving the tracked set: ${error.message}`, error, { error: error.message });
+    }
+});
+
+// The server's state for a migration, never config.js (§5.3). Fixture mode exports no SYNC result:
+// the sync cache it opens is the checkout's real one (§5.5)
+app.get('/api/export', (req, res) => {
+    res.json(buildExport({
+        tracked: { repositories: [...tracked.repositories].sort(), jiraProjects: [...tracked.jiraProjects].sort(), mappings: tracked.allMappings() },
+        syncResults: fixtureSource ? {} : syncCache.entriesForExport(),
+        ruleVersion: conflictRuleVersion,
+        now: new Date()
+    }));
+});
+
+// An export read back: the mappings and the SYNC results are merged at once, the tracked sets
+// never (the page ticks the names, the user saves, §5.4); names of the catalogue only. The mapping
+// write and the SYNC save are not awaited: each logs its own failure (Decision 8)
+app.post('/api/import', importGuards, async (req, res) => {
+    if (!isExportEnvelope(req.body)) {
+        res.status(400).json({ error: 'Not a pr-tree export' });
+        return;
+    }
+    try {
+        const read = readImport(req.body, {
+            ...catalogueNames(await readCachedCatalogue()),
+            ruleVersion: conflictRuleVersion,
+            now: Date.now()
+        });
+        const mappings = tracked.mergeMappings(read.mappings);
+        const sync = fixtureSource ? { added: 0, kept: 0 } : syncCache.mergeEntries(read.syncEntries);
+        if (sync.added > 0) {
+            syncCache.save().catch(error => log(`Error writing sync-cache.json: ${error.message}`, errorLogStream));
+        }
+        log(`Import: ${read.tracked.repositories.length} repositories and ${read.tracked.jiraProjects.length} Jira projects known, ${mappings.merged} mappings merged, ${sync.added} SYNC results added`, accessLogStream);
+        res.json({
+            tracked: read.tracked,
+            mappings: { merged: mappings.merged, kept: mappings.kept, dropped: read.mappingsDropped },
+            syncResults: { added: sync.added, kept: sync.kept, dropped: read.syncDropped + (fixtureSource ? read.syncEntries.size : 0) },
+            unknown: read.unknown
+        });
+    } catch (error) {
+        answerFailure(res, `Error importing: ${error.message}`, error, { error: 'Internal Server Error' });
     }
 });
 
