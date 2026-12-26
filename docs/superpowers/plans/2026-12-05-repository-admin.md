@@ -2001,7 +2001,7 @@ Updated 2026-12-05 (stage 6: the PR review).
 **Remains**
 - The merge of #163 (the owner's). PR 2, #162, merged first as spec §9's landing order says (2026-12-05 21:57, 14263fd; #159 closed), and #163 now targets `master` (MERGEABLE, CLEAN, 16 commits).
 - The owner's upgrade of the main checkout, in this order (the final review found it has no `tracked.json` yet and its `config.js` still requires `./projects`): run PR 2's server there once, so `tracked.json` is written from `projects.js`; copy `projects.js` aside if it was edited by hand (pulling PR 3 deletes it); pull PR 3; remove `const projects = require('./projects');` and `projects: projects,` from `config.js` (until then the start stops with a message naming them). Pulling PR 3 first starts with nothing tracked and empty mappings.
-- At release (the owner's): the version and the changelog (Decision 24).
+- ~~At release (the owner's): the version and the changelog (Decision 24).~~ Released in 4.0.0 (2026-12-26).
 
 **Open minors (not planned)**
 - A JSON body that is a string or `null` gets 400 "Body is not JSON" (body-parser's strict mode): it is JSON, not an object (rehearsal).

@@ -890,7 +890,7 @@ Updated 2026-12-05 (stage 6: PR review).
 **Remains**
 - The owner's Jira check (above), before PR 1 merges.
 - The merge of #161 (the owner's).
-- The changelog line and the version, at the release that ships PR 1 (Decision 8).
+- ~~The changelog line and the version, at the release that ships PR 1 (Decision 8).~~ Released in 4.0.0 (2026-12-26).
 
 **Open minors (not planned)**
 - None.

@@ -1361,7 +1361,7 @@ Updated 2026-12-05 (stage 6: the PR review against `master`, its two test fixes;
 - The merge of PR 2 (the owner's).
 - PR 3 (#160): the admin page, the catalogue, the mapping scan.
 - PR 3's plan: a tracked set changed by a restart reaches an open tab only through `mappings` (repositories), never `jiraProjects`: the answers or the 404 path should refresh the whole tracked body (final review, Minor 2).
-- At release (the owner's): the version and the changelog (Decision 15).
+- ~~At release (the owner's): the version and the changelog (Decision 15).~~ Released in 4.0.0 (2026-12-26).
 
 **Open minors (not planned)** (from the task reviews; the final review triaged them: they can wait)
 - `tracked.mjs`: a failed mapping write keeps its pending additions, but the same keys found again add nothing new, so the write is retried only when a new key appears.

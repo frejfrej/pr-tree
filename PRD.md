@@ -1,8 +1,8 @@
 # Product Requirements Document (PRD)
 ## Bitbucket Pull-Requests Tree
 
-**Version:** 3.4.0
-**Last Updated:** 2026-11-06
+**Version:** 4.0.0
+**Last Updated:** 2026-12-26
 **Author:** François-Régis Jaunatre
 **Status:** Active Development
 
