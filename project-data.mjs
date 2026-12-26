@@ -129,7 +129,9 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         });
         if (response.ok) return response.json();
         const body = await response.text().catch(() => '');
-        throw new Error(`Request failed with status code ${response.status}${keepBody && body ? `: ${body.slice(0, 200)}` : ''}`);
+        const error = new Error(`Request failed with status code ${response.status}${keepBody && body ? `: ${body.slice(0, 200)}` : ''}`);
+        error.status = response.status;
+        throw error;
     }
     const bitbucketJson = url => getJson(url, bbAuth, false);
     const jiraJson = url => getJson(url, jiraAuth, true);
@@ -321,7 +323,12 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     // a sprint shared by two boards once. The boards, { id, name } each, are
     // read through the project's entry (kept an hour by the cache), the active
     // sprints at each call. A failed boards request skips the project's sprints,
-    // a failed sprints request skips that board; both logged and recorded in `gaps`
+    // a failed sprints request skips that board; both logged and recorded in `gaps`.
+    // A boards request Jira refuses (400, 403, 404: the account cannot browse the
+    // project, or it is gone; the project key is the only variable of the URL)
+    // gets the same answer when asked again: no boards, kept like any answer,
+    // logged once per entry, no gap, so a tracked project the account cannot
+    // browse does not leave every response "Partial data" for 30 seconds
     async function fetchJiraSprints(jiraProjects, gaps = new Set(), entries = uncachedEntries) {
         const sprints = new Set();
 
@@ -329,7 +336,14 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
             let boards;
             try {
                 boards = await entries.boards(project, async () => {
-                    const boardsData = await jiraJson(`https://${jiraSiteName}.atlassian.net/rest/agile/1.0/board?projectKeyOrId=${project}&type=scrum`);
+                    let boardsData;
+                    try {
+                        boardsData = await jiraJson(`https://${jiraSiteName}.atlassian.net/rest/agile/1.0/board?projectKeyOrId=${project}&type=scrum`);
+                    } catch (error) {
+                        if (![400, 403, 404].includes(error.status)) throw error;
+                        log.error(`Boards of Jira project ${project} refused (${error.message}): no sprints from it until its boards are asked again`);
+                        return [];
+                    }
                     log.performance(`Fetched ${boardsData.total} boards for project ${project}`);
                     // A body without boards skips the project too, not the build
                     return (boardsData.values || []).map(({ id, name }) => ({ id, name }));

@@ -932,6 +932,41 @@ test('a boards response without a list skips the project\'s sprints and the buil
     assert.deepEqual(logs.error, []);
 });
 
+test('boards Jira refuses (400, 403, 404: a project the account cannot browse) are no boards, not a gap, and are kept like an answer; a 5xx is still a gap', async () => {
+    const refusal = '{"errorMessages":["You must have the browse project permission to view this project."],"errors":{}}';
+    for (const status of [400, 403, 404]) {
+        const stored = {};
+        const { buildSelectionData, logs, requests } = setUp(fakeAtlassian({
+            pullRequests: { 'repo-a': [[pullRequest(1)]] },
+            boards: { OTHER: [{ id: 3, name: 'Board 3' }] },
+            sprints: { 3: [{ id: 9, name: 'Sprint 9' }] },
+            intercept: url => (url.includes('projectKeyOrId=PROJ') ? new Response(refusal, { status }) : undefined)
+        }));
+        const entries = {
+            repository: (repositoryName, listPullRequests) => listPullRequests(),
+            boards: async (jiraProject, fetchBoards) => stored[jiraProject] ?? (stored[jiraProject] = await fetchBoards())
+        };
+        const data = await buildSelectionData('P', project, entries);
+        assert.deepEqual(data.sprints, [{ id: 9, name: 'Sprint 9' }], `${status}`);
+        assert.deepEqual(data.incomplete, [], `${status}: a refusal is no gap`);
+        assert.deepEqual(stored.PROJ, [], `${status}: the refusal is kept as no boards`);
+        assert.deepEqual(logs.error, [`Boards of Jira project PROJ refused (Request failed with status code ${status}: ${refusal}): no sprints from it until its boards are asked again`]);
+        const boardsRequests = () => requests.filter(({ url }) => url.includes('projectKeyOrId=PROJ')).length;
+        await buildSelectionData('P', project, entries);
+        assert.equal(boardsRequests(), 1, `${status}: the kept refusal sends no second boards request`);
+    }
+
+    const failed = setUp(fakeAtlassian({
+        pullRequests: { 'repo-a': [[pullRequest(1)]] },
+        boards: { OTHER: [{ id: 3, name: 'Board 3' }] },
+        sprints: { 3: [{ id: 9, name: 'Sprint 9' }] },
+        intercept: url => (url.includes('projectKeyOrId=PROJ') ? new Response('', { status: 503 }) : undefined)
+    }));
+    const data = await failed.buildSelectionData('P', project);
+    assert.deepEqual(data.incomplete, ['sprints'], 'a 5xx may pass: retried soon');
+    assert.deepEqual(failed.logs.error, ['Error fetching sprints for project PROJ: Request failed with status code 503']);
+});
+
 test('a failed sprints request of one board skips that board only and is logged; a long Jira error body is cut at 200 characters', async () => {
     const skipped = setUp(fakeAtlassian({
         pullRequests: { 'repo-a': [[pullRequest(1)]] },
