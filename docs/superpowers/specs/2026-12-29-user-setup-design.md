@@ -361,3 +361,4 @@ For PR 1a:
 - 2026-12-29 PR 1a (#173): Built, the plan's 3 tasks (640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme). No departure from the plan in the code.
 - 2026-12-29 PR 1a (#173): Simplified (9c3b692), then PR reviewed: 2 findings, minor, wording, fixed (07401cc); scoped re-review: none; no new ruling. 640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme.
 - 2026-12-29 PR 1a (#173): Security reviewed: no finding, no new ruling; 640 tests, 638 pass, 0 fail, 2 skipped. It waits for the owner's merge, after #174; PR 2 comes next, stacked on it.
+- 2026-12-29 PR 2 (#172): Plan written, `docs/superpowers/plans/2026-12-29-user-setup-claude.md`, rehearsed in a throwaway clone (661 tests, 659 pass, 0 fail, 2 skipped; baseline 640, 638, 0, 2; browser 36/36 in each theme). Its open Decisions (8 to 13) wait for the plan review.
