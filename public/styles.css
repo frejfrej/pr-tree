@@ -25,6 +25,9 @@
     /* Purple, and darker than --in-review-color in both themes, so the two
        bands are told apart without hue too (test/styles.test.mjs) */
     --resolved-color: #5243AA;
+    /* Claude's icon: the mockup's #C96442 is 3.90:1 on white; this is 4.5 or
+       more against --surface-color in both themes (test/styles.test.mjs) */
+    --claude-color: #B5532F;
     --danger-bg: #FFEBE6;
     /* Status colours for text, icons and fills under --on-accent-text: 4.5:1
        or more against --surface-color and with --on-accent-text (WCAG AA),
@@ -82,6 +85,7 @@
     --error-color: #F87168;
     --in-review-color: #579DFF;
     --resolved-color: #8270DB;
+    --claude-color: #E08A6A;
     --danger-bg: #42221F;
     --success-strong: var(--success-color);
     --error-strong: var(--error-color);
@@ -1512,6 +1516,21 @@ select:disabled {
 
 .pull-request .copy-button:hover,
 .pull-request .sourcetree-link:hover {
+    color: var(--primary-color);
+    text-decoration: none;
+}
+
+/* In its own colour at rest, a thin line setting it apart from its neighbours */
+.pull-request .claude-link {
+    margin-left: 4px;
+    padding: 0 4px;
+    border-left: 1px solid var(--border-color);
+    color: var(--claude-color);
+    font-size: 13px;
+    font-weight: normal;
+}
+
+.pull-request .claude-link:hover {
     color: var(--primary-color);
     text-decoration: none;
 }

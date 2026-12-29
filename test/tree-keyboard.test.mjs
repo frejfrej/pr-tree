@@ -6,7 +6,7 @@ import { node, fakeDocument } from './fake-dom.mjs';
 
 // `related`: the keys of its issue's "(see …)" links; `links`: the number of
 // its issue's link lines, each a linked key and one "#" link
-function pullRequest(id, { root = false, issue = true, related = [], links = 0, git = 'cli' } = {}) {
+function pullRequest(id, { root = false, issue = true, related = [], links = 0, git = 'cli', claude = false } = {}) {
     const linkLines = links > 0 ? [node({ tag: 'ul', classes: ['issue-links'] }, ...Array.from({ length: links }, (_, i) => node({ tag: 'li', classes: ['issue-link'] },
         node({ tag: 'a', classes: ['jira-issue-link'] }), node({ tag: 'a', classes: ['related-pull-request-link'], dataset: { relatedKey: `repo-two/${40 + i}` } }))))] : [];
     return node({ classes: ['pull-request', ...(root ? ['pull-request-root'] : [])], dataset: { id } },
@@ -14,7 +14,7 @@ function pullRequest(id, { root = false, issue = true, related = [], links = 0, 
         ...(issue ? [node({ classes: ['pull-request-issues'] }, node({ tag: 'a', classes: ['jira-issue-link'] }),
             ...related.map(relatedKey => node({ tag: 'a', classes: ['related-pull-request-link'], dataset: { relatedKey } })), ...linkLines)] : []),
         node({ classes: ['participants'] },
-            node({ tag: 'span', classes: ['branch-actions'] }, node({ tag: 'button', classes: ['copy-button', 'copy-branch'] }), ...gitShortcut(git))));
+            node({ tag: 'span', classes: ['branch-actions'] }, node({ tag: 'button', classes: ['copy-button', 'copy-branch'] }), ...gitShortcut(git), ...(claude ? [node({ tag: 'a', classes: ['claude-link'] })] : []))));
 }
 
 // The third icon of a row, as the setup has it: the command's button or the Sourcetree link; none for null
@@ -466,4 +466,17 @@ test('the issue-link lines a setting change or another issue brings or takes awa
     const gone = tree(0);
     restoreFocusedRow(onLinkedKey, [gone.row]);
     assert.ok(focused(gone.document)[0] === gone.row);
+});
+
+test('a clicks the Claude icon of a row that has one, once however long it is held, and does nothing on another (#172)', () => {
+    const withClaude = pullRequest('repo-one/1', { root: true, claude: true });
+    const without = pullRequest('repo-one/2', { root: true });
+    const document = fakeDocument(node({ tag: 'body' }, node({ classes: ['pane'] }, withClaude, without)));
+    const context = { shownRows: [withClaude, without], selectedRow: null, select: () => {} };
+    const clicked = () => document.events.filter(([kind]) => kind === 'click').map(([, element]) => element);
+    assert.equal(handleTreeKey(key('a', withClaude), context), true);
+    assert.equal(handleTreeKey({ ...key('a', withClaude), repeat: true }, context), true);
+    assert.equal(handleTreeKey(key('a', without), context), false);
+    assert.equal(handleTreeKey({ ...key('a', withClaude), shiftKey: true }, context), false);
+    assert.deepEqual(clicked(), [withClaude.querySelector('.claude-link')]);
 });

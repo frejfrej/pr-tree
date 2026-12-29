@@ -146,3 +146,13 @@ test('no control drops the focus outline, and the outline on the banner reaches 
         assert.ok(ratio >= 3, `${name}: ${ratio.toFixed(2)}`);
     }
 });
+
+test('the Claude icon is in its own colour, 4.5:1 on the surface, in both themes (#172)', () => {
+    const rule = rules.find(rule => rule.selectors.includes('.pull-request .claude-link'));
+    assert.match(rule.body, /(^|[\s;])color:\s*var\(--claude-color\)/);
+    assert.ok(tokenBlock(':root[data-theme="dark"]')['--claude-color'], 'a colour of its own in the dark theme');
+    for (const [theme, tokens] of Object.entries(themes)) {
+        const ratio = contrast(resolve(tokens, '--claude-color'), resolve(tokens, '--surface-color'));
+        assert.ok(ratio >= 4.5, `${theme}: ${ratio.toFixed(2)}:1`);
+    }
+});
