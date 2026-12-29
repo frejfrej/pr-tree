@@ -241,3 +241,6 @@ a glance, without opening each pull request.
   and 8 added.
 - 2026-12-29 Built: the plan's 4 tasks, 616 tests, 614 pass, 0 fail, 2 skipped;
   checked in the browser on the fixtures, both themes.
+- 2026-12-29 PR #169 reviewed: 3 Minor findings, all fixed (566ea07); §5.2 now
+  asks `resolution.created_on` instead of `resolution.type`; 617 tests, 615
+  pass, 0 fail, 2 skipped.
