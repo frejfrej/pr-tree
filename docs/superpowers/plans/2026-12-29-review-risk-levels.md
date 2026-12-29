@@ -201,7 +201,7 @@ git commit -m "feat: count the review comments of each risk level (#168)"
 - Consumes: `countReviewComments` (Task 1); `createLimiter(max)` (limiter.mjs); `RateLimitError` (atlassian-fetch.mjs); `pullRequestKey(pullRequest)` → `"destination repository/id"` (public/pull-request-key.mjs).
 - Produces: `createReviewComments({ getJson, workspace, log, now = Date.now, maxConcurrent = 10, maxAgeMs = 3600000 })` → `{ readReviewComments(selectionKey: string, pullRequests: object[]): Promise<(Counts | null)[]> }`, one entry per pull request, in their order, `Counts` being what `countReviewComments` returns. `createProjectData` takes two more options, `now = Date.now` and `maxConcurrentCommentReads = 10`. Each pull request of `/api/pull-requests` carries `reviewComments: Counts | null`.
 
-- [ ] **Step 1: Write the failing tests of the reader**: append to `test/review-comments.test.mjs`, and add `createReviewComments` to its import of `../review-comments.mjs` and `import { RateLimitError } from '../atlassian-fetch.mjs';`
+- [x] **Step 1: Write the failing tests of the reader**: append to `test/review-comments.test.mjs`, and add `createReviewComments` to its import of `../review-comments.mjs` and `import { RateLimitError } from '../atlassian-fetch.mjs';`
 
 ```js task2
 // A reader against a fake getJson: `answers` holds the pages of comments by
@@ -386,7 +386,7 @@ test('no more pull requests read at once than the limit', async () => {
 });
 ```
 
-- [ ] **Step 2: Write the failing tests of the build** in `test/project-data.test.mjs`
+- [x] **Step 2: Write the failing tests of the build** in `test/project-data.test.mjs`
 
 `fakeAtlassian` gets a parameter `comments = {}` (documented in its comment: the pages of comments by `"repository/id"`), and this branch before the one of `/commits`:
 
@@ -435,12 +435,12 @@ test('a comments read that fails leaves null and is no gap; a rate-limit pause i
 });
 ```
 
-- [ ] **Step 3: Run them and see them fail**
+- [x] **Step 3: Run them and see them fail**
 
 Run: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/review-comments.test.mjs test/project-data.test.mjs`
 Expected: `review-comments.test.mjs` FAILS to load (no export named `createReviewComments`); in `project-data.test.mjs` the two new tests fail (`reviewComments` undefined), the others pass.
 
-- [ ] **Step 4: Implement `createReviewComments`** in `review-comments.mjs`
+- [x] **Step 4: Implement `createReviewComments`** in `review-comments.mjs`
 
 The URL is the one of the first test, `next` followed until there is none; one limiter slot per pull request, for all its pages. For each pull request, with `repository = pr.destination.repository.name`:
 
@@ -452,15 +452,15 @@ The URL is the one of the first test, `next` followed until there is none; one l
 
 Once every read is in, each repository of the build forgets the ids that are not among its pull requests with comments, then the performance line of the third test is logged (repositories in first-seen order).
 
-- [ ] **Step 5: Wire it in `project-data.mjs`**
+- [x] **Step 5: Wire it in `project-data.mjs`**
 
 `createReviewComments({ getJson: bitbucketJson, workspace, log, now, maxConcurrent: maxConcurrentCommentReads })` once, after `bitbucketJson`. In `fetchPullRequestsWithIssues`, `readReviewComments(selectionKey, allPullRequests)` joins the `Promise.all` of the commit counts and the issues, and its results are spread on `addCommitCounts`'s copies, by index: `{ ...pr, reviewComments: reviewComments[i] }`. Export nothing more. Update the header comment, the JSDoc of the two options and of `buildSelectionData` (the comments read again when `comment_count` or `updated_on` moved, or after an hour).
 
-- [ ] **Step 6: Run them and see them pass**
+- [x] **Step 6: Run them and see them pass**
 
 Run: the command of Step 3. Expected: 19 tests pass in `review-comments.test.mjs`; every test of `project-data.test.mjs` passes, two more than before.
 
-- [ ] **Step 7: The records of the reading**
+- [x] **Step 7: The records of the reading**
 
 `PRD.md`, four edits:
 - §7.1, Express Server, API integration: after `shared with the fixtures;` insert ` the review comments in review-comments.mjs;`
@@ -473,7 +473,7 @@ Run: the command of Step 3. Expected: 19 tests pass in `review-comments.test.mjs
 - the `limiter.mjs` line: `commit counts,` becomes `commit counts, review comments,`
 - "Debug performance": `one per build for its commit counts)` becomes `one per build for its commit counts, one for its review comments)`
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add review-comments.mjs project-data.mjs limiter.mjs PRD.md CLAUDE.md test/review-comments.test.mjs test/project-data.test.mjs

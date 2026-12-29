@@ -49,11 +49,12 @@ const version = name => ({ id: name, name });
  * `fields` is the answer of `/rest/api/3/field` (the sprint field by default),
  * and the grouped `sprint in (…)` search gives each issue that field, listing
  * every sprint of `sprintIssues` holding it.
+ * `comments` holds the review comments by "repository/id", one page each.
  * `intercept(url)` runs first: a Response it returns replaces the answer.
  */
 const sprintFieldId = 'customfield_10020';
 const sprintFieldDefinition = { id: sprintFieldId, name: 'Sprint', custom: true, schema: { type: 'array', items: 'json', custom: 'com.pyxis.greenhopper.jira:gh-sprint', customId: 10020 } };
-function fakeAtlassian({ pullRequests = {}, commits = () => 0, issues = [], parents = [], boards = {}, sprints = {}, sprintIssues = {}, inReview = [], fields = [sprintFieldDefinition], intercept = () => undefined } = {}) {
+function fakeAtlassian({ pullRequests = {}, commits = () => 0, issues = [], parents = [], boards = {}, sprints = {}, sprintIssues = {}, inReview = [], comments = {}, fields = [sprintFieldDefinition], intercept = () => undefined } = {}) {
     const requests = [];
     const json = body => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     const keysOf = list => list.split(',').map(key => key.trim());
@@ -79,6 +80,9 @@ function fakeAtlassian({ pullRequests = {}, commits = () => 0, issues = [], pare
             const body = { values: pages[page - 1] ?? [] };
             if (page < pages.length) body.next = `${url}&page=${page + 1}`;
             return json(body);
+        }
+        if ((match = pathname.match(/^\/2\.0\/repositories\/ws\/([^/]+)\/pullrequests\/(\d+)\/comments$/))) {
+            return json({ values: comments[`${match[1]}/${match[2]}`] ?? [] });
         }
         if ((match = pathname.match(/^\/2\.0\/repositories\/ws\/([^/]+)\/commits$/))) {
             const count = commits(match[1], searchParams.get('include'), searchParams.get('exclude'));
@@ -1149,4 +1153,39 @@ test('§10 figures, PR 2: one tab showing everything tracked lists 7 pages; a se
     } finally {
         mock.timers.reset();
     }
+});
+
+test('each pull request carries the counts of its review comments, on a copy, and the hash follows them (#168)', async () => {
+    const remark = (id, raw) => ({ id, content: { raw } });
+    const comments = { 'repo-a/1': [remark(1, '[🔵 Suggestion] x'), remark(2, 'ok')] };
+    const reviewed = { ...pullRequest(1), comment_count: 2, updated_on: '2026-12-29T08:00:00Z' }, plain = pullRequest(2);
+    let time = 0;
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[reviewed, plain]] }, comments, commits: () => 1 }), { now: () => time });
+    const entry = [reviewed, plain];
+    const entries = { repository: async () => entry, boards: async () => [] };
+    const oneRepository = { ...project, repositories: ['repo-a'] };
+    const first = await buildSelectionData('P', oneRepository, entries);
+    assert.deepEqual(first.pullRequests.map(pr => [pr.id, pr.commitsAhead, pr.reviewComments]), [
+        [1, 1, { levels: [{ level: 'Suggestion', circle: '🔵', count: 1 }], other: 1 }],
+        [2, 1, { levels: [], other: 0 }]
+    ]);
+    assert.ok(entry.every(pr => !('reviewComments' in pr))); // the entry is shared: never written on
+    const [request, ...others] = requests.filter(({ url }) => url.includes('/comments?'));
+    assert.equal(others.length, 0);
+    assert.equal(request.options.headers.Authorization, `Basic ${bbAuth}`);
+    assert.ok(logs.performance.includes('Review comments for selection P - repo-a: 1 fetched, 0 shared, 0 kept'));
+    assert.equal((await buildSelectionData('P', oneRepository, entries)).dataHash, first.dataHash);
+    comments['repo-a/1'].pop();
+    time = 60 * 60 * 1000;
+    assert.notEqual((await buildSelectionData('P', oneRepository, entries)).dataHash, first.dataHash);
+});
+
+test('a comments read that fails leaves null and is no gap; a rate-limit pause in one ends the build (#168)', async () => {
+    let failure = () => new Response('', { status: 500 });
+    const reviewed = { ...pullRequest(1), comment_count: 1, updated_on: 'u1' };
+    const { buildSelectionData } = setUp(fakeAtlassian({ pullRequests: { 'repo-a': [[reviewed]] }, intercept: url => (url.includes('/comments?') ? failure() : undefined) }));
+    const data = await buildSelectionData('P', { ...project, repositories: ['repo-a'] });
+    assert.deepEqual([data.pullRequests[0].reviewComments, data.incomplete], [null, []]);
+    failure = () => { throw new RateLimitError(); };
+    await assert.rejects(buildSelectionData('P', { ...project, repositories: ['repo-a'] }), RateLimitError);
 });

@@ -394,7 +394,7 @@ The application integrates with a Jira workflow where:
 **Components:**
 1. **Express Server** (index.mjs)
    - API endpoint routing
-   - Bitbucket/Jira API integration (the fetchers in project-data.mjs, the pure post-processing in project-assembly.mjs, shared with the fixtures; the SYNC computation in sync-statuses.mjs, the conflict rule in conflicts.mjs)
+   - Bitbucket/Jira API integration (the fetchers in project-data.mjs, the pure post-processing in project-assembly.mjs, shared with the fixtures; the review comments in review-comments.mjs; the SYNC computation in sync-statuses.mjs, the conflict rule in conflicts.mjs)
    - Every Atlassian request through one wrapper (atlassian-fetch.mjs): a 429 from either API pauses all requests for 10 minutes
    - Server-side caching layer
    - Static file serving
@@ -460,7 +460,7 @@ The mappings (the Jira projects each repository's pull requests mention) grow by
 ```javascript
 {
   lastRefreshTime: "ISO-8601 timestamp",
-  pullRequests: [/* PR objects */],
+  pullRequests: [/* PR objects, with commitsAhead, commitsBehind and reviewComments: { levels: [{ level, circle, count }], other }, or null when the comments could not be read */],
   jiraIssuesMap: {/* "repository/PR ID" -> Issue Keys (ids are numbered per repository) */},
   jiraIssuesDetails: [/* Full issue objects, the parents fetched appended */],
   jiraSiteName: "string",
@@ -485,11 +485,12 @@ The mappings (the Jira projects each repository's pull requests mention) grow by
 - Everything else is in memory and lost on restart
 
 **Shared Builds:**
-- Concurrent requests for an entry being built (selection data, a repository's open pull requests, a Jira project's boards, SYNC statuses) share the build in flight; a failure is not cached; a commit count being fetched is awaited by the other builds that need it, never fetched twice
+- Concurrent requests for an entry being built (selection data, a repository's open pull requests, a Jira project's boards, SYNC statuses) share the build in flight; a failure is not cached; a commit count or a pull request's comments being fetched are awaited by the other builds that need them, never fetched twice
 
 **Hash-Based Change Detection:**
-- Compute MD5 hash of PR (with their commit counts) + Jira data; the page re-renders only when it changes
+- Compute MD5 hash of PR (with their commit counts and review comment counts) + Jira data; the page re-renders only when it changes
 - The commit counts of a pull request are fetched only when its source or destination commit moves (remembered per repository from the last build that showed the pull request), at most 10 requests at once
+- The comments of a pull request are read only when its comment_count or updated_on moves, or when the last read is an hour old (resolving a thread may move neither); none for a pull request without comments; at most 10 pull requests at once. Only the counts are remembered, per destination repository; a failed read is sent again at the next build, a refused one (400, 403, 404) like a read that answered, the counts known kept meanwhile if neither field moved
 - Prevents Bitbucket API rate limiting (HTTP 429)
 
 **Rate-Limit Pause:**
