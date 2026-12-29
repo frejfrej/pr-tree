@@ -23,7 +23,7 @@
 
 ## Review Focus
 
-- A fork's pull request from its own `master` to `master`, the commonest kind: the root branch and every other pull request on it stay in the tree, and nothing recurses. Test in Task 2.
+- A fork's pull request from its own `master` to `master`, the commonest kind: the root branch and every other pull request on it stay in the tree, and nothing recurses. Test in Task 2, with a branch loop named like the fork's branch too.
 - A branch of the repository with the same name as the deleted fork's branch: what targets it is not stacked on the fork's pull request. Test in Task 2.
 - Such a pull request the most recent of its root branch: the header's link and collapse key are the destination's. Test in Task 2.
 - `repository` null with a commit, and `commit` null with a repository. Tests in Tasks 1 and 2.
@@ -46,18 +46,18 @@
 
 ## Decisions
 
-Each is the recommendation; all wait for the plan review. **Open** marks those that change what someone sees.
+All ruled by the plan review (2026-12-29, unattended): each as recommended, 7 with one addition; the lasting ones are the spec's rulings 20 to 22. **Open** marked those that change what someone sees. 9 stays the owner's.
 
-1. **Where the row goes (open).** In its destination repository's block, for a null source only. Alternative: group every pull request by destination, which is #127's first step; taken alone it would put a live fork's `master` in the destination's stacks and hide pull requests (Decision 9), so it belongs with the rest of #127. `treeRepository` is the one place #127 will change.
-2. **A deleted fork's branch carries no stack (open).** It is no branch of the destination repository, whatever its name. Without this, the row shows but a fork's `master` → `master` removes the root branch `master` with everything under it.
-3. **Commit counts:** no request, both counts null, so no badge. The pull request is left out of the performance line's tally, and never retried, since nothing was tried. Alternative: count in the destination by commit hash; that is #127's, and here the hash is null too.
-4. **SYNC (open):** no status, and no badge at all, before a load as after. Today's `!` would read as a failure. It stays under the "Not checked" filter, which means exactly that.
-5. **The branch actions (open):** the branch name stays copyable (`b`), the only trace of the branch on the row; the fetch command goes, since `git fetch origin <branch>` would fail, or fetch the destination's own branch of that name. `c` then does nothing, as for a name no quoting carries.
-6. **`commit` null alone** (a live repository) keeps today's behaviour: counted by branch names at each build, `!` as its badge. Not reported by Bitbucket; the tests pin that it breaks nothing.
-7. **Nothing on the row says why it has fewer parts (open).** A "from fork" marker is #127's.
-8. **The fixture:** `products.web.common` #612 becomes the case, `main` → `main`. It is the most recent on its root branch and every other pull request of that repository is on `main`, so each trap above shows. Converting one keeps the volumes. The OSLC selection shows it (SECOLLAB does not hold this repository); its SYNC statuses go from 24 to 23.
-9. **Not in this PR:** a *live* fork named like its repository, pull request from `master` to `master`, hides every pull request on that `master` today (checked: 0 rows of 3). It is worse than what #127 describes, which calls itself low priority. Recommended: the owner adds it to #127.
-10. **One PR,** three tasks in sequence, no split. Build method recommended: native.
+1. **Where the row goes (open; ruled, 20).** In its destination repository's block, for a null source only. Alternative: group every pull request by destination, which is #127's first step; taken alone it would put a live fork's `master` in the destination's stacks and hide pull requests (Decision 9), so it belongs with the rest of #127. `treeRepository` is the one place #127 will change.
+2. **A deleted fork's branch carries no stack (open; ruled, 20).** It is no branch of the destination repository, whatever its name. Without this, the row shows but a fork's `master` → `master` removes the root branch `master` with everything under it.
+3. **Commit counts (ruled):** no request, both counts null, so no badge. The pull request is left out of the performance line's tally, and never retried, since nothing was tried. Alternative: count in the destination by commit hash; that is #127's, and here the hash is null too.
+4. **SYNC (open; ruled, 21):** no status, and no badge at all, before a load as after. Today's `!` would read as a failure. It stays under the "Not checked" filter, which means exactly that.
+5. **The branch actions (open; ruled, 21):** the branch name stays copyable (`b`), the only trace of the branch on the row; the fetch command goes, since `git fetch origin <branch>` would fail, or fetch the destination's own branch of that name. `c` then does nothing, as for a name no quoting carries.
+6. **`commit` null alone (ruled)** (a live repository) keeps today's behaviour: counted by branch names at each build, `!` as its badge. Not reported by Bitbucket; the tests pin that it breaks nothing.
+7. **Nothing on the row says why it has fewer parts (open; ruled, 22).** A "from fork" marker is #127's. The help says it, in one line (Task 3).
+8. **The fixture (ruled):** `products.web.common` #612 becomes the case, `main` → `main`. It is the most recent on its root branch and every other pull request of that repository is on `main`, so each trap above shows. Converting one keeps the volumes. The OSLC selection shows it (SECOLLAB does not hold this repository); its SYNC statuses go from 24 to 23.
+9. **Not in this PR (the owner's):** a *live* fork named like its repository, pull request from `master` to `master`, hides every pull request on that `master` today (checked: 0 rows of 3). It is worse than what #127 describes, which calls itself low priority. Recommended: the owner adds it to #127.
+10. **One PR (ruled),** three tasks in sequence, no split. Build method: native, since each task consumes the one before and none is large.
 
 ---
 
@@ -121,7 +121,7 @@ test('a pull request from a deleted fork (null source repository) gets no status
 ### Task 2: The row under its destination
 
 **Files:**
-- Modify: `public/app-render.js`; `public/pull-request-key.mjs` (the JSDoc of `rootBranchKey`)
+- Modify: `public/app-render.js`; `public/pull-request-key.mjs` (the JSDoc of `rootBranchKey`); `public/pull-request-status.js` (the JSDoc of `syncKey`)
 - Test: `test/app-render.test.mjs`, `test/app-filter.test.mjs`
 
 **Interfaces:**
@@ -130,7 +130,7 @@ test('a pull request from a deleted fork (null source repository) gets no status
   - `treeRepository(pullRequest) -> object`: the source repository, or the destination one without a source repository. Read by `pullRequestsByRepository`, the root branch key and `getBranchUrl`.
   - `stackBranch(pullRequest) -> string | null`: the source branch name, or null without a source repository. Read, instead of `source.branch.name`, by `findRootBranches`, `pullRequestsInTree`, `calculateTotalPullRequests`, `calculateDescendants` and the children of `renderPullRequest`.
 
-- [ ] **Step 1: The failing tests.** In `test/app-render.test.mjs`, the `pullRequest` helper gives the destination the same repository object as the source (its links included). Then, after the test "the row shows the shortcuts of the setup…":
+- [ ] **Step 1: The failing tests.** In `test/app-render.test.mjs`, the `pullRequest` helper gives the destination the same repository object as the source (its links included), and `pullRequestsInTree` joins the import from app-render.js. Then, after the test "the row shows the shortcuts of the setup…":
 
 ```js
 // A deleted fork, as Bitbucket answers it: the branch name alone is left of the source (#173)
@@ -165,6 +165,10 @@ test('nothing is stacked on the branch of a deleted fork: the repository\'s own 
     assert.equal(count(html, '<div class="children">'), 0);
     const related = treeRelatedPullRequests([fork, other], { 'repo-one/5': ['PROJ-1'], 'repo-one/6': ['PROJ-1'] });
     assert.deepEqual(related.get('PROJ-1').map(({ key }) => key), ['repo-one/5', 'repo-one/6']);
+    // A branch loop the fork's branch is named like stays out of the tree, as without the fork
+    const loop = [other, pullRequest(7, { source: 'feat-x', destination: 'feat-y' })];
+    assert.deepEqual(pullRequestsInTree([fork, ...loop]).map(({ id }) => id), [5]);
+    assert.deepEqual(Object.keys(pullRequestClasses(renderRepositories([fork, ...loop], {}, [], 'site'))), ['repo-one/5']);
 });
 
 test('the row of a deleted fork has no commit count, no SYNC badge, no command and no Sourcetree link: its branch name to copy (#173)', () => {
@@ -198,14 +202,14 @@ test('a pull request from a deleted fork has no SYNC status: "Not checked" keeps
 ```
 
 - [ ] **Step 2:** `node --test test/app-render.test.mjs test/app-filter.test.mjs`. Expected: the three app-render tests fail, the app-filter one passes.
-- [ ] **Step 3: Implement** the two functions of Interfaces and their readers. In `renderPullRequest`: the `.conflicts-counter` element only with a source repository (`applySyncStatuses` and the load's spinner walk the counters there are); `branchActions` takes the source repository instead of its full name, and draws the branch name's button alone without one. The module's header says where such a row goes and that nothing stacks on it; the JSDoc of `findRootBranches` and of `rootBranchKey` (pull-request-key.mjs: "the source repository of its pull requests, or the destination one when a deleted fork left none") follow.
+- [ ] **Step 3: Implement** the two functions of Interfaces and their readers. In `renderPullRequest`: the `.conflicts-counter` element only with a source repository (`applySyncStatuses` and the load's spinner walk the counters there are); `branchActions` takes the source repository instead of its full name, and draws the branch name's button alone without one. The module's header says where such a row goes and that nothing stacks on it; the JSDoc of `findRootBranches` and of `rootBranchKey` (pull-request-key.mjs: "the source repository of its pull requests, or the destination one when a deleted fork left none") follow, and so does the one of `syncKey` (pull-request-status.js: a key no response holds is the `!` badge, or no badge at all for a deleted fork's pull request, whose row has no counter).
 - [ ] **Step 4:** the same command: all pass.
 - [ ] **Step 5: Commit** `fix: a pull request from a deleted fork is shown under its destination repository (#173)`.
 
 ### Task 3: The fixture, the documents, the browser
 
 **Files:**
-- Modify: `fixtures/generate.mjs`; `CLAUDE.md` (pitfall 11), `PRD.md` (F2.2), `docs/superpowers/specs/2026-12-29-user-setup-design.md` ("For the release")
+- Modify: `fixtures/generate.mjs`; `CLAUDE.md` (pitfall 11), `PRD.md` (F2.2), `README.md` (the features, which the help shows), `docs/superpowers/specs/2026-12-29-user-setup-design.md` ("For the release")
 - Test: `test/fixtures.test.mjs`, `test/app-render.test.mjs`
 
 - [ ] **Step 1: The failing tests.** In `test/fixtures.test.mjs`:
@@ -220,11 +224,11 @@ test('one pull request comes from a deleted fork, as Bitbucket answers it: the b
 });
 ```
 
-  The existing tests that read `source.repository.name` read the destination's (`countByRepository`, "a repository shared by two projects…"); "sync statuses cover every pull request" becomes "…with a source repository" and compares with the pull requests that have one; the fixture source's OSLC statuses are 23. In `test/app-render.test.mjs`, the test over the fixture selections counts the repositories and the children by `destination.repository.name`, a pull request without a source repository having no children.
+  The existing tests that read `source.repository.name` read the destination's (`countByRepository`, "a repository shared by two projects…"); "sync statuses cover every pull request" becomes "…with a source repository" and compares with the pull requests that have one; the fixture source's OSLC statuses are 23. In "fixtures: OSLC has its own branch-only and stacked shares…", the parent looked up has a source repository (`pr.source.repository && …`): #612, `main` to `main`, would otherwise be its own parent and pass the test alone. In `test/app-render.test.mjs`, the test over the fixture selections counts the repositories and the children by `destination.repository.name`, a pull request without a source repository having no children.
 - [ ] **Step 2:** `node --test test/fixtures.test.mjs test/app-render.test.mjs`. Expected: the new test fails (no such pull request) and so does the count of 23.
 - [ ] **Step 3: Implement.** In `fixtures/generate.mjs`, a constant beside `deepChain`, `deletedFork = { repository: 'products.web.common', id: 612 }`, and at the end of `generateRepository`, after every random draw, that pull request, when there is one, gets `source: { branch: { name: <its destination branch> }, commit: null, repository: null }` and null commit counts. The constant's comment says the case was never seen on the real projects.
 - [ ] **Step 4:** the same command, then `node --test test/server.test.mjs`: all pass.
-- [ ] **Step 5: The documents.** CLAUDE.md, pitfall 11, one sentence at its end: "A pull request from a deleted fork has a null `source.repository` (and `source.commit`): it goes under its destination repository, nothing stacks on its branch, and it has no commit counts, SYNC status nor command (#173); read a source repository with that in mind." PRD.md, F2.2: "…; a pull request whose fork was deleted is shown under its destination repository, without commit counts, SYNC status, fetch command nor Sourcetree link". The spec's "For the release", under a line "For PR 1a:": "* A pull request whose fork was deleted no longer makes its whole selection fail: it is shown under its destination repository, without commit counts, SYNC status, command nor Sourcetree link (#173)".
+- [ ] **Step 5: The documents.** CLAUDE.md, pitfall 11, one sentence at its end: "A pull request from a deleted fork has a null `source.repository` (and `source.commit`): it goes under its destination repository, nothing stacks on its branch, and it has no commit counts, SYNC status nor command (#173); read a source repository with that in mind." PRD.md, F2.2: "…; a pull request whose fork was deleted is shown under its destination repository, without commit counts, SYNC status, fetch command nor Sourcetree link". README.md, after the feature line "With Sourcetree chosen in the admin page's…", one line: "* A pull request whose fork was deleted is shown under its destination repository, with its branch name to copy only: no commit counts, SYNC status, command nor Sourcetree link. The "Not checked" SYNC filter finds it" (plain quotes; not the changelog). The spec's "For the release", under a line "For PR 1a:": "* A pull request whose fork was deleted no longer makes its whole selection fail: it is shown under its destination repository, without commit counts, SYNC status, command nor Sourcetree link (#173)".
 - [ ] **Step 6: The browser.** Start a fresh `PORT=3101 node index.mjs --fixtures`, then for `light` and `dark` run `node .superpowers/sdd/2026-12-29-null-source-repository/browser-check.mjs http://localhost:3101 <theme> <screenshot folder>`: 15 passed, 0 failed in each. It checks, on `products.web.common` alone: five rows under `main`, #612 first with only the copy-branch icon; `b` copies `main`, `c` does nothing; the `main` link; no badge on #612 after a SYNC load, one on each of the four others; the three SYNC filters; the Sourcetree setup; no console error. Look at the screenshots, stop the server by its pid.
 - [ ] **Step 7: Commit** `test: a fixture pull request from a deleted fork, and the documents (#173)`. Then `npm test`, whole.
 
@@ -232,4 +236,6 @@ test('one pull request comes from a deleted fork, as Bitbucket answers it: the b
 
 - 2026-12-29: plan written and rehearsed, its three tasks in a throwaway clone, corrections applied here; nothing built. On the last throwaway commit: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped (baseline 633, 631, 0, 2); browser script 15/15 in each theme. The record is in `.superpowers/sdd/2026-12-29-null-source-repository/progress.md`.
 
-**Remains:** the plan review and its rulings on the Decisions, then the three tasks.
+- 2026-12-29: plan reviewed: 4 findings, minor, applied (the branch loop asserted, since no test noticed `pullRequestsInTree` reading the raw branch name; a fixture test #612 would have passed alone; a line in the help; the JSDoc of `syncKey`), and the Decisions ruled. The changes rehearsed on top of the three tasks: the same figures.
+
+**Remains:** the three tasks.

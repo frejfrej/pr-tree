@@ -326,6 +326,12 @@ Taken by the plan review of PR 1, unattended (2026-12-29):
 18. A tracked name the catalogue lacks counts as an unsaved change of Tracked, as today, so a Setup Save then stays on the page. Cost if wrong: one more click until Tracked is saved.
 19. A pull request whose source repository is null (a deleted fork, §5.4) is an issue of its own, #173, before PR 2: it breaks the whole selection already in 4.1.0. Cost if wrong: one more small PR.
 
+Taken by the plan review of PR 1a, unattended (2026-12-29):
+
+20. A pull request from a deleted fork goes in its destination repository's block, and nothing stacks on its branch, whatever its name; a live fork's stays where it is today (#127). Cost if wrong: two small functions of app-render.js.
+21. Its row has no SYNC badge at all (the "Not checked" filter finds it), and keeps the button copying the branch name, without the fetch command. Cost if wrong: one badge, one button.
+22. Nothing on the row says why it has fewer parts; one line of the help does. A "from fork" marker is #127's. Cost if wrong: someone wonders until they open the help; one marker.
+
 ## For the release
 
 The changelog entry's text for PR 1, until the owner releases:
@@ -343,3 +349,4 @@ The changelog entry's text for PR 1, until the owner releases:
 - 2026-12-29 PR 1 (#171): Simplified (1e07053), then PR reviewed: 3 findings, minor, and 1 more by the scoped re-review, all fixed (6569294 and this line's commit); no new ruling. 633 tests, 631 pass, 0 fail, 2 skipped; browser 46/46 in each theme.
 - 2026-12-29 PR 1 (#171): Security reviewed: no finding, no new ruling; 633 tests, 631 pass, 0 fail, 2 skipped. It waits for the owner's merge; #173 comes next, stacked on it, then PR 2.
 - 2026-12-29 PR 1a (#173): Plan written, `docs/superpowers/plans/2026-12-29-null-source-repository.md`, rehearsed in a throwaway clone (640 tests, 638 pass, 0 fail, 2 skipped; baseline 633, 631, 0, 2). Its Decisions wait for the plan review.
+- 2026-12-29 PR 1a (#173): Plan reviewed: 4 findings (0 critical, 0 important, 4 minor), applied and rehearsed (640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme); its Decisions ruled (rulings 20 to 22), but for the live fork `master` to `master`, the owner's (#127).
