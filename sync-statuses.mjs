@@ -227,7 +227,8 @@ export function createSyncStatuses({ fetch, workspace, bbAuth, log, syncCache, t
      * each result is read from the cache first, computed otherwise (at most
      * maxConcurrent at once), and only a complete or over-limit result is stored; a pull
      * request without commit hashes on both sides gets no entry (the
-     * frontend flags it as invalid). The cache is saved once at the end.
+     * frontend flags it as invalid), nor does one without a source repository
+     * (a deleted fork, #173). The cache is saved once at the end.
      * Repeated Bitbucket failures stop the load (createLoad): the checks the
      * stop ends report its reason, `stopped` too; `computed` counts the checks
      * started, not the ones that ended before their first request.
@@ -240,6 +241,7 @@ export function createSyncStatuses({ fetch, workspace, bbAuth, log, syncCache, t
         let computed = 0;
         const load = createLoad();
         await Promise.all(pullRequests.map(async (pullRequest) => {
+            if (!pullRequest.source.repository) return; // nowhere to compare in
             const repoName = pullRequest.source.repository.name;
             const spec = `${pullRequest.destination.commit?.hash}..${pullRequest.source.commit?.hash}`;
             if (spec.includes('undefined')) {

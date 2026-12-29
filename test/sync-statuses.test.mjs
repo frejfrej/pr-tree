@@ -445,6 +445,21 @@ test('a pull request without commit hashes on a side gets no status', async () =
     assert.deepEqual(requests, []);
 });
 
+test('a pull request from a deleted fork (null source repository) gets no status and sends nothing; the others are computed (#173)', async () => {
+    const { computeSyncStatuses, requests, logs } = setUp(fakeBitbucket());
+    const withSource = source => ({ ...pullRequest(), source });
+    const pullRequests = [
+        withSource({ commit: null, repository: null }),
+        withSource({ commit: { hash: source }, repository: null }),
+        withSource({ commit: null, repository: { name: repo } }),
+        pullRequest()
+    ];
+    assert.deepEqual(await computeSyncStatuses('PROJ', pullRequests), { [key]: { conflicts: false } });
+    assert.deepEqual(requests.map(request => request.url), [diffstatUrl(source, dest)]);
+    assert.equal(logs.performance.at(-1), 'Sync statuses of PROJ - 1 pull requests, 1 computed, 0 not checked, 0 partly checked');
+    assert.deepEqual(logs.error, []);
+});
+
 test('at most four computations run at once', async () => {
     let release;
     const released = new Promise(resolve => { release = resolve; });

@@ -501,7 +501,8 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     // midway (a rate-limit pause) keeps the counts it got for the next one. Once
     // every count is in, each repository of the build's pull requests gets its
     // known counts replaced by this build's, a failed count (null) left out so it
-    // is retried, so a merged pull request's counts go.
+    // is retried, so a merged pull request's counts go. Without a source
+    // repository (a deleted fork, #173) there is nothing to count in: both null.
     async function addCommitCounts(selectionKey, pullRequests) {
         const countCommits = (repoName, include, exclude) => commitsLimiter(() => fetchCommitsDiff(repoName, include, exclude));
         // Per destination repository, in first-seen order: the counts to keep, and the tally logged
@@ -513,6 +514,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
                 tally.set(repository, { fetched: 0, shared: 0, kept: 0 });
                 noted.set(repository, new Map());
             }
+            if (!pr.source.repository) return { ...pr, commitsAhead: null, commitsBehind: null };
             const repoName = pr.source.repository.name;
             const destinationHash = pr.destination.commit?.hash, sourceHash = pr.source.commit?.hash;
             const key = destinationHash && sourceHash ? `${repoName}/${destinationHash}..${sourceHash}` : null;

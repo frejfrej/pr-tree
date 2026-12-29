@@ -69,7 +69,7 @@ All ruled by the plan review (2026-12-29, unattended): each as recommended, 7 wi
 
 **Interfaces:** Produces: in the `/api/pull-requests` answer, such a pull request has `commitsAhead: null, commitsBehind: null`; in `/api/sync-statuses`, it has no entry.
 
-- [ ] **Step 1: The failing tests.** In `test/project-data.test.mjs`, after the test "a failed count is fetched again at the next build…":
+- [x] **Step 1: The failing tests.** In `test/project-data.test.mjs`, after the test "a failed count is fetched again at the next build…":
 
 ```js
 test('a pull request from a deleted fork (null source repository) has no commit count and sends no request, at any build; the others keep theirs (#173)', async () => {
@@ -113,10 +113,10 @@ test('a pull request from a deleted fork (null source repository) gets no status
 });
 ```
 
-- [ ] **Step 2:** `node --test test/project-data.test.mjs test/sync-statuses.test.mjs`. Expected: the two new tests fail with "Cannot read properties of null (reading 'name')".
-- [ ] **Step 3: Implement.** In `addCommitCounts`, once the repository has its `tally` and `noted` entries (so its known counts are still replaced): without `pr.source.repository`, return the copy with both counts null. In `computeSyncStatuses`, without `pullRequest.source.repository`, return before the key is built. One sentence in each function's comment says so ("a deleted fork, #173").
-- [ ] **Step 4:** the same command: all pass.
-- [ ] **Step 5: Commit** `fix: a pull request from a deleted fork no longer breaks the selection nor the SYNC load (#173)`.
+- [x] **Step 2:** `node --test test/project-data.test.mjs test/sync-statuses.test.mjs`. Expected: the two new tests fail with "Cannot read properties of null (reading 'name')".
+- [x] **Step 3: Implement.** In `addCommitCounts`, once the repository has its `tally` and `noted` entries (so its known counts are still replaced): without `pr.source.repository`, return the copy with both counts null. In `computeSyncStatuses`, without `pullRequest.source.repository`, return before the key is built. One sentence in each function's comment says so ("a deleted fork, #173").
+- [x] **Step 4:** the same command: all pass.
+- [x] **Step 5: Commit** `fix: a pull request from a deleted fork no longer breaks the selection nor the SYNC load (#173)`.
 
 ### Task 2: The row under its destination
 
