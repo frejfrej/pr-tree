@@ -1,6 +1,6 @@
 /**
  * The admin page (the owner's mockup, 2026-12-05: 1A, 2A, 3A, 6A): its two
- * tabs, "Tracked" and "Your setup", and all of the Tracked one (#171): the
+ * tabs, "Your setup" and "Tracked", and all of the Tracked one (#171): the
  * catalogue, the tracked set's draft edited with the view's linked ticks, the
  * scans, Save, Export and Import. "Your setup" is admin-setup.js's; what both
  * use is admin-parts.js's. It draws the names as text (DOM nodes and
@@ -638,7 +638,7 @@ function discard() {
 
 // ------------------------------------------------------------------- tabs
 
-const tabNames = ['tracked', 'setup'];
+const tabNames = ['setup', 'tracked'];
 
 // The tab and its panel shown, the other hidden; only the selected tab is in the Tab order
 function showTab(name) {
@@ -655,7 +655,7 @@ function showTab(name) {
 // A tab the user chose: the URL follows without a history entry, so a reload keeps it
 function chooseTab(name) {
     showTab(name);
-    window.history.replaceState(window.history.state, '', name === 'setup' ? '#setup' : window.location.pathname + window.location.search);
+    window.history.replaceState(window.history.state, '', name === 'tracked' ? '#tracked' : window.location.pathname + window.location.search);
 }
 
 function startTabs() {

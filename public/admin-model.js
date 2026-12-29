@@ -256,8 +256,8 @@ export function applyScan(catalogue, scanned) {
     };
 }
 
-/** The tab a URL's hash names: `#setup` the setup's, anything else the tracked set's */
-export const tabOfHash = hash => (hash === '#setup' ? 'setup' : 'tracked');
+/** The tab a URL's hash names: `#tracked` the tracked set's, anything else the setup's, the first one */
+export const tabOfHash = hash => (hash === '#tracked' ? 'tracked' : 'setup');
 
 /** The tab a key on the tabs goes to: ← and → the other one; null with a modifier (Alt+← is the browser's Back) or for another key */
 export function tabForKey(event, current) {

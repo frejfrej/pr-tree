@@ -29,43 +29,10 @@
 </header>
 <main class="admin">
   <div class="admin-tabs" role="tablist" aria-label="Administration">
-    <button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="true" aria-controls="trackedPanel">Tracked</button>
-    <button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="false" aria-controls="setupPanel" tabindex="-1">Your setup</button>
+    <button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="true" aria-controls="setupPanel">Your setup</button>
+    <button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="false" aria-controls="trackedPanel" tabindex="-1">Tracked</button>
   </div>
-  <div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab">
-    <div class="admin-toolbar">
-      <input type="search" id="adminSearch" class="admin-search" placeholder="Search repositories and Jira projects..." aria-label="Search repositories and Jira projects" autocomplete="off" spellcheck="false">
-      <label class="admin-tracked-only"><input type="checkbox" id="trackedOnly"> Tracked only</label>
-      <span class="admin-catalogue"><span id="catalogueAge" class="admin-age">Reading the catalogue…</span> · <button type="button" id="catalogueRefresh" class="link-button"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</button> · <button type="button" id="exportButton" class="link-button"><i class="fas fa-file-export" aria-hidden="true"></i> Export</button> · <button type="button" id="importButton" class="link-button" disabled><i class="fas fa-file-import" aria-hidden="true"></i> Import</button><input type="file" id="importFile" accept=".json,application/json" aria-label="Import file" hidden></span>
-    </div>
-    <div class="admin-scan-bar">
-      <button type="button" id="recentScan" class="button admin-scan-button" hidden>Scan</button>
-      <div id="scanProgress" class="admin-scan-progress" hidden>
-        <span id="scanProgressText" role="status"></span>
-        <progress id="scanProgressBar" aria-label="Scan progress" max="1" value="0"></progress>
-        <button type="button" id="scanStop" class="link-button">Stop</button>
-      </div>
-    </div>
-    <div id="adminMessage" class="admin-message" role="status" hidden></div>
-    <div id="missingNote" class="admin-note" hidden></div>
-    <div class="admin-columns">
-      <section class="admin-column" aria-labelledby="repositoriesHeading">
-        <div class="admin-column-head"><h2 id="repositoriesHeading">Repositories</h2><span id="repositoriesCount" class="admin-count"></span></div>
-        <div id="repositoryGroups" class="admin-list"></div>
-      </section>
-      <section class="admin-column" aria-labelledby="jiraProjectsHeading">
-        <div class="admin-column-head"><h2 id="jiraProjectsHeading">Jira projects</h2><span id="jiraProjectsCount" class="admin-count"></span></div>
-        <div id="jiraProjectOptions" class="admin-list"></div>
-      </section>
-    </div>
-    <div class="admin-footer">
-      <span id="unsavedSummary" class="admin-unsaved" aria-live="polite">No unsaved change</span>
-      <span class="admin-footer-spacer"></span>
-      <button type="button" id="discardButton" class="button" disabled>Discard</button>
-      <button type="button" id="saveButton" class="button button-primary" disabled>Save</button>
-    </div>
-  </div>
-  <div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab" hidden>
+  <div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab">
     <div id="setupMessage" class="admin-message" role="status" hidden></div>
     <p class="admin-hint">Kept by this browser, for you only: the other people using this dashboard have their own.</p>
     <div id="setupForm" class="admin-setup">
@@ -96,6 +63,39 @@
       <span class="admin-footer-spacer"></span>
       <button type="button" id="setupDiscard" class="button" disabled>Discard</button>
       <button type="button" id="setupSave" class="button button-primary" disabled>Save</button>
+    </div>
+  </div>
+  <div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab" hidden>
+    <div class="admin-toolbar">
+      <input type="search" id="adminSearch" class="admin-search" placeholder="Search repositories and Jira projects..." aria-label="Search repositories and Jira projects" autocomplete="off" spellcheck="false">
+      <label class="admin-tracked-only"><input type="checkbox" id="trackedOnly"> Tracked only</label>
+      <span class="admin-catalogue"><span id="catalogueAge" class="admin-age">Reading the catalogue…</span> · <button type="button" id="catalogueRefresh" class="link-button"><i class="fas fa-sync-alt" aria-hidden="true"></i> Refresh</button> · <button type="button" id="exportButton" class="link-button"><i class="fas fa-file-export" aria-hidden="true"></i> Export</button> · <button type="button" id="importButton" class="link-button" disabled><i class="fas fa-file-import" aria-hidden="true"></i> Import</button><input type="file" id="importFile" accept=".json,application/json" aria-label="Import file" hidden></span>
+    </div>
+    <div class="admin-scan-bar">
+      <button type="button" id="recentScan" class="button admin-scan-button" hidden>Scan</button>
+      <div id="scanProgress" class="admin-scan-progress" hidden>
+        <span id="scanProgressText" role="status"></span>
+        <progress id="scanProgressBar" aria-label="Scan progress" max="1" value="0"></progress>
+        <button type="button" id="scanStop" class="link-button">Stop</button>
+      </div>
+    </div>
+    <div id="adminMessage" class="admin-message" role="status" hidden></div>
+    <div id="missingNote" class="admin-note" hidden></div>
+    <div class="admin-columns">
+      <section class="admin-column" aria-labelledby="repositoriesHeading">
+        <div class="admin-column-head"><h2 id="repositoriesHeading">Repositories</h2><span id="repositoriesCount" class="admin-count"></span></div>
+        <div id="repositoryGroups" class="admin-list"></div>
+      </section>
+      <section class="admin-column" aria-labelledby="jiraProjectsHeading">
+        <div class="admin-column-head"><h2 id="jiraProjectsHeading">Jira projects</h2><span id="jiraProjectsCount" class="admin-count"></span></div>
+        <div id="jiraProjectOptions" class="admin-list"></div>
+      </section>
+    </div>
+    <div class="admin-footer">
+      <span id="unsavedSummary" class="admin-unsaved" aria-live="polite">No unsaved change</span>
+      <span class="admin-footer-spacer"></span>
+      <button type="button" id="discardButton" class="button" disabled>Discard</button>
+      <button type="button" id="saveButton" class="button button-primary" disabled>Save</button>
     </div>
   </div>
 </main>

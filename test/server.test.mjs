@@ -265,12 +265,12 @@ test('the banner holds the selection panel in place of the project select: one b
     assert.doesNotMatch(source, /Select all/);
 });
 
-test('the admin page has two tabs, each named, tied to its panel, Tracked shown first (#171)', async () => {
+test('the admin page has two tabs, each named, tied to its panel, Your setup first and shown first (#171)', async () => {
     const html = withoutComments(await (await fetch(`${baseUrl}/admin.html`)).text());
     assert.match(html, /<title>Administration · Bitbucket Pull-Requests Tree<\/title>/);
     assert.match(html, /<h1 class="app-brand"><span class="app-name">Administration<\/span><\/h1>/);
-    assert.match(html, /<div class="admin-tabs" role="tablist" aria-label="Administration">\s*<button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="true" aria-controls="trackedPanel">Tracked<\/button>\s*<button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="false" aria-controls="setupPanel" tabindex="-1">Your setup<\/button>\s*<\/div>/);
-    assert.match(html, /<div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab">[\s\S]*id="adminSearch"[\s\S]*id="saveButton"[\s\S]*<div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab" hidden>/);
+    assert.match(html, /<div class="admin-tabs" role="tablist" aria-label="Administration">\s*<button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="true" aria-controls="setupPanel">Your setup<\/button>\s*<button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="false" aria-controls="trackedPanel" tabindex="-1">Tracked<\/button>\s*<\/div>/);
+    assert.match(html, /<div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab">[\s\S]*id="setupSave"[\s\S]*<div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab" hidden>[\s\S]*id="adminSearch"[\s\S]*id="saveButton"/);
     assert.match(html, /<div id="setupMessage" class="admin-message" role="status" hidden><\/div>\s*<p class="admin-hint">Kept by this browser, for you only: the other people using this dashboard have their own\.<\/p>\s*<div id="setupForm" class="admin-setup">\s*<fieldset class="admin-fieldset">\s*<legend>Git<\/legend>/);
     assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="cli"> Git command line <span class="admin-hint">\(copies the command that fetches, switches and pulls\)<\/span><\/label>/);
     assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="sourcetree"> Sourcetree <span class="admin-hint">\(shows the "Check out in Sourcetree" link\)<\/span><\/label>/);

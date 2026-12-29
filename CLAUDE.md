@@ -46,7 +46,7 @@ public/app-url.js      The filters and the selected row as URL parameters (pure)
 public/page-updated.js apiFetch, the one way to /api: a tab whose server serves another page reads no more answers; banner reload button
 public/page-build-header.mjs   The X-Page-Build header name, shared with page-build.mjs
 public/atlassian-pause.js      The Atlassian pause on the page: 503 of a selection load, pause end, banner indicator
-public/admin.html      The admin page: two tabs, Tracked (the catalogue, the tick lists, scans, Save) and Your setup
+public/admin.html      The admin page: two tabs, Your setup (first, the default) and Tracked (`#tracked`: the catalogue, the tick lists, scans, Save)
 public/admin.js        The tabs and the Tracked tab: state, drawing, scans, Save (back to the dashboard), Export and Import
 public/admin-setup.js  The Your setup tab: the Git tool, Claude, the prompt and the clones, its own Save
 public/admin-parts.js  What both tabs use: DOM helpers, the answer's JSON, the message region
@@ -81,7 +81,7 @@ PRD.md                 Product requirements (F1-F9 features, F4.x filters, NFRs)
 ## Workflows
 
 ### Setup
-`npm ci` (never `npm install`), copy `config.js.default` to `config.js` and fill it in (Bitbucket: the account e-mail and a scoped API token; Jira: the e-mail and an unscoped API token; app passwords are gone), `npm start` (`tracked.json` is written at the first start with nothing tracked: open the admin page, the gear icon, to choose the repositories and Jira projects), open http://localhost:3000.
+`npm ci` (never `npm install`), copy `config.js.default` to `config.js` and fill it in (Bitbucket: the account e-mail and a scoped API token; Jira: the e-mail and an unscoped API token; app passwords are gone), `npm start` (`tracked.json` is written at the first start with nothing tracked: open the admin page, the gear icon, Tracked tab, to choose the repositories and Jira projects), open http://localhost:3000.
 
 ### Without Atlassian access
 `npm run start:fixtures` (or `node index.mjs --fixtures`) serves the six tracked repositories and three Jira projects from generated data, no config.js needed, and reads and writes no tracked.json (the admin page works on a fixture catalogue, a Save held in memory); `--fixture-scale=3` multiplies the volumes, `--fixture-chain-depth=8` shortens the deepest stack (default 24). The SECOLLAB selection (`?repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN`) has the volumes and tree shape of the real project: use it for UI work and performance checks.
@@ -97,7 +97,7 @@ Bump `version` and `releaseDate` in package.json (the UI shows them through `/ap
 
 ## Common tasks
 
-**Add a repository or a Jira project**: the admin page (the gear icon of the banner): tick it, scan it if its mapping is unknown, Save.
+**Add a repository or a Jira project**: the admin page (the gear icon of the banner), Tracked tab: tick it, scan it if its mapping is unknown, Save.
 
 **Add a multi-select filter**:
 1. The data in the `/api/pull-requests` response: project-data.mjs, project-assembly.mjs, and the fixture generator
