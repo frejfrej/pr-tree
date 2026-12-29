@@ -10,7 +10,7 @@ import { RateLimitError } from '../atlassian-fetch.mjs';
 
 const comment = (id, raw, extra = {}) => ({ id, content: { raw }, ...extra });
 const reply = (id, parent, raw = 'a reply', extra = {}) => comment(id, raw, { parent: { id: parent }, ...extra });
-const resolution = { type: 'comment_resolution' };
+const resolution = { created_on: '2026-12-29T08:00:00Z' };
 
 test('countReviewComments: one entry per level present, in the display order, then the other comments, replies included', () => {
     assert.deepEqual(countReviewComments([
@@ -125,7 +125,7 @@ const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Pro
 test('the comments are asked of the destination repository, 100 a page, every page read before the threads are', async () => {
     const { read, urls } = setUp({ answers: { 'repo-a/1': [[reply(1, 3, '[🔴 Error] resolved on page 2'), comment(2, '[🔴 Error] x')], [comment(3, 'root', { resolution })]] } });
     assert.deepEqual(await read([listed(1, { source: 'a-fork', comments: 3 })]), [errors(1)]);
-    const url = 'https://api.bitbucket.org/2.0/repositories/ws/repo-a/pullrequests/1/comments?pagelen=100&fields=next,values.id,values.content.raw,values.deleted,values.pending,values.resolution.type,values.parent.id';
+    const url = 'https://api.bitbucket.org/2.0/repositories/ws/repo-a/pullrequests/1/comments?pagelen=100&fields=next,values.id,values.content.raw,values.deleted,values.pending,values.resolution.created_on,values.parent.id';
     assert.deepEqual(urls, [url, `${url}&page=2`]);
 });
 

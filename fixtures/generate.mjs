@@ -731,7 +731,7 @@ function addReviewComments(repoName, pullRequests) {
         const comments = Array.from({ length: pullRequest.comment_count }, (_, i) => {
             const tag = kind === 'discussed' ? '' : pickWeighted(random, tagged);
             const comment = { id: i + 1, content: { raw: `${tag}Consider another approach here.` } };
-            if (kind === 'resolved' || random() < 0.2) comment.resolution = { type: 'comment_resolution' };
+            if (kind === 'resolved' || random() < 0.2) comment.resolution = { created_on: pullRequest.updated_on };
             return comment;
         });
         pullRequest.reviewComments = countReviewComments(comments);

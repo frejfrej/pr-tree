@@ -1189,3 +1189,19 @@ test('a comments read that fails leaves null and is no gap; a rate-limit pause i
     failure = () => { throw new RateLimitError(); };
     await assert.rejects(buildSelectionData('P', { ...project, repositories: ['repo-a'] }), RateLimitError);
 });
+
+test('a build reads the comments of no more pull requests at once than maxConcurrentCommentReads (#168)', async () => {
+    const pullRequests = Array.from({ length: 8 }, (_, i) => ({ ...pullRequest(i + 1), comment_count: 1, updated_on: 'u1' }));
+    const atlassian = fakeAtlassian({ pullRequests: { 'repo-a': [pullRequests] } });
+    let inFlight = 0, most = 0;
+    const fetch = async (url, options) => {
+        if (!url.includes('/comments?')) return atlassian.fetch(url, options);
+        most = Math.max(most, ++inFlight);
+        await new Promise(resolve => setImmediate(resolve));
+        inFlight--;
+        return atlassian.fetch(url, options);
+    };
+    const { buildSelectionData, requests } = setUp({ ...atlassian, fetch }, { maxConcurrentCommentReads: 3 });
+    await buildSelectionData('P', { ...project, repositories: ['repo-a'] });
+    assert.deepEqual([urlsMatching(requests, /\/comments\?/).length, most], [8, 3]);
+});

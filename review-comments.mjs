@@ -18,7 +18,7 @@ import { createLimiter } from './limiter.mjs';
 import { pullRequestKey } from './public/pull-request-key.mjs';
 
 // The fields the count reads, and the link to the next page
-const commentFields = 'next,values.id,values.content.raw,values.deleted,values.pending,values.resolution.type,values.parent.id';
+const commentFields = 'next,values.id,values.content.raw,values.deleted,values.pending,values.resolution.created_on,values.parent.id';
 
 const levelOrder = ['Error', 'Warning', 'Info', 'Suggestion'];
 const shortcodeCircles = { red: '🔴', orange: '🟠', yellow: '🟡', green: '🟢', blue: '🔵', large_blue: '🔵' };

@@ -106,7 +106,7 @@ a glance, without opening each pull request.
 
 - **The request:** `GET /2.0/repositories/{workspace}/{repo}/pullrequests/{id}/comments`
   with `pagelen=100` and
-  `fields=next,values.id,values.content.raw,values.deleted,values.pending,values.resolution.type,values.parent.id`.
+  `fields=next,values.id,values.content.raw,values.deleted,values.pending,values.resolution.created_on,values.parent.id`.
   `{repo}` is the **destination** repository, where the pull request lives
   (the commit counts ask the source repository: don't copy that). The fetch
   follows `next` until the last page, through `atlassianFetch` and a limiter
