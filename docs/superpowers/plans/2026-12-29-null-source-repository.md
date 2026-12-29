@@ -245,7 +245,9 @@ test('one pull request comes from a deleted fork, as Bitbucket answers it: the b
 
 On 27f0fb1: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped (baseline 633, 631, 0, 2); browser script 15/15 in each theme, screenshots looked at.
 
-**Remains:** simplify, PR review, security review, the owner's merge (after #174).
+**Simplified** (2026-12-29): one cleanup, a local of `app-render.js` renamed `ownStackBranch` (it holds `stackBranch()`, null for a deleted fork), in the `refactor:` commit of this entry. After it: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped; browser script 15/15 in each theme.
+
+**Remains:** PR review, security review, the owner's merge (after #174).
 
 **Open minors (not planned):** none.
 

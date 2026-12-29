@@ -283,9 +283,9 @@ export function findRootBranches(pullRequests) {
 export function calculateTotalPullRequests(pullRequests, byDestination) {
     let total = pullRequests.length;
     for (const pullRequest of pullRequests) {
-        const sourceBranch = stackBranch(pullRequest);
-        if (byDestination.has(sourceBranch)) {
-            total += calculateTotalPullRequests(byDestination.get(sourceBranch), byDestination);
+        const ownStackBranch = stackBranch(pullRequest);
+        if (byDestination.has(ownStackBranch)) {
+            total += calculateTotalPullRequests(byDestination.get(ownStackBranch), byDestination);
         }
     }
     return total;
@@ -349,9 +349,9 @@ function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDe
 /** How many pull requests are stacked, at any depth, on the given one */
 export function calculateDescendants(pullRequest, byDestination) {
     let count = 0;
-    const sourceBranch = stackBranch(pullRequest);
-    if (byDestination.has(sourceBranch)) {
-        const children = byDestination.get(sourceBranch);
+    const ownStackBranch = stackBranch(pullRequest);
+    if (byDestination.has(ownStackBranch)) {
+        const children = byDestination.get(ownStackBranch);
         count += children.length;
         for (const child of children) {
             count += calculateDescendants(child, byDestination);
@@ -421,8 +421,8 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
         }
     }
 
-    const sourceBranch = stackBranch(pullRequest);
-    const hasChildren = byDestination.has(sourceBranch);
+    const ownStackBranch = stackBranch(pullRequest);
+    const hasChildren = byDestination.has(ownStackBranch);
     const descendantCount = calculateDescendants(pullRequest, byDestination);
     const isRootPullRequest = level === 1;
 
@@ -494,7 +494,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
         </div>
     `;
     if (hasChildren) {
-        html += `<div class="children">${renderPullRequests(byDestination.get(sourceBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level + 1)}</div>`;
+        html += `<div class="children">${renderPullRequests(byDestination.get(ownStackBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level + 1)}</div>`;
     }
     return html;
 }
