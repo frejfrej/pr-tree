@@ -1,6 +1,7 @@
 import { createJiraIssuesMap, issueKeysOf, jiraProjectOf, missingParentKeys, assembleProjectData } from './project-assembly.mjs';
-import { RateLimitError } from './atlassian-fetch.mjs';
+import { RateLimitError, isRefusal } from './atlassian-fetch.mjs';
 import { createLimiter } from './limiter.mjs';
+import { createReviewComments } from './review-comments.mjs';
 
 /**
  * The data of a selection of repositories and Jira projects, as /api/pull-requests
@@ -20,7 +21,8 @@ import { createLimiter } from './limiter.mjs';
  * cache passes it (cache.mjs), shared by every selection that lists the
  * repository; it never changes what an entry holds. The commit counts are
  * remembered per repository, and a count being fetched is shared by the
- * builds that need it at once. A Jira project's boards are read through their
+ * builds that need it at once; so are the counts of its review comments, by
+ * review-comments.mjs. A Jira project's boards are read through their
  * entry too (kept one hour by the cache), the active sprints at each build,
  * and the issues of all the active sprints in one search when the sprint field
  * is known (one search per sprint otherwise). The scan of the admin page reads
@@ -94,9 +96,11 @@ export function normalizeIssueLinks(issuelinks) {
  * @param {{ access: (message: string) => void, error: (message: string) => void, performance: (message: string) => void }} options.log - the logs
  * @param {number} [options.maxConcurrentCommitRequests=10] - commit-count requests at once
  * @param {number} [options.maxConcurrentListings=4] - repository listings at once
+ * @param {() => number} [options.now] - the clock that ages the reads of the review comments
+ * @param {number} [options.maxConcurrentCommentReads=10] - pull requests whose comments are read at once
  * @param {number} [options.timeoutMs=30000] - the timeout of one request: concurrent requests for a project share its build (cache.mjs), so a request that hangs would hold them all
  */
-export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jiraAuth, approvalFields = {}, log, maxConcurrentCommitRequests = 10, maxConcurrentListings = 4, timeoutMs = 30000 }) {
+export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jiraAuth, approvalFields = {}, log, maxConcurrentCommitRequests = 10, maxConcurrentListings = 4, now = Date.now, maxConcurrentCommentReads = 10, timeoutMs = 30000 }) {
     // The commit counts known, by destination repository then by
     // "repo/destHash..sourceHash" (repo: the source repository): a count is
     // fetched again only when a commit of its pull request moved, whichever
@@ -135,6 +139,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
     }
     const bitbucketJson = url => getJson(url, bbAuth, false);
     const jiraJson = url => getJson(url, jiraAuth, true);
+    const { readReviewComments } = createReviewComments({ getJson: bitbucketJson, workspace, log, now, maxConcurrent: maxConcurrentCommentReads });
 
     // Every page of a Jira search. The search endpoint pages with a token: no
     // total, no startAt (a page is the last one when isLast is true or no token
@@ -340,7 +345,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
                     try {
                         boardsData = await jiraJson(`https://${jiraSiteName}.atlassian.net/rest/agile/1.0/board?projectKeyOrId=${project}&type=scrum`);
                     } catch (error) {
-                        if (![400, 403, 404].includes(error.status)) throw error;
+                        if (!isRefusal(error)) throw error;
                         log.error(`Boards of Jira project ${project} refused (${error.message}): no sprints from it until its boards are asked again`);
                         return [];
                     }
@@ -548,9 +553,10 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         return withCounts;
     }
 
-    // The open pull requests of the repositories with their commit counts, the
-    // Jira issues they link, the issues in review no pull request links and the
-    // parents of both; the counts are fetched alongside the Jira issues. The
+    // The open pull requests of the repositories with their commit and
+    // review-comment counts, the Jira issues they link, the issues in review no
+    // pull request links and the parents of both; both counts are fetched
+    // alongside the Jira issues. The
     // repositories are read through their entries at once (the listings limiter
     // lets 4 through; an entry cached, or being built by another selection,
     // takes no slot); their pull requests are joined, in the selection's order,
@@ -564,10 +570,12 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         const allJiraIssues = Array.from(jiraIssuesMap.values()).flat();
         log.access(`Total JIRA issues found: ${allJiraIssues.length}`);
 
-        const [pullRequests, issues] = await Promise.all([
+        const [withCommits, reviewComments, issues] = await Promise.all([
             addCommitCounts(selectionKey, allPullRequests),
+            readReviewComments(selectionKey, allPullRequests),
             fetchIssues(selection, allJiraIssues, gaps)
         ]);
+        const pullRequests = withCommits.map((pr, i) => ({ ...pr, reviewComments: reviewComments[i] }));
         return { pullRequests, jiraIssuesMap, ...issues };
     }
 
@@ -596,11 +604,12 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
      * The sprints, which depend on nothing else, are fetched alongside the rest;
      * the commit counts of a pull request are fetched only when one of its
      * commits moved since the last build that showed it, whichever selection that
-     * build was for. The repositories are read through `entries`: the cache's,
-     * shared by every selection listing them (cache.mjs), or each read afresh
-     * when none are given; so are the boards of the Jira projects. The hash
-     * covers the counts, so a count that changes (a failed one fetched again)
-     * is rendered.
+     * build was for; its review comments are read again when its comment_count or
+     * updated_on moved, or after an hour. The repositories are read through
+     * `entries`: the cache's, shared by every selection listing them
+     * (cache.mjs), or each read afresh when none are given; so are the boards
+     * of the Jira projects. The hash covers the counts, so a count that changes
+     * (a failed one fetched again) is rendered.
      * The parts left out by a tolerated Jira failure are named in `incomplete`
      * (cache.mjs keeps such a response for a short time only); the hash covers
      * them, so the page follows a change of completeness alone

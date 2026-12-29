@@ -134,11 +134,13 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 - F2.10: The folded repositories, root branches and stacked pull requests are kept by the browser (localStorage, one entry for every selection, never the URL) and restored at the first render after a load of a selection (page load, reopened tab, change of the selection); written after each user fold (click, key, Collapse all, Expand all), the pull requests no longer rendered pruned after every render; a selected row a fold hides gives way to the row in sight that folds it
 - F2.11: Two buttons at the end of the reviewers line of each pull request, after its commit counts and open tasks, copy its source branch name and `git fetch origin '<branch>'; git switch '<branch>'; git pull --ff-only --no-rebase` (a branch already there brought up to date, fast-forward only whatever `pull.rebase` says; the pull names no branch, so after a failed switch it can only fast-forward the branch checked out from its own upstream), for bash, zsh, sh, fish, Git Bash and PowerShell 5.1 and 7 alike (`;`, PowerShell 5.1 having no `&&`; the name always in single quotes, since a branch name may hold `$`, `;`, `|`, a backtick, which a pasted command would run; no command for a name holding `'`, `"`, a typographic quote or `=/`, which no quoting keeps the same in all of them), `--end-of-options` before a name starting with `-` (`git switch`, unlike `git checkout`, never reads the name as a path); the tooltip says what is copied, the button shows for 1.5 s that it copied or why it failed (the clipboard API needs a secure context), and a status region tells screen readers; after them, a link checking the branch out in Sourcetree, as Bitbucket's "Check out in SourceTree" writes it (`sourcetree://checkoutRef?ref=refs/heads/<branch>&cloneUrl=https://bitbucket.org/<source repository>.git&type=bitbucket`, values URL-encoded); none on a root-branch header nor an orphaned issue
 - F2.12: After each linked issue of a pull request, "(see 12, 45)" lists the other pull requests of the selection linking the same issue key, in any repository, once each, in id order then by repository name; each number links to the pull request in Bitbucket (accessible name "Pull request 12 of <repository>", the repository of its key); hovering it shows the preview of that pull request's title link (F7.1) under its repository and number, with a button ("Scroll to pull request 12 of <repository>") while the last filter pass shows it (kept, or shown for a pull request stacked on it), which unfolds the repository, branch and stacks hiding it (stored like the user's folds, F2.10), selects it (F2.9) and scrolls it to the middle of the view; a row gone or filtered out by the click only closes the preview
+- F2.13: After the open tasks of a pull request and before its branch actions, a badge per risk level of its review comments, `<count> <circle>`, in the order Error, Warning, Info, Suggestion, then `<count> Other` (accessible name and tooltip "2 Warning comments"); a level is read from the tag opening the comment (`[🔵 Suggestion] …`, also in bold, with escaped brackets or with the shortcode of a coloured circle), the circle is the one of the level's last comment, and every other comment, replies included, is Other; deleted and pending comments and the resolved threads are not counted; no badge for a count of zero nor when the comments could not be read
 
 **Acceptance Criteria:**
 - PRs appear in chronological order by update time
 - Parent-child PR relationships are visually evident
 - Green badges show commits ahead, red badges show commits behind
+- Risk-level badges show the review comments left, resolved threads excluded
 - "SYNC" badge appears on PRs that have conflicts with their parent branch
 - Jira issue links are clickable and show status color-coding
 
@@ -394,8 +396,8 @@ The application integrates with a Jira workflow where:
 **Components:**
 1. **Express Server** (index.mjs)
    - API endpoint routing
-   - Bitbucket/Jira API integration (the fetchers in project-data.mjs, the pure post-processing in project-assembly.mjs, shared with the fixtures; the SYNC computation in sync-statuses.mjs, the conflict rule in conflicts.mjs)
-   - Every Atlassian request through one wrapper (atlassian-fetch.mjs): a 429 from either API pauses all requests for 10 minutes
+   - Bitbucket/Jira API integration (the fetchers in project-data.mjs, the pure post-processing in project-assembly.mjs, shared with the fixtures; the review comments in review-comments.mjs; the SYNC computation in sync-statuses.mjs, the conflict rule in conflicts.mjs)
+   - Every Atlassian request through one wrapper (atlassian-fetch.mjs): a 429 from either API pauses all requests for 10 minutes; a request goes to Bitbucket's API or the Jira site only
    - Server-side caching layer
    - Static file serving
    - Logging infrastructure
@@ -460,7 +462,7 @@ The mappings (the Jira projects each repository's pull requests mention) grow by
 ```javascript
 {
   lastRefreshTime: "ISO-8601 timestamp",
-  pullRequests: [/* PR objects */],
+  pullRequests: [/* PR objects, with commitsAhead, commitsBehind and reviewComments: { levels: [{ level, circle, count }], other }, or null when the comments could not be read */],
   jiraIssuesMap: {/* "repository/PR ID" -> Issue Keys (ids are numbered per repository) */},
   jiraIssuesDetails: [/* Full issue objects, the parents fetched appended */],
   jiraSiteName: "string",
@@ -485,11 +487,12 @@ The mappings (the Jira projects each repository's pull requests mention) grow by
 - Everything else is in memory and lost on restart
 
 **Shared Builds:**
-- Concurrent requests for an entry being built (selection data, a repository's open pull requests, a Jira project's boards, SYNC statuses) share the build in flight; a failure is not cached; a commit count being fetched is awaited by the other builds that need it, never fetched twice
+- Concurrent requests for an entry being built (selection data, a repository's open pull requests, a Jira project's boards, SYNC statuses) share the build in flight; a failure is not cached; a commit count or a pull request's comments being fetched are awaited by the other builds that need them, never fetched twice
 
 **Hash-Based Change Detection:**
-- Compute MD5 hash of PR (with their commit counts) + Jira data; the page re-renders only when it changes
+- Compute MD5 hash of PR (with their commit counts and review comment counts) + Jira data; the page re-renders only when it changes
 - The commit counts of a pull request are fetched only when its source or destination commit moves (remembered per repository from the last build that showed the pull request), at most 10 requests at once
+- The comments of a pull request are read only when its comment_count or updated_on moves, or when the last read is an hour old (resolving a thread may move neither); none for a pull request without comments; at most 10 pull requests at once. Only the counts are remembered, per destination repository; a failed read is sent again at the next build, a refused one (400, 403, 404) like a read that answered, the counts known kept meanwhile if neither field moved
 - Prevents Bitbucket API rate limiting (HTTP 429)
 
 **Rate-Limit Pause:**

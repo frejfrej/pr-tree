@@ -1466,6 +1466,13 @@ select:disabled {
     color: var(--warning-strong);
 }
 
+/* The review comments left at each risk level: the circle carries the colour */
+.review-comment-badge {
+    border-color: var(--neutral-strong);
+    color: var(--neutral-strong);
+    white-space: nowrap;
+}
+
 /* The branch actions of a pull request (copy-branch.js), two copy buttons
    and the Sourcetree link: muted until the row is hovered, holds the focus
    or is selected; the class of a copy button chooses its icon, like the

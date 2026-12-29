@@ -460,6 +460,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
                             </span>`
                             : ''}
                         ${renderTaskBadge(openTaskCount(pullRequest))}
+                        ${renderReviewCommentBadges(pullRequest.reviewComments)}
                         ${branchActions(sourceBranch, pullRequest.source.repository?.full_name)}
                     </div>
                     ${alertsHtml}
@@ -489,6 +490,20 @@ function renderTaskBadge(taskCount) {
     return `<span class="commit-badge task-badge" title="${taskCount} open task${taskCount !== 1 ? 's' : ''}">
                                 <i class="fas fa-tasks" role="img" aria-label="open tasks"></i>${taskCount}
                             </span>`;
+}
+
+// The review comments left at each risk level (#168), then the other ones;
+// nothing when every count is zero or the comments could not be read. The
+// circle is the one of the comment's tag, written by whoever commented
+function renderReviewCommentBadges(reviewComments) {
+    if (!reviewComments) return '';
+    const badge = (count, word, symbol) => {
+        const label = `${count} ${word} comment${count !== 1 ? 's' : ''}`;
+        return `<span class="commit-badge review-comment-badge" role="img" aria-label="${label}" title="${label}">${count} ${symbol}</span>`;
+    };
+    const badges = reviewComments.levels.map(({ level, circle, count }) => badge(count, escapeHtml(level), `<span aria-hidden="true">${escapeHtml(circle)}</span>`));
+    if (reviewComments.other > 0) badges.push(badge(reviewComments.other, 'other', 'Other'));
+    return badges.join('\n                        ');
 }
 
 // What the status icon of a participant says, for screen readers (#109)

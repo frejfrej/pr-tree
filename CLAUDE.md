@@ -19,14 +19,15 @@ request-guard.mjs      Which requests are answered: Host check (DNS rebinding), 
 security-headers.mjs   Content-Security-Policy, nosniff, no Referer, on every answer
 log-file.mjs           A log file: each line appended at once, rotated at 10 MB, never crashing the server
 page-build.mjs         Hash of the files of public/ at start-up, sent in the X-Page-Build header of every /api answer
-atlassian-fetch.mjs    Wrapper of every Atlassian request: the 10-minute pause after a 429, failure messages
+atlassian-fetch.mjs    Wrapper of every Atlassian request: the origins allowed (Bitbucket's API, the Jira site), the 10-minute pause after a 429, failure messages
 project-data.mjs       Bitbucket and Jira fetchers, the /api/pull-requests response of a selection
 project-assembly.mjs   Pure post-processing of a selection's data, shared with the fixture generator
+review-comments.mjs    The risk levels of a pull request's review comments (#168): the pure count, and the reader (again only when the listing moved or after an hour, reads in flight shared)
 sync-statuses.mjs      SYNC computation of a selection (diffstats, patches, limiter, sync-cache.json)
 conflicts.mjs          Pure conflict rule from the patches of both sides; conflictRuleVersion
 sync-cache.mjs         Conflict results on disk (sync-cache.json), keyed by rule version; the fresh ones exported, an import's merged
 cache.mjs              node-cache wrapper: TTLs, builds in flight shared per key, TTLs raised during a pause, the repository and boards entries a build reads, the selection entry capped by them, the catalogue (an hour)
-limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts, the repository listings of a selection)
+limiter.mjs            Concurrency limit of the Bitbucket request bursts (SYNC computations, commit counts, review comments, the repository listings of a selection)
 config.js.default      Template of config.js (git-ignored, credentials); its comments say which token goes where
 tracked.mjs            tracked.json, or memory in fixture mode: the tracked sets (changed by the admin page's Save), the mappings grown by the builds, dated by the scans and merged by an import, the names a request may carry
 catalogue.mjs          The workspace's repositories and the site's Jira projects for the admin page, joined with the tracked set
@@ -107,7 +108,7 @@ Bump `version` and `releaseDate` in package.json (the UI shows them through `/ap
 
 **Update a vendored library**: `npm pack <package>@<version>` (npm checks the tarball against the registry's hash), copy the same files over the ones in `public/vendor/` (the version is in each file's header; Font Awesome: `css/all.min.css` and the three `webfonts/*.woff2`, the only format a current browser fetches), check the help modal and the icons in the browser, then a changelog entry.
 
-**Debug performance**: performance.log (a line per repository listed, one per build for its commit counts), `/api/cache/stats` (its entries: each key and its expiry), the Network tab for repeated calls, whether `dataHash` stays stable (the page re-renders only when it changes; a pull request's commit counts are fetched again only when one of its commits moves).
+**Debug performance**: performance.log (a line per repository listed, one per build for its commit counts, one for its review comments), `/api/cache/stats` (its entries: each key and its expiry), the Network tab for repeated calls, whether `dataHash` stays stable (the page re-renders only when it changes; a pull request's commit counts are fetched again only when one of its commits moves).
 
 ## Conventions
 
