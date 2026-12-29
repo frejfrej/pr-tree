@@ -43,5 +43,7 @@ Claude links open on the machine of whoever clicks.
 
 ## For the release
 
+Merged (PR #178, 3b91a40), released in 4.2.1 (2026-12-29).
+
 * "Your setup" is kept by your browser instead of the server's `setup.json`: the people using the same dashboard each have their own Git tool, Claude, prompt and clones
 * Upgrading from 4.2: save your setup once in each browser you use, in the admin page's "Your setup" tab; a `setup.json` left by 4.2.0 is not read any more and can be deleted
