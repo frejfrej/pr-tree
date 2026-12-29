@@ -14,10 +14,13 @@ import { createSelectionPanel } from './selection-panel.js';
 import { multiSelectFilters, defaultFilters, singleValueFilters, applyFilterRequirements, readSingleValueControls, writeSingleValueControls } from './filter-registry.js';
 import { readProjectResponse, pauseEndAfter, pausedStateText, failedDuringPauseText, showPauseIndicator } from './atlassian-pause.js';
 import { apiFetch, pageIsStale, pageUpdatedStateText, initializePageUpdatedButton } from './page-updated.js';
+import { defaultSetup } from './setup-model.js';
 
 // The tracked repositories and Jira projects, the body of /api/tracked (then
 // the tracked set every answer with data carries, adoptTracked); null until it answers
 let tracked = null;
+// The setup of the person (/api/setup), read once at the load with the tracked set; the Git tool of its rows
+let setup = defaultSetup;
 // The selection shown (selection.js), null when nothing is selected
 let currentSelection = null;
 // The banner control choosing the selection (selection-panel.js)
@@ -252,19 +255,35 @@ function initializeSingleValueFilters() {
 }
 
 
-// The tracked repositories and Jira projects, then the selection the URL names,
+// The setup of the person, the defaults when it cannot be read: never rejects
+async function readSetup() {
+    try {
+        const response = await apiFetch('/api/setup');
+        if (!response) return defaultSetup;
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return await response.json();
+    } catch (error) {
+        console.error('Error loading the setup:', error);
+        return defaultSetup;
+    }
+}
+
+// The tracked repositories and Jira projects and the setup, then the selection the URL names,
 // with the filters it carries. Until they answer the main pane says "Loading…",
 // and Back or Forward does nothing: the URL read is the one found then. A name
 // no longer tracked, or an old `project` parameter, is dropped from the entry
 async function loadTracked() {
     try {
-        const response = await apiFetch('/api/tracked');
+        const [response, readSetupBody] = await Promise.all([apiFetch('/api/tracked'), readSetup()]);
         if (!response) {
             showStateMessage('fas fa-redo', pageUpdatedStateText('the tracked repositories'));
             return;
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        tracked = await response.json();
+        const body = await response.json();
+        // Both, before anything is drawn: Back or Forward does nothing until then
+        setup = readSetupBody;
+        tracked = body;
     } catch (error) {
         console.error('Error loading the tracked repositories:', error);
         showStateMessage('fas fa-exclamation-triangle', 'Could not load the tracked repositories. Reload the page to try again.', 'error');
@@ -689,7 +708,7 @@ function renderEverything(apiResult, { preferTypedText = true } = {}) {
         currentApiResult.jiraIssuesMap,
         currentApiResult.jiraIssuesDetails,
         currentApiResult.jiraSiteName,
-        { linkPhrases: issueLinkPhrases, related, hasOrphanedIssues: currentApiResult.orphanedIssues?.length > 0 }
+        { linkPhrases: issueLinkPhrases, related, hasOrphanedIssues: currentApiResult.orphanedIssues?.length > 0, setup }
     );
 
     // Add orphaned issues section (a repository block, filtered with the tree)

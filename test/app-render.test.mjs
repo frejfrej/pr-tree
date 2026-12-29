@@ -50,8 +50,8 @@ const jiraIssuesDetails = [
     { key: 'PROJ-2', fields: { summary: 'Second', status: { name: 'In Review' }, priority: null } }
 ];
 
-function renderSample() {
-    return renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, 'site');
+function renderSample(options) {
+    return renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, 'site', options);
 }
 
 // The classes of every pull request element, by data-id (repository/id): { 'repo-one/1': ['pull-request', 'status-in-progress', 'pull-request-root'], ... }
@@ -634,7 +634,7 @@ test('renderRepositories gives every collapsible block a named toggle button tha
     assert.ok(hostile.includes('data-root-branch-key="r&quot;&gt;&lt;b&gt;:y&quot;z"'));
 });
 
-// The copy buttons: one copying the source branch name, one the command
+// The copy buttons of the command line (the default setup): one copying the source branch name, one the command
 // switching to it, at the end of the participants line, after the open tasks;
 // what they copy is in data-copy, the click listener of the pane copies it
 // (copy-branch.js)
@@ -658,20 +658,22 @@ test('renderRepositories gives each pull request a button copying its branch nam
     assert.equal(count(html, '<i class="fas fa-terminal copy-icon" aria-hidden="true"></i>'), pullRequests.length);
     assert.equal(count(html, '<i class="fas fa-check copied-icon" aria-hidden="true"></i>'), 2 * pullRequests.length);
     assert.equal(count(html, '<i class="fas fa-times copy-failed-icon" aria-hidden="true"></i>'), 2 * pullRequests.length);
+    assert.ok(!html.includes('sourcetree-link'));
 });
 
 // The Sourcetree link: Bitbucket's own "Check out in SourceTree" (copy-branch.js),
-// after the copy buttons; the browser hands it to Sourcetree, the page stays
-test('renderRepositories gives each pull request a link checking its branch out in Sourcetree, after the copy buttons', () => {
-    const html = renderSample();
+// after the branch name button; the browser hands it to Sourcetree, the page stays
+test('with Sourcetree, renderRepositories gives each pull request a link checking its branch out in it, after the branch name button', () => {
+    const setup = { git: 'sourcetree' };
+    const html = renderSample({ setup });
     assert.ok(html.includes('<a class="sourcetree-link" href="sourcetree://checkoutRef?ref=refs%2Fheads%2Ffeat-a&amp;cloneUrl=https%3A%2F%2Fbitbucket.org%2Fws%2Frepo-one.git&amp;type=bitbucket" title="Check out in Sourcetree" aria-label="Check out feat-a in Sourcetree">'));
     assert.equal(count(html, 'class="sourcetree-link"'), pullRequests.length);
     assert.equal(count(html, '<i class="fab fa-sourcetree" aria-hidden="true"></i>'), pullRequests.length);
-    assert.match(html, /class="copy-button copy-switch"[^>]*>[\s\S]*?<\/button>\s*<a class="sourcetree-link"[^>]*>\s*<i class="fab fa-sourcetree" aria-hidden="true"><\/i>\s*<\/a>\s*<\/span>\s*<\/div>/);
+    assert.match(html, /class="copy-button copy-branch"[^>]*>[\s\S]*?<\/button>\s*<a class="sourcetree-link"[^>]*>\s*<i class="fab fa-sourcetree" aria-hidden="true"><\/i>\s*<\/a>\s*<\/span>\s*<\/div>/);
     assert.ok(!/<a class="sourcetree-link"[^>]*target=/.test(html));
     const { full_name, ...withoutFullName } = stacked.source.repository;
-    const noFullName = renderRepositories([{ ...stacked, source: { ...stacked.source, repository: withoutFullName } }], {}, [], 'site');
-    assert.ok(noFullName.includes('copy-switch') && !noFullName.includes('sourcetree-link'));
+    const noFullName = renderRepositories([{ ...stacked, source: { ...stacked.source, repository: withoutFullName } }], {}, [], 'site', { setup });
+    assert.ok(noFullName.includes('copy-branch') && !noFullName.includes('sourcetree-link'));
 });
 
 test('the root-branch headers and the orphaned issues have no copy button', () => {
@@ -683,28 +685,48 @@ test('the root-branch headers and the orphaned issues have no copy button', () =
     assert.ok(orphaned.includes('PROJ-9') && !orphaned.includes('copy-button') && !orphaned.includes('sourcetree-link'));
 });
 
-test('a hostile branch name is escaped in every attribute of the copy buttons and the Sourcetree link, and quoted in the command', () => {
+test('a hostile branch name is escaped in every attribute of the copy buttons or the Sourcetree link, and quoted in the command', () => {
     for (const name of ['a><img/src=x/onerror=alert(1)>', 'a;b`c&d<e>']) {
         const html = renderRepositories([pullRequest(9, { source: name, destination: 'main' })], {}, [], 'site');
         assert.ok(!html.includes('<img/src'), name);
         assert.ok(html.includes(`data-copy="${escapeHtml(name)}" title="Copy: ${escapeHtml(name)}" aria-label="Copy the branch name ${escapeHtml(name)}"`), name);
         const command = switchCommand(name);
         assert.ok(html.includes(`data-copy="${escapeHtml(command)}" title="Copy: ${escapeHtml(command)}" aria-label="Copy ${escapeHtml(command)}"`), name);
-        assert.ok(html.includes(`href="${escapeHtml(sourcetreeUrl(name, 'ws/repo-one'))}" title="Check out in Sourcetree" aria-label="Check out ${escapeHtml(name)} in Sourcetree"`), name);
+        const sourcetree = renderRepositories([pullRequest(9, { source: name, destination: 'main' })], {}, [], 'site', { setup: { git: 'sourcetree' } });
+        assert.ok(!sourcetree.includes('<img/src'), name);
+        assert.ok(sourcetree.includes(`href="${escapeHtml(sourcetreeUrl(name, 'ws/repo-one'))}" title="Check out in Sourcetree" aria-label="Check out ${escapeHtml(name)} in Sourcetree"`), name);
     }
     assert.equal(switchCommand('a;b`c&d<e>'), "git fetch origin 'a;b`c&d<e>'; git switch 'a;b`c&d<e>'; git pull --ff-only --no-rebase");
 });
 
 // A name no quoting keeps the same in every shell gets no command
-// (copy-branch.js): its name and its Sourcetree link stay
-test('a branch name holding a quote has no command button, only its name and its Sourcetree link', () => {
-    for (const name of ['a"><img/src=x/onerror=alert(1)>', "it's", 'x’;calc;’']) {
-        const html = renderRepositories([pullRequest(9, { source: name, destination: 'main' })], {}, [], 'site');
-        assert.ok(!html.includes('<img/src'), name);
-        assert.equal(count(html, 'class="copy-button copy-branch"'), 1, name);
-        assert.equal(count(html, 'copy-switch'), 0, name);
-        assert.equal(count(html, 'class="sourcetree-link"'), 1, name);
+// (copy-branch.js): its name stays, and with Sourcetree its link
+test('a branch name holding a quote has no command button: its name, and with Sourcetree its link', () => {
+    for (const git of ['cli', 'sourcetree']) {
+        for (const name of ['a"><img/src=x/onerror=alert(1)>', "it's", 'x’;calc;’']) {
+            const html = renderRepositories([pullRequest(9, { source: name, destination: 'main' })], {}, [], 'site', { setup: { git } });
+            assert.ok(!html.includes('<img/src'), name);
+            assert.equal(count(html, 'class="copy-button copy-branch"'), 1, name);
+            assert.equal(count(html, 'copy-switch'), 0, name);
+            assert.equal(count(html, 'class="sourcetree-link"'), git === 'sourcetree' ? 1 : 0, name);
+        }
     }
+});
+
+test('the row shows the shortcuts of the setup: the command or the Sourcetree link, never both, the branch name always (#171)', () => {
+    const actions = (setup, overrides = {}) => {
+        const html = renderRepositories([{ ...pullRequest(9, { source: 'feat-a', destination: 'main' }), ...overrides }], {}, [], 'site', { setup });
+        return ['copy-branch', 'copy-switch', 'sourcetree-link'].filter(name => html.includes(name));
+    };
+    assert.deepEqual(actions({ git: 'cli' }), ['copy-branch', 'copy-switch']);
+    assert.deepEqual(actions({ git: 'sourcetree' }), ['copy-branch', 'sourcetree-link']);
+    assert.deepEqual(actions(undefined), ['copy-branch', 'copy-switch']);
+    // A name no quoting carries has no command, but its link; a repository without its full name has no link, but its command
+    const links = { html: { href: 'https://bitbucket.org/ws/repo-one' } };
+    const quoted = { source: { branch: { name: "it's" }, repository: { name: 'repo-one', full_name: 'ws/repo-one', links } } };
+    assert.deepEqual([actions({ git: 'cli' }, quoted), actions({ git: 'sourcetree' }, quoted)], [['copy-branch'], ['copy-branch', 'sourcetree-link']]);
+    const noFullName = { source: { branch: { name: 'feat-a' }, repository: { name: 'repo-one', links } } };
+    assert.deepEqual([actions({ git: 'cli' }, noFullName), actions({ git: 'sourcetree' }, noFullName)], [['copy-branch', 'copy-switch'], ['copy-branch']]);
 });
 
 const linkTo = (direction, phrase, key, summary, status, type = 'Blocks') => ({ type, direction, phrase, key, summary, status });

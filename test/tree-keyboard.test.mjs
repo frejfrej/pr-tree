@@ -6,7 +6,7 @@ import { node, fakeDocument } from './fake-dom.mjs';
 
 // `related`: the keys of its issue's "(see …)" links; `links`: the number of
 // its issue's link lines, each a linked key and one "#" link
-function pullRequest(id, { root = false, issue = true, related = [], links = 0 } = {}) {
+function pullRequest(id, { root = false, issue = true, related = [], links = 0, git = 'cli' } = {}) {
     const linkLines = links > 0 ? [node({ tag: 'ul', classes: ['issue-links'] }, ...Array.from({ length: links }, (_, i) => node({ tag: 'li', classes: ['issue-link'] },
         node({ tag: 'a', classes: ['jira-issue-link'] }), node({ tag: 'a', classes: ['related-pull-request-link'], dataset: { relatedKey: `repo-two/${40 + i}` } }))))] : [];
     return node({ classes: ['pull-request', ...(root ? ['pull-request-root'] : [])], dataset: { id } },
@@ -14,7 +14,13 @@ function pullRequest(id, { root = false, issue = true, related = [], links = 0 }
         ...(issue ? [node({ classes: ['pull-request-issues'] }, node({ tag: 'a', classes: ['jira-issue-link'] }),
             ...related.map(relatedKey => node({ tag: 'a', classes: ['related-pull-request-link'], dataset: { relatedKey } })), ...linkLines)] : []),
         node({ classes: ['participants'] },
-            node({ tag: 'span', classes: ['branch-actions'] }, node({ tag: 'button', classes: ['copy-button', 'copy-branch'] }), node({ tag: 'button', classes: ['copy-button', 'copy-switch'] }))));
+            node({ tag: 'span', classes: ['branch-actions'] }, node({ tag: 'button', classes: ['copy-button', 'copy-branch'] }), ...gitShortcut(git))));
+}
+
+// The third icon of a row, as the setup has it: the command's button or the Sourcetree link; none for null
+function gitShortcut(git) {
+    if (git === 'cli') return [node({ tag: 'button', classes: ['copy-button', 'copy-switch'] })];
+    return git === 'sourcetree' ? [node({ tag: 'a', classes: ['sourcetree-link'] })] : [];
 }
 
 // The header of branch main; repo-one/1 stacks 2, which stacks 3; repo-one/4 stacks nothing and links no issue; then one orphaned issue
@@ -372,6 +378,18 @@ test('c clicks the git switch copy button of the focused or the selected pull re
     setPullRequestCollapsed(rows.one, true);
     assert.equal(handleTreeKey(key('c', outside), context(rows.two)), false);
     assert.equal(clicked().length, 3);
+});
+
+test('c clicks the Sourcetree link of a row that has one, and nothing on a row without a Git shortcut (#171)', () => {
+    const sourcetree = pullRequest('repo-one/1', { root: true, git: 'sourcetree' });
+    const bare = pullRequest('repo-one/2', { root: true, git: null });
+    const pane = node({ classes: ['pane'] }, sourcetree, bare);
+    const document = fakeDocument(node({ tag: 'body' }, pane));
+    const context = { shownRows: [sourcetree, bare], selectedRow: null, select: () => {} };
+    const clicked = () => document.events.filter(([kind]) => kind === 'click').map(([, element]) => element);
+    assert.equal(handleTreeKey(key('c', sourcetree), context), true);
+    assert.equal(handleTreeKey(key('c', bare), context), false);
+    assert.deepEqual(clicked(), [sourcetree.querySelector('.sourcetree-link')]);
 });
 
 test('the row or the control of a row holding the focus is focused again, without scrolling, among the rows of the next pass, when it is still in sight', () => {

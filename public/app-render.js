@@ -7,6 +7,8 @@
  * The tree is rendered per repository, the stacked pull requests found through
  * the destination map of that repository, so two repositories sharing a branch
  * name never show each other's pull requests under it.
+ * The branch actions of a row follow the setup's Git tool: the branch name,
+ * then the command's button or the Sourcetree link.
  * The tree carries no inline handler: app.js installs one click listener on
  * the pane, which copies what a copy button carries (handleCopyClick in
  * copy-branch.js) or toggles the block a click lands on and leaves the links
@@ -46,6 +48,7 @@ import { pullRequestKey, rootBranchKey } from './pull-request-key.mjs';
 import { escapeHtml } from './escape-html.js';
 import { sourcetreeUrl, switchCommand } from './copy-branch.js';
 import { shownIssueLinks } from './issue-links.js';
+import { defaultSetup } from './setup-model.js';
 
 // The one escape of the page, shared with the filter options (escape-html.js)
 export { escapeHtml };
@@ -80,15 +83,15 @@ function sourcetreeLink(branch, repositoryFullName) {
                             </a>`;
 }
 
-// The branch actions of a pull request: copy its source branch name, copy
-// the command fetching and switching to it (none for a name no quoting
-// carries), check it out in Sourcetree
-function branchActions(branch, repositoryFullName) {
-    const command = switchCommand(branch);
+// The branch actions of a pull request: copy its source branch name, then, as
+// the setup's Git tool is, check it out in Sourcetree or copy the command
+// fetching and switching to it (none for a name no quoting carries)
+function branchActions(branch, repositoryFullName, setup) {
+    const command = setup.git === 'sourcetree' ? null : switchCommand(branch);
     return `<span class="branch-actions">
                             ${copyButton('copy-branch', 'fa-copy', branch, `Copy the branch name ${branch}`)}
-                            ${command ? copyButton('copy-switch', 'fa-terminal', command, `Copy ${command}`) : ''}
-                            ${sourcetreeLink(branch, repositoryFullName)}
+                            ${setup.git === 'sourcetree' ? sourcetreeLink(branch, repositoryFullName)
+                                : command ? copyButton('copy-switch', 'fa-terminal', command, `Copy ${command}`) : ''}
                         </span>`;
 }
 
@@ -211,7 +214,7 @@ export function treeRelatedPullRequests(pullRequests, jiraIssuesMap) {
  * orphaned issues, built here when not given; `hasOrphanedIssues`: the
  * orphaned issues section follows (a Jira-only selection has nothing else).
  */
-export function renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, jiraSiteName, { linkPhrases = [], related = treeRelatedPullRequests(pullRequests, jiraIssuesMap), hasOrphanedIssues = false } = {}) {
+export function renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetails, jiraSiteName, { linkPhrases = [], related = treeRelatedPullRequests(pullRequests, jiraIssuesMap), hasOrphanedIssues = false, setup = defaultSetup } = {}) {
     const pullRequestsByRepo = pullRequestsByRepository(pullRequests);
 
     let html = '';
@@ -228,7 +231,7 @@ export function renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetail
                     </div>
                 </div>
                 <div class="repository-content">
-                    ${renderPullRequests(repoPullRequests, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases)}
+                    ${renderPullRequests(repoPullRequests, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup)}
                 </div>
             </div>
         `;
@@ -273,7 +276,7 @@ function getBranchUrl(branchName, pullRequest) {
 }
 
 // Function to recursively render the pull-requests
-function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, level = 0) {
+function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level = 0) {
     let html = '';
     if (level === 0) {
         const rootBranches = findRootBranches(pullRequests);
@@ -304,7 +307,7 @@ function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDe
                     <div class="root-branch-content">
             `;
             rootPullRequests.forEach(rootPullRequest => {
-                html += renderPullRequest(rootPullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, 1);
+                html += renderPullRequest(rootPullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, 1);
             });
             html += `
                     </div>
@@ -315,7 +318,7 @@ function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDe
         // Sort by updated_on date in descending order (most recent first)
         pullRequests.sort((a, b) => new Date(b.updated_on) - new Date(a.updated_on));
         pullRequests.forEach(pullRequest => {
-            html += renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, level+1);
+            html += renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level+1);
         });
     }
     return html;
@@ -336,7 +339,7 @@ export function calculateDescendants(pullRequest, byDestination) {
 }
 
 // Function to recursively render a pull-request
-function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, level = 0) {
+function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level = 0) {
     let approvedDetails = "";
     let requestedChangesDetails = "";
     let notYetDecidedDetails = "";
@@ -461,7 +464,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
                             : ''}
                         ${renderTaskBadge(openTaskCount(pullRequest))}
                         ${renderReviewCommentBadges(pullRequest.reviewComments)}
-                        ${branchActions(sourceBranch, pullRequest.source.repository?.full_name)}
+                        ${branchActions(sourceBranch, pullRequest.source.repository?.full_name, setup)}
                     </div>
                     ${alertsHtml}
                 </div>
@@ -469,7 +472,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
         </div>
     `;
     if (hasChildren) {
-        html += `<div class="children">${renderPullRequests(byDestination.get(sourceBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, level + 1)}</div>`;
+        html += `<div class="children">${renderPullRequests(byDestination.get(sourceBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level + 1)}</div>`;
     }
     return html;
 }
