@@ -129,7 +129,7 @@ test('the comments are asked of the destination repository, 100 a page, every pa
     assert.deepEqual(urls, [url, `${url}&page=2`]);
 });
 
-test('the repository is one segment of the path, whatever characters its name holds', async () => {
+test('a repository name holding a slash, a question mark or a hash stays one segment of the path', async () => {
     const { read, urls } = setUp({ answers: { 'a%2Fb%3Fc%3D%23d/1': errorComments(1) } });
     assert.deepEqual(await read([listed(1, { repo: 'a/b?c=#d' })]), [errors(1)]);
     assert.equal(new URL(urls[0]).searchParams.get('pagelen'), '100');
