@@ -244,10 +244,12 @@ export function panelColumns({ tracked, draft, search, changed }) {
     };
 }
 
+/** Whether two lists hold the same values in the same order */
+export const sameList = (a, b) => a.length === b.length && a.every((value, index) => value === b[index]);
+
 /** Whether the tracked repository names or Jira projects differ (the mappings do not count); `before` null counts as changed */
 export function trackedNamesChanged(before, after) {
     if (!before) return true;
-    const sameList = (a, b) => a.length === b.length && a.every((name, index) => name === b[index]);
     return !sameList(before.repositories.map(repository => repository.name), after.repositories.map(repository => repository.name))
         || !sameList(before.jiraProjects, after.jiraProjects);
 }

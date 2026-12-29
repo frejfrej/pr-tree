@@ -5,9 +5,10 @@
  * too. It is read once, at the start, and never stops it: it holds
  * preferences, so a file that cannot be read or holds no setup gives the
  * defaults, a field missing or invalid its own default (an invalid entry of
- * clonePaths is left out alone), and they are logged (a missing field is not). The file is left as it is until a Save, which
- * replaces it whole. The file is the store's document; fixture mode's document
- * is memory. It does not fetch anything, and serves nothing.
+ * clonePaths is left out alone), and they are logged (a missing field is not).
+ * The file is left as it is until a Save, which replaces it whole. The file is
+ * the store's document; fixture mode's document is memory. It does not fetch
+ * anything, and serves nothing.
  */
 
 import { serialize } from './durable-file.mjs';

@@ -16,14 +16,20 @@ const fieldNames = [
     ['clonePaths', 'the clone paths']
 ];
 
+/** The path of its own of a repository, or undefined */
+export function ownClonePath(clonePaths, repositoryName) {
+    // own property only: "constructor" and "__proto__" are repository names like any other (#105)
+    return Object.hasOwn(clonePaths, repositoryName) ? clonePaths[repositoryName] : undefined;
+}
+
 /**
  * The clone of a repository: the path of its own, else the folder of the clones
  * joined with its name with the folder's own separator, else none.
  * @returns {string | null}
  */
 export function cloneOf({ clonesFolder, clonePaths }, repositoryName) {
-    // own property only: "constructor" and "__proto__" are repository names like any other (#105)
-    if (Object.hasOwn(clonePaths, repositoryName)) return clonePaths[repositoryName];
+    const ownPath = ownClonePath(clonePaths, repositoryName);
+    if (ownPath !== undefined) return ownPath;
     if (!clonesFolder) return null;
     const separator = clonesFolder.includes('\\') && !clonesFolder.includes('/') ? '\\' : '/';
     // A trailing separator is not doubled: "/" only under "/…", both kinds after a drive
@@ -51,7 +57,7 @@ export const isInvalidPath = path => path !== '' && !isClonePath(path);
 /** What the line of a repository says: its clone, "no clone", or that the path typed is not valid */
 export function cloneText(setup, name) {
     // What is typed is looked at, not the joined path: "C:" or "//" joined with a name would read as valid
-    const typed = Object.hasOwn(setup.clonePaths, name) ? setup.clonePaths[name] : setup.clonesFolder;
+    const typed = ownClonePath(setup.clonePaths, name) ?? setup.clonesFolder;
     if (typed === '') return 'no clone';
     return isInvalidPath(typed) ? 'not a valid path' : cloneOf(setup, name);
 }

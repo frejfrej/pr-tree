@@ -1515,7 +1515,8 @@ select:disabled {
 }
 
 .pull-request .copy-button:hover,
-.pull-request .sourcetree-link:hover {
+.pull-request .sourcetree-link:hover,
+.pull-request .claude-link:hover {
     color: var(--primary-color);
     text-decoration: none;
 }
@@ -1528,11 +1529,6 @@ select:disabled {
     color: var(--claude-color);
     font-size: 13px;
     font-weight: normal;
-}
-
-.pull-request .claude-link:hover {
-    color: var(--primary-color);
-    text-decoration: none;
 }
 
 .copy-button .copied-icon,

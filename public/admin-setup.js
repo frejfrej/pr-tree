@@ -17,7 +17,8 @@
 
 import { apiFetch } from './page-updated.js';
 import { byId, setText, readBody, focusLost, jsonHeaders, staleText, createMessageRegion } from './admin-parts.js';
-import { setupUnsavedSummary, isSetupUnsaved, setupSavedText, typedPath, withClonePath, cloneText, isInvalidPath } from './setup-model.js';
+import { setupUnsavedSummary, isSetupUnsaved, setupSavedText, typedPath, ownClonePath, withClonePath, cloneText, isInvalidPath } from './setup-model.js';
+import { sameList } from './selection.js';
 
 const unreadableText = 'Could not read your setup. Reload the page to try again.';
 const unreadableTrackedText = 'Could not read the tracked repositories. Reload the page to try again.';
@@ -43,7 +44,6 @@ export function createSetupTab({ mustStay, leave }) {
     // A read a later one overtook is dropped
     let linesGeneration = 0;
 
-    const radios = name => [...byId('setupForm').querySelectorAll(`input[name="${name}"]`)];
     const lineBoxes = () => [...byId('cloneLines').querySelectorAll('input[data-clone]')];
     const isUnsaved = () => draft !== null && isSetupUnsaved(saved, draft);
 
@@ -60,21 +60,18 @@ export function createSetupTab({ mustStay, leave }) {
     }
 
     function writeLineBox(box) {
-        const name = box.dataset.clone;
-        box.value = Object.hasOwn(draft.clonePaths, name) ? draft.clonePaths[name] : '';
+        box.value = ownClonePath(draft.clonePaths, box.dataset.clone) ?? '';
     }
 
     function render() {
         if (!draft) return;
-        for (const name of ['git', 'claude']) {
-            for (const radio of radios(name)) radio.checked = radio.value === draft[name];
-        }
+        for (const radio of byId('setupForm').querySelectorAll('input[type="radio"]')) radio.checked = radio.value === draft[radio.name];
         for (const control of byId('setupForm').querySelectorAll('input, textarea')) control.disabled = saving;
         markValidity(byId('clonesFolder'), draft.clonesFolder);
         for (const box of lineBoxes()) {
             const name = box.dataset.clone;
             setText(byId(`${box.id}-path`), cloneText(draft, name));
-            markValidity(box, Object.hasOwn(draft.clonePaths, name) ? draft.clonePaths[name] : '');
+            markValidity(box, ownClonePath(draft.clonePaths, name) ?? '');
         }
         setText(byId('setupUnsaved'), setupUnsavedSummary(saved, draft));
         const unsaved = isUnsaved();
@@ -106,8 +103,7 @@ export function createSetupTab({ mustStay, leave }) {
     // Built once both the setup and the repositories are read, in either order; the same names leave them, and the focus in them, alone
     function buildLines() {
         if (!draft || !repositories) return;
-        if (shownRepositories && shownRepositories.length === repositories.length
-            && repositories.every((name, index) => name === shownRepositories[index])) return;
+        if (shownRepositories && sameList(shownRepositories, repositories)) return;
         shownRepositories = repositories;
         const hint = document.createElement('p');
         hint.className = 'admin-hint';
@@ -147,14 +143,14 @@ export function createSetupTab({ mustStay, leave }) {
     }
 
     const focusChecked = () => {
-        if (focusLost()) radios('git').find(radio => radio.checked)?.focus();
+        if (focusLost()) byId('setupForm').querySelector('input[name="git"]:checked')?.focus();
     };
 
     // A field edited: a new draft, never the old one changed
     function edit({ target }) {
         const { name, id, value } = target;
         let change;
-        if (name === 'git' || name === 'claude') change = { [name]: value };
+        if (target.type === 'radio') change = { [name]: value };
         else if (id === 'setupPrompt') change = { prompt: value };
         else if (id === 'clonesFolder') change = { clonesFolder: typedPath(value) };
         else if (target.dataset.clone !== undefined) change = { clonePaths: withClonePath(draft.clonePaths, target.dataset.clone, typedPath(value)) };
