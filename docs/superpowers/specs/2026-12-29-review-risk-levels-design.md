@@ -36,8 +36,8 @@ a glance, without opening each pull request.
   Warning, Info, Suggestion, then Other. Each badge is `<count> <circle>`, and
   `<count> Other` for Other.
 - **Goal:** the counts stay right as comments are added or deleted, at the
-  dashboard's usual refresh, and as they are edited or resolved, within the
-  hour at the latest (Ruling 3). Reading them never puts the Bitbucket hourly
+  dashboard's usual refresh, and as they are edited or resolved, within
+  about an hour (Ruling 3). Reading them never puts the Bitbucket hourly
   limit at risk.
 - **Non-goal:** a filter on the counts, a sort by them, a total per
   repository, or showing the comments' text. None was asked for.
@@ -121,7 +121,9 @@ a glance, without opening each pull request.
   `comment_count` leaves deleted comments out (checked on public pull
   requests); whether it leaves resolved ones out too is not known.
 - **Shared and kept like the commit counts:** a read in flight is awaited by
-  the other builds that need it, never sent twice. A read is remembered at
+  the other builds that need it, never sent twice. It is known by repository,
+  id, `comment_count` and `updated_on`, so a build whose listing is newer
+  sends its own read instead of keeping an older one under its fields. A read is remembered at
   once, so a build ended by a rate-limit pause keeps it for the next one. A
   merged pull request's counts are forgotten. `performance.log` gets a line
   per build (fetched, shared, kept). A log line never holds a comment's text.
@@ -129,8 +131,9 @@ a glance, without opening each pull request.
   `reviewComments: { levels: [{ level, circle, count }], other }`. Levels with
   no counted comment are omitted, and the order is the display order; `level`
   is one of the four words, never the comment's own text. If the
-  comments could not be read, `reviewComments` is `null` (no badge) and they
-  are retried at the next build. A failure is tolerated like a commit count's,
+  comments could not be read, they are retried at the next build. Meanwhile a
+  pull request where neither field moved (the hourly read failed) keeps the
+  counts it had, and any other has `reviewComments: null` (no badge). A failure is tolerated like a commit count's,
   except a `RateLimitError`, which is rethrown (`rethrowRateLimit`, CLAUDE.md
   pitfall 3). It is not a gap of `incomplete` (commit counts are not either).
 - **The hash:** `reviewComments` reaches `calculateHash` with the pull request,
@@ -166,7 +169,7 @@ a glance, without opening each pull request.
 - PRD.md: requirement F2.13, and the comments in §7.4 (what is remembered, the
   hourly read, the shared reads).
 - README.md: a line in the features on what the badges count, what they leave
-  out, and that resolving a thread can take up to an hour to show.
+  out, and that resolving a thread can take about an hour to show.
 - CLAUDE.md: the new module if there is one, and the new performance.log line.
 
 ## 6. Constraints
@@ -216,4 +219,5 @@ a glance, without opening each pull request.
 ## Progress
 
 - 2026-12-29 Shape done: this spec.
-- 2026-12-29 Spec reviewed: 16 findings, all applied; Rulings 3 to 6 added.
+- 2026-12-29 Spec reviewed: 16 findings, all applied; Rulings 3 to 6 added;
+  the re-review's 3 minor findings applied.
