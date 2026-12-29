@@ -40,7 +40,7 @@ All ruled as written by the plan review, unattended, 2026-12-29. 5, 6, 8, 10 and
 2. **The fields grow by rows.** setup.mjs holds one `Map` of fields, `{ defaultValue, expected, isValid }` each; the refusals (unknown, missing, invalid), the file's reading and the defaults walk it. PR 2 adds four rows, plus an optional `fromFile` for `clonePaths`, whose invalid entries are dropped one by one. On the page, the summary's names are a table too, and app-render.js receives the whole setup, not `git`.
 3. **The page's modules.** `setup-model.js` (pure, shared by the dashboard and the admin page), `admin-setup.js` (the tab), `admin-parts.js` (what both tabs share, taken out of admin.js: message region, `readBody`, `focusLost`...). The tab switching stays in admin.js, its rules in admin-model.js. Alternative: everything in admin.js, already 700 lines.
 4. **When the dashboard reads the setup.** `/api/setup` and `/api/tracked` are read together, and `tracked` is set only once both answered: Back/Forward does nothing before that, so no path renders without the setup. A failed setup read never rejects: defaults, and a console line.
-5. **A Tracked Save that stays** shows today's confirmation in the tab, without saying why the page stayed. The catalogue read that follows replaces it only with an error, if that read fails. The same for a Setup Save that stays. The other tab's footer, seen once that tab is chosen, says what is unsaved.
+5. **A Tracked Save that stays** shows today's confirmation in the tab, without saying why the page stayed. The catalogue read that follows replaces it only with an error, if that read fails. The same for a Setup Save that stays. The other tab's footer, seen once that tab is chosen, says what is unsaved (nothing, when a scan or an import kept the page).
 6. **A setup that cannot be read** shows "Could not read your setup. Reload the page to try again." and no form, with no retry button: a local route that fails is rare, and a reload asks before losing the other tab's draft.
 7. **Focus** after Discard, or a Save that stays: the checked radio (Your setup), the search box (Tracked, as Discard does today).
 8. **The radios' hints**, in the mockup's grey: `Git command line` "(copies the command that fetches, switches and pulls)" and `Sourcetree` "(shows the "Check out in Sourcetree" link)", the second as in the mockup.
@@ -437,7 +437,7 @@ The changelog entry's text for PR 1, until the owner releases:
 ### Task 8: The whole, in the browser
 
 - [ ] **Step 1:** `npm test`. Expected: 633 tests, 631 pass, 0 fail, 2 skipped (the rehearsal's figures).
-- [ ] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup/browser-check.mjs http://localhost:3101 light <folder>`, then `dark`, each on a server just started with `PORT=3101 node index.mjs --fixtures`. Expected: `45 passed, 0 failed`; look at the screenshots it leaves in the folder. The script (headless Chrome, trusted keys and clicks) checks, with no console error:
+- [ ] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup/browser-check.mjs http://localhost:3101 light <folder>`, then `dark`, each on a server just started with `PORT=3101 node index.mjs --fixtures`. Expected: `46 passed, 0 failed`; look at the screenshots it leaves in the folder. The script (headless Chrome, trusted keys and clicks) checks, with no console error:
   1. Dashboard, no setup saved: every row has the branch and command buttons, no Sourcetree link; `c` clicks the command button. With a setup saved, no row is drawn before `/api/setup` answers.
   2. The gear says "Administration" and opens Tracked. "Your setup" puts `#setup` in the address without a history entry; a reload keeps the tab; ← and → move between the tabs.
   3. Choose Sourcetree: the summary reads "1 unsaved change: the Git tool"; Discard puts it back, the focus on the radio.
@@ -453,6 +453,6 @@ The changelog entry's text for PR 1, until the owner releases:
 ## Status
 
 - 2026-12-29: plan written and rehearsed (Tasks 1 to 7 in a throwaway clone, its corrections applied here); nothing built. The rehearsal's record is in `.superpowers/sdd/2026-12-29-user-setup/progress.md`.
-- 2026-12-29: plan reviewed: 5 findings (2 important, 3 minor), applied; the Decisions ruled. A stronger test of the failed Save (Task 2), the browser script extended to 45 checks, pitfall 14 (Task 7). Not split: 8 tasks, in sequence.
+- 2026-12-29: plan reviewed: 5 findings (2 important, 3 minor), applied; the Decisions ruled. A stronger test of the failed Save (Task 2), the browser script extended to 46 checks, pitfall 14 (Task 7). Not split: 8 tasks, in sequence.
 
 **Done:** none. **Remains:** Tasks 1 to 8. **Open minors (not planned):** a Save that stays does not say why (Decisions 5 and 10). **An issue of its own:** a pull request whose `source.repository` is null (a deleted fork) breaks the whole selection, before this PR as after it: #173, before PR 2. **By design:** the open dashboard tabs read the setup at their next load only (§5.4).
