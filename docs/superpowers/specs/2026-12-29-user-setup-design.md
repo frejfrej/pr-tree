@@ -84,7 +84,7 @@ commands, and the CLI link already opens Windows Terminal on Windows.
 
 ### 5.1 The setup
 
-| Field | Values | Default (a new install) |
+| Field | Values | Default (no `setup.json` yet) |
 |---|---|---|
 | `git` | `"cli"` or `"sourcetree"` | `"cli"` |
 | `claude` | `"none"`, `"desktop"` or `"cli"` | `"none"` |
@@ -93,37 +93,71 @@ commands, and the CLI link already opens Windows Terminal on Windows.
 | `clonePaths` | `{ <repository>: <absolute path> }` | `{}` |
 
 *My call:* the defaults keep today's row without the Sourcetree link: someone
-who uses Sourcetree ticks it once. *My call:* the placeholders are
+who uses Sourcetree ticks it once. That holds for an upgrade too: the link goes
+until Sourcetree is chosen, and the changelog entry says so. *My call:* the placeholders are
 `{branch}` and `{pullRequest}` (braces: `<PR number>` reads like HTML and the
 owner's own commands use `<…>` for arguments).
 
 The clone of a repository is `clonePaths[repository]` when set, else
 `clonesFolder` joined with the repository's name (its slug, as the tracked set
 names it), else none. The join uses the folder's own separator (`\` when the
-folder holds one and no `/`, else `/`). A repository with no clone gets no
-Claude icon.
+folder holds one and no `/`, else `/`), once: a folder typed with a trailing
+separator (`C:\dev\`, `/`) does not double it. A repository with no clone gets
+no Claude icon.
+
+For a pull request, that name is the slug in its destination repository's
+`full_name` (`workspace/slug`), not `repository.name`, which is Bitbucket's
+display name and may differ from the slug. `clonePaths` is read by own
+property only (`Object.hasOwn`): `constructor` and `__proto__` are repository
+names like any other (#105).
+
+A path is **valid** when it is absolute (`/…`, `X:\…` or `X:/…`), is not a
+network path (`\\…`, `//…`), has no `..` segment and holds no control, format
+or bidirectional character (`\p{C}`): Claude Code refuses the others in a link.
+Whether the folder exists is not checked: Claude says it.
 
 ### 5.2 The server
 
 - `setup.mjs`, a `createSetup({ document, log })` factory like tracked.mjs:
   reads `setup.json` (missing: the defaults, nothing written until a Save),
-  validates, writes through `durable-file.mjs`. In fixture mode the document is
-  memory, as tracked.mjs does, starting from the defaults.
+  validates, writes through `durable-file.mjs`, one Save at a time (queued, as
+  tracked.mjs does: two writes at once would share the temporary file). In
+  fixture mode the document is memory, as tracked.mjs does, starting from the
+  defaults.
+- The file is read once, at the start, and never stops it, unlike
+  `tracked.json`: it holds preferences. A file that cannot be read or is not a
+  JSON object gives the defaults; a field missing or invalid gives that field's
+  default, an invalid `clonePaths` entry is left out, an unknown field is
+  ignored. Each is logged, but for a missing field: PR 2 reads the file PR 1
+  wrote. The file is left as it is until the next Save, which replaces it whole.
 - `GET /api/setup`: the setup. `PUT /api/setup`: replaces it whole, behind
   `writeGuards` (JSON, the page's build, 100 kB). Validation refuses with a 400
-  naming the field: an unknown key, a `git` or `claude` value outside its list,
-  a `prompt` empty or over 4,000 characters, a path that is not absolute
-  (`/…`, `X:\…`, `\\…`) or holds a control character, a `clonePaths` name that
-  `isRepositoryName` refuses. *My call:* a `clonePaths` name need not be
-  tracked: untracking a repository should not lose its path.
-- `setup.json` is git-ignored and never served (CLAUDE.md, pitfall 1).
-- A test of each refusal; a test in server.test.mjs; PRD.md section 7.5.
+  naming the field: a body that is not an object, an unknown or a missing key,
+  a `git` or `claude` value outside its list, a `prompt` blank or over 4,000
+  characters, a path that is not valid (§5.1; `clonesFolder` may be `""`, a
+  `clonePaths` value may not: the page leaves an emptied override out), a
+  `clonePaths` name that `isRepositoryName` refuses. *My call:* a `clonePaths`
+  name need not be tracked: untracking a repository should not lose its path.
+- `setup.json*` is git-ignored (the temporary file of a write too) and never
+  served (CLAUDE.md, pitfall 1).
+- A test of each refusal; a test in server.test.mjs.
+- The documents that describe what this changes, in the PR that changes it:
+  PRD.md (7.3 the file, 7.5 the routes, F2.11 the row's actions, NFR-SEC9,
+  which says every name of a write's body is matched against the catalogue:
+  `clonePaths` names are matched against the repository-name pattern only, and
+  reach no Atlassian URL), CLAUDE.md ("Where things are", the write routes'
+  rule in "Add or change an endpoint", pitfall 1), README.md (the help).
 
 ### 5.3 The admin page
 
 - Two tabs (ruling 4): "Tracked" (today's page: toolbar, the two columns, its
   footer) and "Your setup". A tab is a `role="tablist"` of two buttons;
-  `#setup` in the URL opens the second tab (the gear still opens Tracked).
+  `#setup` in the URL opens the second tab (the gear still opens Tracked), and
+  choosing a tab replaces the hash, so a reload keeps it (no history entry).
+  The tabs follow the ARIA pattern: `aria-selected`, `aria-controls`, ← and →
+  between them, each panel a `role="tabpanel"` (pitfall 16).
+- The page's title, its heading and the gear's label no longer name the
+  tracked lists only: "Administration", as in mockup B.
 - "Your setup", mockup B:
   - **Git**: two radios, "Git command line" and "Sourcetree".
   - **Claude**: three radios, "None", "Claude Desktop", "Claude Code (opens in
@@ -132,6 +166,12 @@ Claude icon.
     (*My call*: a choice of None keeps them for later).
   - **Clones**: the folder; then one line per tracked repository with the path
     it resolves to and an override box (empty: the folder's path).
+  - The tab reads `GET /api/setup` and `GET /api/tracked`, not the catalogue: it
+    works while the catalogue is being read or cannot be (an Atlassian pause, a
+    503). Its clone lines are the repositories tracked on the server, not the
+    ticks of the other tab not saved yet; they are read again after a Tracked
+    Save that stays on the page. A failed read of the setup shows an error and
+    no form: a Save over it would replace the setup with the defaults.
   - Its own footer: the unsaved summary, Discard, Save. Save writes the setup
     and goes back to the dashboard as the Tracked Save does (the confirmation
     left in sessionStorage), *My call*.
@@ -140,6 +180,12 @@ Claude icon.
   draft only: it checks both). *My call:* a Save goes back to the dashboard
   only when the other tab has no unsaved change; otherwise the page stays,
   shows the confirmation in place, and the other tab keeps its draft.
+  A Setup Save also stays while a scan or an import runs in the Tracked tab:
+  the page drives them, and leaving would stop them without a word.
+  A Tracked Save that stays (new: today it always leaves) takes the answer as
+  the saved set, unlocks the controls, and reads the catalogue again (cached,
+  joined with the tracked set at each answer), so the footer and the "Not
+  found" note follow.
 
 ### 5.4 The dashboard row and keys
 
@@ -147,11 +193,13 @@ Claude icon.
   Sourcetree link.
 - **Git `sourcetree`**: copy branch (`b`), the Sourcetree link (`c` opens it);
   no copy-command button.
-- **Claude `desktop` or `cli`**, the repository having a clone: after the
+- **Claude `desktop` or `cli`**, the repository having a clone and the branch a
+  plain name (§5.5): after the
   branch actions, one Claude icon (ruling 6), key `a`. Font Awesome 5.15 has no
   Claude logo: an asterisk (`fa-asterisk`) in a new colour token, both themes
-  (pitfall 15). Its `aria-label` and tooltip: "Open in Claude Desktop: <the
-  prompt>" or "Open in Claude Code: <the prompt>".
+  (pitfall 15). Its tooltip: "Open in Claude Desktop: <the prompt>" or "Open in
+  Claude Code: <the prompt>". Its `aria-label`: "Open pull request 412 in Claude
+  Code" (or Desktop): a prompt of several lines is no name for a link.
   - Desktop: `claude://code/new?folder=<clone>&q=<prompt>`.
   - CLI: `claude-cli://open?cwd=<clone>&q=<prompt>`.
   - Values through `encodeURIComponent`, as `sourcetreeUrl` does.
@@ -171,17 +219,32 @@ Claude icon.
   `{pullRequest}` is the pull request's Bitbucket id (the clone names the
   repository); `{branch}` its source branch.
 - A pull request from a fork gets no Claude icon (*My call*): its branch is not
-  on the clone's `origin`. It keeps the copy-branch button and, with
+  on the clone's `origin`. A fork is a source `full_name` other than the
+  destination's, or none (a fork deleted); its `name` may be the same. The
+  fixtures hold no fork: the tests cover it, not the browser. It keeps the copy-branch button and, with
   Sourcetree, the Sourcetree link pointing at the fork, as today.
 - The help (README.md) says which keys exist with which setup, and that the
-  Claude Code link works once Claude Code has run one interactive session (it
-  registers `claude-cli://` then).
+  Claude Code link works once a message was sent in an interactive Claude Code
+  session (it registers `claude-cli://` then), and that `setup.json` is copied by
+  hand to another machine, the Export leaving it out.
 
 ### 5.5 Untrusted text
 
 A branch name is anyone's text, and it goes into a prompt that Claude acts on.
 The link fills the prompt in without sending it: the person reads it before
-pressing Enter. The default prompt puts the name in backticks. The link's
+pressing Enter. The default prompt puts the name in backticks.
+
+Backticks do not hold every name: git allows a backtick, `$(…)`, `;`, `|`, a
+no-break space and bidirectional characters in one, so a name could close the
+quote, read as a sentence, or run a command in the shell Claude pastes it in.
+The Claude icon is shown only for a **plain** name: letters, digits, marks and
+`. _ / - # + @ = ,`, not starting with `-` (`/^(?!-)[\p{L}\p{N}\p{M}._\/#+@=,-]+$/u`).
+Any other branch gets no Claude icon, as `switchCommand` gives no command to a
+name no quoting carries. The prompt is filled in one pass with a replacer
+function: a branch named `x{pullRequest}` or `a$&b` is not substituted again.
+Braces of any other word stay as typed.
+
+The link's
 values are URL-encoded; the tooltip and `aria-label` go through `escapeHtml`
 (pitfall 2). The clone path and the prompt are the user's own text, from
 their setup.
@@ -197,10 +260,14 @@ touches it: it holds this machine's paths and one person's choices.
   `claude-cli://` (`q`), 14,000 for `claude://`. A filled-in prompt over 5,000
   characters gets no Claude icon (a branch name is short; the template is
   capped at 4,000).
-- `claude-cli://` is registered only after Claude Code has run an interactive
-  session; on Windows it opens Windows Terminal first, then PowerShell, then
-  cmd.exe. Whether it opens a new tab or a new window is not documented: the
-  owner checks it on Windows (Windows Terminal's "New instance behavior").
+- `claude-cli://` is registered only once a message was sent in an interactive
+  Claude Code session (starting one is not enough); on Windows it opens Windows
+  Terminal first, then PowerShell, then cmd.exe. The documentation says "a new
+  terminal window opens" and names neither tabs nor the shell: the owner checks
+  on Windows whether it is a PowerShell tab (ruling 1), and Windows Terminal's
+  "New instance behavior" setting if it is not.
+- `claude-cli://` refuses a `cwd` that is a network path, has a `..` segment or
+  holds invisible or bidirectional characters (§5.1's valid path).
 - Claude Desktop asks to confirm a folder that came from a link, every time.
 - Server modules never read config.js; the factory takes its document and log.
 - The CSP: the Claude link is an `<a href>` like the Sourcetree link; no inline
@@ -226,6 +293,16 @@ touches it: it holds this machine's paths and one person's choices.
 1. to 7.: §2, decided by the owner during the shaping.
 8. (2026-12-29) The owner approved the design with its *My call* choices, and asked for the rest of the topic to run unattended.
 
+Taken by the spec review, unattended (2026-12-29):
+
+9. The Claude icon is shown only for a plain branch name (§5.5), because git allows names that close the backticks or run a command. Cost if wrong: a pull request with an unusual branch name has no icon; the pattern is one line.
+10. Network paths (`\\server\…`, `\\wsl$\…`) are refused as clones, because `claude-cli://` refuses them. Cost if wrong: a clone on a share can't be used with Claude Desktop, which documents no such limit.
+11. An invalid `setup.json` never stops the start: the defaults, field by field, and a log line. Cost if wrong: a hand edit gone wrong is replaced by the next Save.
+12. The clone of a pull request is found by the slug of its destination's `full_name`, not by `repository.name`. Cost if wrong: none seen; the two are equal in the fixtures.
+13. A Setup Save stays on the page while a scan or an import runs in the other tab. Cost if wrong: one more click to go back.
+14. The Claude link's `aria-label` is short and the prompt only in the tooltip, changing one *My call* text of §5.4. Cost if wrong: one string.
+
 ## Progress
 
 - 2026-12-29 Shape done: this spec, approved by the owner; the rest of the topic runs unattended (the owner's words: "approved, proceed on this topic unattended").
+- 2026-12-29 Spec reviewed: 15 findings (0 critical, 7 important, 8 minor), all applied here; rulings 9 to 14.
