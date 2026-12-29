@@ -270,6 +270,10 @@ test('the admin page has two tabs, each named, tied to its panel, Tracked shown 
     assert.match(html, /<h1 class="app-brand"><span class="app-name">Administration<\/span><\/h1>/);
     assert.match(html, /<div class="admin-tabs" role="tablist" aria-label="Administration">\s*<button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="true" aria-controls="trackedPanel">Tracked<\/button>\s*<button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="false" aria-controls="setupPanel" tabindex="-1">Your setup<\/button>\s*<\/div>/);
     assert.match(html, /<div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab">[\s\S]*id="adminSearch"[\s\S]*id="saveButton"[\s\S]*<div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab" hidden>/);
+    assert.match(html, /<div id="setupMessage" class="admin-message" role="status" hidden><\/div>\s*<div id="setupForm" class="admin-setup" hidden>\s*<fieldset class="admin-fieldset">\s*<legend>Git<\/legend>/);
+    assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="cli"> Git command line <span class="admin-hint">\(copies the command that fetches, switches and pulls\)<\/span><\/label>/);
+    assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="sourcetree"> Sourcetree <span class="admin-hint">\(shows the "Check out in Sourcetree" link\)<\/span><\/label>/);
+    assert.match(html, /<span id="setupUnsaved" class="admin-unsaved" aria-live="polite">No unsaved change<\/span>\s*<span class="admin-footer-spacer"><\/span>\s*<button type="button" id="setupDiscard" class="button" disabled>Discard<\/button>\s*<button type="button" id="setupSave" class="button button-primary" disabled>Save<\/button>/);
 });
 
 test('the banner links to the admin page with a gear named for screen readers, before the theme toggle (#160)', async () => {
@@ -307,9 +311,11 @@ test('the admin page is served from public/, loads local files only, names every
     assert.match(html, /<progress id="scanProgressBar"[^>]*aria-label="Scan progress"/);
     assert.match(html, /<button type="button" id="catalogueRefresh" class="link-button">[\s\S]*?<\/button> · <button type="button" id="exportButton" class="link-button"><i class="fas fa-file-export" aria-hidden="true"><\/i> Export<\/button> · <button type="button" id="importButton" class="link-button" disabled><i class="fas fa-file-import" aria-hidden="true"><\/i> Import<\/button><input type="file" id="importFile" accept="\.json,application\/json" aria-label="Import file" hidden>/);
     assert.match(html, /<h2 id="repositoriesHeading">Repositories<\/h2>[\s\S]*<h2 id="jiraProjectsHeading">Jira projects<\/h2>/);
-    const source = readFileSync(path.join(root, 'public', 'admin.js'), 'utf8');
-    assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML/, 'names from Atlassian through textContent only (NFR-SEC7)');
-    assert.doesNotMatch(source, /(?<![A-Za-z])fetch\(/, 'every request through apiFetch (pitfall 9)');
+    for (const file of ['admin.js', 'admin-setup.js', 'admin-parts.js']) {
+        const source = readFileSync(path.join(root, 'public', file), 'utf8');
+        assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML/, `${file}: names from Atlassian through textContent only (NFR-SEC7)`);
+        assert.doesNotMatch(source, /(?<![A-Za-z])fetch\(/, `${file}: every request through apiFetch (pitfall 9)`);
+    }
 });
 
 test('the copy buttons of the tree report to screen readers through one status region, outside the tree pane a render replaces', async () => {

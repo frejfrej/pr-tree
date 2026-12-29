@@ -66,6 +66,20 @@
     </div>
   </div>
   <div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab" hidden>
+    <div id="setupMessage" class="admin-message" role="status" hidden></div>
+    <div id="setupForm" class="admin-setup" hidden>
+      <fieldset class="admin-fieldset">
+        <legend>Git</legend>
+        <label class="admin-choice"><input type="radio" name="git" value="cli"> Git command line <span class="admin-hint">(copies the command that fetches, switches and pulls)</span></label>
+        <label class="admin-choice"><input type="radio" name="git" value="sourcetree"> Sourcetree <span class="admin-hint">(shows the "Check out in Sourcetree" link)</span></label>
+      </fieldset>
+    </div>
+    <div class="admin-footer">
+      <span id="setupUnsaved" class="admin-unsaved" aria-live="polite">No unsaved change</span>
+      <span class="admin-footer-spacer"></span>
+      <button type="button" id="setupDiscard" class="button" disabled>Discard</button>
+      <button type="button" id="setupSave" class="button button-primary" disabled>Save</button>
+    </div>
   </div>
 </main>
 
