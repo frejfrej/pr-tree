@@ -1455,9 +1455,17 @@ select:disabled {
     color: var(--success-strong);
 }
 
-.commit-badge-behind {
+/* A link when Claude can sync the stack: over the colour and weight of the links of a row */
+.pull-request .commit-badge-behind {
     border-color: var(--error-strong);
     color: var(--error-strong);
+    font-weight: 500;
+}
+
+.pull-request a.commit-badge-behind:hover {
+    background-color: var(--error-strong);
+    color: var(--on-accent-text);
+    text-decoration: none;
 }
 
 .commit-badge i {

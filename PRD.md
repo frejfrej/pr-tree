@@ -126,7 +126,7 @@ Development teams using Bitbucket and Jira face several workflow inefficiencies:
 - F2.1: List all PRs ordered by most recently updated (descending)
 - F2.2: Display PR hierarchy showing branch relationships; a pull request whose fork was deleted is shown under its destination repository, without commit counts, SYNC status, fetch command, Sourcetree link nor Claude icon
 - F2.3: Show PR status (open, approved, conflicts, etc.); a pull request every reviewer approved shows as approved only without open tasks, as in progress otherwise (the tasks are its assignee's work)
-- F2.4: Display commit ahead/behind counts relative to destination branch
+- F2.4: Display commit ahead/behind counts relative to destination branch. When the setup names a Claude (F1.11), the behind badge of a pull request is a link opening a session in the clone of its repository, as the Claude icon's does (F2.11), with the fixed prompt `/ai-skills:sync-prs up to and including <pull request number>`, filled in and not sent, when that pull request or one under it in its stack is behind its destination (a `-0` badge over a late one is a link, too); a plain badge otherwise, without a clone or for a fork. The prompt names no branch, so an unusual branch name keeps the link
 - F2.5: Show associated Jira issues with status badges
 - F2.6: Indicate when PR has conflicts with parent branch
 - F2.7: Mark draft pull requests with a "Draft" badge and show the number of open tasks of a pull request

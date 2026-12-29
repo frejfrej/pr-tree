@@ -77,6 +77,7 @@
     ```
     * The Claude Code link works once a message was sent in an interactive Claude Code session
     * A pull request has no Claude icon when no clone of its repository is known, when it comes from a fork (its branch is not on your clone's `origin`), when its branch name is unusual (only letters, digits and `. _ / - # + @ = ,` are accepted, not starting with `-` nor `@`: the name goes into a prompt Claude acts on), or when the prompt is over 5,000 characters once filled in
+* With Claude chosen, the red badge counting the commits a pull request is behind is a link too: it opens the same Claude in the same clone with `/ai-skills:sync-prs up to and including <number>`, filled in and not sent, which syncs the stack from its root branch up to that pull request. The badge counts against the pull request's own destination only, so a `-0` is a link as well when a pull request under it in the stack is behind; when none is, it is a plain badge. The `ai-skills` plugin must be installed in that Claude. There is no such link without a clone or for a fork; an unusual branch name does not matter, the prompt holding the number only
 * A pull request whose fork was deleted is shown under its destination repository, with its branch name to copy only: no commit counts, SYNC status, command nor Sourcetree link, and no Claude icon. The "Not checked" SYNC filter finds it
 * Smart reload: Automatically updates the page when new data is available without full page refresh
     * Repaint is only done if there are changes in the data returned by the server
