@@ -4,7 +4,7 @@ import { generateSelectionData, fixtureSelections } from '../fixtures/generate.m
 import { buildFilterIndex } from '../public/app-filter.js';
 import { sourcetreeUrl, switchCommand } from '../public/copy-branch.js';
 import { issueLinkOptions } from '../public/issue-links.js';
-import { defaultSetup } from '../public/setup-rules.mjs';
+import { defaultSetup } from '../public/setup-rules.js';
 import { renderRepositories, pullRequestsByDestination, renderOrphanedIssues, findRootBranches, pullRequestsInTree, calculateTotalPullRequests, calculateDescendants, renderParticipant, escapeHtml, relatedPullRequestsByIssue, treeRelatedPullRequests, initializePopovers } from '../public/app-render.js';
 import { node, fakeDocument } from './fake-dom.mjs';
 

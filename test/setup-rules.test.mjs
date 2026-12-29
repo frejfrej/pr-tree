@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { defaultSetup, isClonePath } from '../public/setup-rules.mjs';
+import { defaultSetup, isClonePath, setupOf, setupRefusal } from '../public/setup-rules.js';
 import { marked } from '../public/vendor/marked/marked.esm.js';
 import { escapeHtml } from '../public/escape-html.js';
 
@@ -33,4 +33,36 @@ test('isClonePath: an absolute path, no network path, no "..", nothing invisible
         null, undefined, 1, ['/a'], {}]) {
         assert.equal(isClonePath(path), false, JSON.stringify(path));
     }
+});
+
+const setupWith = changes => ({ ...defaultSetup, ...changes });
+const pathRule = 'an absolute path, not a network path, without ".." nor invisible characters';
+
+test('setupRefusal names the field that is not valid and what it may hold (#171, #172)', () => {
+    for (const changes of [
+        {}, { git: 'sourcetree' }, { claude: 'desktop' }, { claude: 'cli' }, { prompt: 'x'.repeat(4000) }, { prompt: '😀' }, { clonesFolder: 'C:\\dev' }, { clonesFolder: '/' },
+        { clonePaths: { 'products.web.oslc': '/dev/oslc', constructor: 'D:\\x' } }, { clonePaths: JSON.parse('{ "__proto__": "/x" }') }
+    ]) assert.equal(setupRefusal(setupWith(changes)), null, JSON.stringify(changes).slice(0, 80));
+    const refused = (field, values, expected) => {
+        for (const value of values) assert.equal(setupRefusal(setupWith({ [field]: value })), `${field} must be ${expected}`, JSON.stringify(value)?.slice(0, 80));
+    };
+    refused('git', ['svn', '', null, ['cli'], 'CLI'], '"cli" or "sourcetree"');
+    refused('claude', ['code', '', null, ['cli']], '"none", "desktop" or "cli"');
+    // half a surrogate pair: encodeURIComponent throws on it
+    refused('prompt', ['', ' \n\t', 'x'.repeat(4001), 'a\ud800b', null, 1], 'a text of 4,000 characters at most, not blank');
+    refused('clonesFolder', ['dev', '\\\\server\\share', '/a/../b', ' ', null], `"" or ${pathRule}`);
+    refused('clonePaths', [null, [], '/dev', { repo: '' }, { repo: 'dev' }, { repo: null }, JSON.parse('{ "__proto__": "dev" }')], `a path by repository name, each ${pathRule}`);
+});
+
+test('setupOf: the stored setup, the defaults for what is missing, invalid or no setup at all, an unknown field ignored', () => {
+    for (const text of [null, '', '{ "git": ', 'null', '[]', '"cli"', '1', '{}', '{ "git": "svn", "claude": ["cli"], "prompt": "", "clonesFolder": "dev", "clonePaths": [] }', '{ "editor": "vim", "__proto__": { "git": "sourcetree" } }']) {
+        assert.deepEqual(setupOf(text), defaultSetup, String(text));
+    }
+    assert.deepEqual(setupOf('{ "git": "sourcetree", "claude": "code" }'), setupWith({ git: 'sourcetree' }));
+    // the valid clones stay, each on its own; __proto__ is a repository name like any other
+    const { clonePaths } = setupOf('{ "clonePaths": { "good": "/dev/good", "bad": "dev", "__proto__": "/dev/proto" } }');
+    assert.deepEqual(Object.entries(clonePaths), [['good', '/dev/good'], ['__proto__', '/dev/proto']]);
+    // a copy: the defaults are nobody's to change
+    setupOf(null).clonePaths.repo = '/x';
+    assert.deepEqual(defaultSetup.clonePaths, {});
 });

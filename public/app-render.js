@@ -55,7 +55,7 @@ import { escapeHtml } from './escape-html.js';
 import { sourcetreeUrl, switchCommand } from './copy-branch.js';
 import { claudeLink, claudeSyncLink } from './claude-link.js';
 import { shownIssueLinks } from './issue-links.js';
-import { defaultSetup } from './setup-rules.mjs';
+import { defaultSetup } from './setup-rules.js';
 
 // The one escape of the page, shared with the filter options (escape-html.js)
 export { escapeHtml };

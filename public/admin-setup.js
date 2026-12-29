@@ -1,42 +1,37 @@
 /**
  * The "Your setup" tab of the admin page (#171): the Git tool of the person,
- * where Claude opens and with which prompt, and where the clones are, read
- * from /api/setup and saved there, the whole setup at once. It owns its form,
- * its footer, its message regions and its draft; admin.js owns the tabs
- * and the Tracked tab, and says when a Save must stay on the page (`mustStay`,
- * read when the Save's answer arrives) and how to leave for the dashboard
- * (`leave`). It never imports app.js nor admin.js, sends through apiFetch and
- * writes text through textContent.
+ * where Claude opens and with which prompt, and where the clones are, kept by
+ * the browser (setup-store.js), the whole setup at once: the server knows none
+ * of it. It owns its form, its footer, its message regions and its draft;
+ * admin.js owns the tabs and the Tracked tab, and says when a Save must stay on
+ * the page (`mustStay`) and how to leave for the dashboard (`leave`). It never
+ * imports app.js nor admin.js and writes text through textContent.
  *
- * A setup that cannot be read shows no form: a Save over it would replace the
- * setup with the defaults. The clone lines are the repositories tracked on the
- * server (/api/tracked). The draft follows the typing; it is never edited in
- * place. The boxes are written at the load, a Discard and a Save's answer,
- * never while typing.
+ * The clone lines are the repositories tracked on the server (/api/tracked,
+ * through apiFetch). The draft follows the typing; it is never edited in place.
+ * The boxes are written at the load and a Discard, never while typing.
  */
 
 import { apiFetch } from './page-updated.js';
-import { byId, setText, readBody, focusLost, jsonHeaders, staleText, createMessageRegion } from './admin-parts.js';
+import { byId, setText, focusLost, staleText, createMessageRegion } from './admin-parts.js';
 import { setupUnsavedSummary, isSetupUnsaved, setupSavedText, typedPath, ownClonePath, withClonePath, cloneText, isInvalidPath } from './setup-model.js';
+import { readSetup, saveSetup } from './setup-store.js';
 import { sameList } from './selection.js';
 
-const unreadableText = 'Could not read your setup. Reload the page to try again.';
 const unreadableTrackedText = 'Could not read the tracked repositories. Reload the page to try again.';
 
 /**
  * @param {object} options
  * @param {() => boolean} options.mustStay - the other tab has something a leaving page would lose
  * @param {(text: string) => void} options.leave - goes to the dashboard, which shows the text
- * @returns {{ start: () => void, isUnsaved: () => boolean, isSaving: () => boolean, readRepositories: () => Promise<void> }}
+ * @returns {{ start: () => void, isUnsaved: () => boolean, readRepositories: () => Promise<void> }}
  */
 export function createSetupTab({ mustStay, leave }) {
     const message = createMessageRegion('setupMessage');
     const linesMessage = createMessageRegion('cloneLinesMessage');
-    // The server's setup and the one edited, null until it is read
-    let saved = null;
-    let draft = null;
-    // Nothing changes the draft while a Save is in flight
-    let saving = false;
+    // The setup kept and the one edited
+    let saved = readSetup();
+    let draft = { ...saved };
 
     // The tracked repositories read, null until then or after a failed read; those the lines show
     let repositories = null;
@@ -45,7 +40,7 @@ export function createSetupTab({ mustStay, leave }) {
     let linesGeneration = 0;
 
     const lineBoxes = () => [...byId('cloneLines').querySelectorAll('input[data-clone]')];
-    const isUnsaved = () => draft !== null && isSetupUnsaved(saved, draft);
+    const isUnsaved = () => isSetupUnsaved(saved, draft);
 
     function markValidity(box, path) {
         if (isInvalidPath(path)) box.setAttribute('aria-invalid', 'true');
@@ -64,9 +59,7 @@ export function createSetupTab({ mustStay, leave }) {
     }
 
     function render() {
-        if (!draft) return;
         for (const radio of byId('setupForm').querySelectorAll('input[type="radio"]')) radio.checked = radio.value === draft[radio.name];
-        for (const control of byId('setupForm').querySelectorAll('input, textarea')) control.disabled = saving;
         markValidity(byId('clonesFolder'), draft.clonesFolder);
         for (const box of lineBoxes()) {
             const name = box.dataset.clone;
@@ -75,8 +68,8 @@ export function createSetupTab({ mustStay, leave }) {
         }
         setText(byId('setupUnsaved'), setupUnsavedSummary(saved, draft));
         const unsaved = isUnsaved();
-        byId('setupDiscard').disabled = !unsaved || saving;
-        byId('setupSave').disabled = !unsaved || saving;
+        byId('setupDiscard').disabled = !unsaved;
+        byId('setupSave').disabled = !unsaved;
     }
 
     // A line per tracked repository: its name, the path it resolves to, a box for a path of its own
@@ -100,9 +93,8 @@ export function createSetupTab({ mustStay, leave }) {
         return line;
     }
 
-    // Built once both the setup and the repositories are read, in either order; the same names leave them, and the focus in them, alone
+    // The same names leave the lines, and the focus in them, alone
     function buildLines() {
-        if (!draft || !repositories) return;
         if (shownRepositories && sameList(shownRepositories, repositories)) return;
         shownRepositories = repositories;
         const hint = document.createElement('p');
@@ -160,64 +152,23 @@ export function createSetupTab({ mustStay, leave }) {
         render();
     }
 
-    async function load() {
-        try {
-            const response = await apiFetch('/api/setup');
-            if (!response) {
-                message.show(staleText, 'error');
-                return;
-            }
-            if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            saved = await response.json();
-        } catch (error) {
-            console.error('Error loading the setup:', error);
-            message.show(unreadableText, 'error');
+    function save() {
+        const refusal = saveSetup(draft);
+        if (refusal) {
+            message.show(`Could not save: ${refusal}`, 'error');
             return;
         }
-        draft = { ...saved };
-        byId('setupForm').hidden = false;
-        writeBoxes();
-        buildLines();
-        render();
-    }
-
-    async function save() {
-        if (saving || !draft) return;
-        saving = true;
-        render();
-        try {
-            const response = await apiFetch('/api/setup', { method: 'PUT', headers: jsonHeaders, body: JSON.stringify(draft) });
-            if (!response) {
-                message.show(staleText, 'error');
-            } else {
-                const body = await readBody(response);
-                if (response.ok) {
-                    saved = body;
-                    draft = { ...body };
-                    writeBoxes();
-                    const text = setupSavedText(new Date());
-                    if (!mustStay()) {
-                        leave(text);
-                        // saving stays true: the page is leaving
-                        return;
-                    }
-                    message.show(text, 'success');
-                } else {
-                    message.show(`Could not save: ${body.error ?? `HTTP ${response.status}`}`, 'error');
-                }
-            }
-        } catch (error) {
-            console.error('Error saving the setup:', error);
-            message.show(`Could not save: ${error.message}`, 'error');
+        // First: the question before leaving does not ask
+        saved = draft;
+        const text = setupSavedText(new Date());
+        if (!mustStay()) {
+            leave(text);
+            return;
         }
-        saving = false;
+        message.show(text, 'success');
         render();
-        // Save was disabled while saving, which drops its focus to the page; saved, it stays disabled
-        if (isUnsaved()) {
-            if (focusLost()) byId('setupSave').focus();
-        } else {
-            focusChecked();
-        }
+        // Save is disabled now
+        focusChecked();
     }
 
     function discard() {
@@ -235,11 +186,11 @@ export function createSetupTab({ mustStay, leave }) {
             byId('setupForm').addEventListener('input', edit);
             byId('setupSave').addEventListener('click', save);
             byId('setupDiscard').addEventListener('click', discard);
-            load();
+            writeBoxes();
+            render();
             readRepositories();
         },
         isUnsaved,
-        isSaving: () => saving,
         readRepositories
     };
 }

@@ -9,7 +9,7 @@ import path from 'path';
  * process left behind ("<file>.<pid>.tmp" of a pid no longer running) are
  * removed. A document (a named text, a file or memory) is read and written
  * through fileDocument and memoryDocument, a JSON one's text made by
- * serialize. Shared by sync-cache.mjs, tracked.mjs and setup.mjs; it knows
+ * serialize. Shared by sync-cache.mjs and tracked.mjs; it knows
  * nothing of what the files hold, and does not queue writes: callers write
  * one at a time.
  */
