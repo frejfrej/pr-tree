@@ -13,7 +13,7 @@ import { pullRequestKey } from '../public/pull-request-key.mjs';
 import { contentSecurityPolicy } from '../security-headers.mjs';
 import { pageBuildHeader, pageBuildOf } from '../page-build.mjs';
 import { conflictRuleVersion } from '../conflicts.mjs';
-import { defaultSetup } from '../public/setup-model.js';
+import { defaultSetup } from '../public/setup-rules.mjs';
 
 /**
  * Runs the server in fixture mode on an ephemeral port and checks what it
@@ -277,6 +277,10 @@ test('the admin page has two tabs, each named, tied to its panel, Tracked shown 
     assert.match(html, /<div id="setupMessage" class="admin-message" role="status" hidden><\/div>\s*<div id="setupForm" class="admin-setup" hidden>\s*<fieldset class="admin-fieldset">\s*<legend>Git<\/legend>/);
     assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="cli"> Git command line <span class="admin-hint">\(copies the command that fetches, switches and pulls\)<\/span><\/label>/);
     assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="sourcetree"> Sourcetree <span class="admin-hint">\(shows the "Check out in Sourcetree" link\)<\/span><\/label>/);
+    assert.match(html, /<fieldset class="admin-fieldset">\s*<legend>Claude<\/legend>\s*<label class="admin-choice"><input type="radio" name="claude" value="none"> None<\/label>\s*<label class="admin-choice"><input type="radio" name="claude" value="desktop"> Claude Desktop<\/label>\s*<label class="admin-choice"><input type="radio" name="claude" value="cli"> Claude Code <span class="admin-hint">\(opens in Windows Terminal on Windows\)<\/span><\/label>/);
+    assert.match(html, /<label class="admin-label" for="setupPrompt">Prompt <span class="admin-hint">\(\{branch\} and \{pullRequest\} are filled in\)<\/span><\/label>\s*<textarea id="setupPrompt" class="admin-text" rows="5" autocomplete="off" spellcheck="false"><\/textarea>\s*<\/fieldset>/);
+    assert.match(html, /<legend>Clones<\/legend>\s*<label class="admin-label" for="clonesFolder">Folder of my clones <span class="admin-hint">\(each clone named after its repository\)<\/span><\/label>\s*<input type="text" id="clonesFolder" class="admin-text" autocomplete="off" spellcheck="false">/);
+    assert.match(html, /<h2 id="cloneLinesHeading" class="admin-label">Tracked repositories <span class="admin-hint">\(a path of its own replaces the folder's\)<\/span><\/h2>\s*<div id="cloneLinesMessage" class="admin-message" role="status" hidden><\/div>\s*<div id="cloneLines" class="admin-clones" role="group" aria-labelledby="cloneLinesHeading"><\/div>\s*<\/fieldset>/);
     assert.match(html, /<span id="setupUnsaved" class="admin-unsaved" aria-live="polite">No unsaved change<\/span>\s*<span class="admin-footer-spacer"><\/span>\s*<button type="button" id="setupDiscard" class="button" disabled>Discard<\/button>\s*<button type="button" id="setupSave" class="button button-primary" disabled>Save<\/button>/);
 });
 
@@ -640,11 +644,12 @@ test('the import takes JSON only, from a page of the build served, 2 MB at most,
 test('/api/setup answers the setup, the page\'s defaults until a Save; a Save replaces it (#171)', async () => {
     const read = async () => (await fetch(`${baseUrl}/api/setup`)).json();
     assert.deepEqual(await read(), defaultSetup);
-    const saved = await writeJson('PUT', 'setup', { git: 'sourcetree' });
-    assert.deepEqual([saved.status, await saved.json()], [200, { git: 'sourcetree' }]);
-    assert.deepEqual(await read(), { git: 'sourcetree' });
+    const sourcetree = { ...defaultSetup, git: 'sourcetree' };
+    const saved = await writeJson('PUT', 'setup', sourcetree);
+    assert.deepEqual([saved.status, await saved.json()], [200, sourcetree]);
+    assert.deepEqual(await read(), sourcetree);
     assert.equal((await writeJson('PUT', 'setup', defaultSetup)).status, 200);
-    assert.doesNotMatch(await (await fetch(`${baseUrl}/api/export`)).text(), /sourcetree|"git"/, 'the export leaves the setup out (§5.6)');
+    assert.doesNotMatch(await (await fetch(`${baseUrl}/api/export`)).text(), /sourcetree|"git"|clonesFolder/, 'the export leaves the setup out (§5.6)');
 });
 
 test('a Save of the setup takes JSON only, from a page of the build served, 100 kB at most, the fields known only; each refusal is JSON and writes nothing (#171)', async () => {
@@ -657,8 +662,10 @@ test('a Save of the setup takes JSON only, from a page of the build served, 100 
         [json, '{"git":', 400, { error: 'Body is not JSON' }],
         [json, '[]', 400, { error: 'The setup must be an object' }],
         [json, '{}', 400, { error: 'Missing field', field: 'git' }],
-        [json, '{"git":"sourcetree","claude":"cli"}', 400, { error: 'Unknown field', field: 'claude' }],
-        [json, '{"git":"svn"}', 400, { error: 'git must be "cli" or "sourcetree"', field: 'git' }]
+        [json, '{"git":"sourcetree"}', 400, { error: 'Missing field', field: 'claude' }],
+        [json, '{"git":"sourcetree","editor":"vim"}', 400, { error: 'Unknown field', field: 'editor' }],
+        [json, '{"git":"svn"}', 400, { error: 'git must be "cli" or "sourcetree"', field: 'git' }],
+        [json, JSON.stringify({ ...defaultSetup, clonesFolder: '//server/share' }), 400, { error: 'clonesFolder must be "" or an absolute path, not a network path, without ".." nor invisible characters', field: 'clonesFolder' }]
     ]) {
         const refused = await send(headers, body);
         assert.deepEqual([refused.status, await refused.json()], [status, answer], body.slice(0, 60));

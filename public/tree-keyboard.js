@@ -10,8 +10,9 @@
  * pull request in Bitbucket, an orphaned issue in Jira), `i` its first Jira
  * issue; `c` copies the command fetching and switching to a pull
  * request's branch, or opens its Sourcetree link, as the setup has one or
- * the other, and `b` copies the branch name (a click on the row's button or
- * link, copy-branch.js); `x` selects the root pull request of the stack and
+ * the other, `b` copies the branch name (a click on the row's button or
+ * link, copy-branch.js), and `a` opens the pull request in Claude, where its
+ * row has the icon, once however long it is held; `x` selects the root pull request of the stack and
  * folds it. Enter
  * and Space on the row itself fold or unfold its stack, only while it shows
  * the focus ring: a click focuses a row too (it is focusable), and Space
@@ -271,6 +272,10 @@ export function handleTreeKey(event, { shownRows, selectedRow = null, select = (
             return clickIn(rowInSight, '.copy-switch, .sourcetree-link');
         case 'b':
             return clickIn(rowInSight, '.copy-branch');
+        case 'a':
+            // Each repeat of a held key would open a terminal: taken, and nothing done
+            if (event.repeat) return Boolean(rowInSight?.querySelector('.claude-link'));
+            return clickIn(rowInSight, '.claude-link');
         case 'x': {
             const root = rowInSight && rootRowOf(rowInSight);
             if (!root) return false;

@@ -10,7 +10,9 @@
  * source repository is null (a deleted fork, #173) is under its destination
  * repository, and nothing is stacked on its branch, which is no branch of it.
  * The branch actions of a row follow the setup's Git tool: the branch name,
- * then the command's button or the Sourcetree link.
+ * then the command's button or the Sourcetree link, then, when the setup names a
+ * Claude and the pull request has one, the icon opening it there
+ * (claude-link.js).
  * The tree carries no inline handler: app.js installs one click listener on
  * the pane, which copies what a copy button carries (handleCopyClick in
  * copy-branch.js) or toggles the block a click lands on and leaves the links
@@ -49,8 +51,9 @@ import { isDraft, issueApprovals, openTaskCount, otherReviewers, statusClass, sy
 import { pullRequestKey, rootBranchKey } from './pull-request-key.mjs';
 import { escapeHtml } from './escape-html.js';
 import { sourcetreeUrl, switchCommand } from './copy-branch.js';
+import { claudeLink } from './claude-link.js';
 import { shownIssueLinks } from './issue-links.js';
-import { defaultSetup } from './setup-model.js';
+import { defaultSetup } from './setup-rules.mjs';
 
 // The one escape of the page, shared with the filter options (escape-html.js)
 export { escapeHtml };
@@ -85,11 +88,23 @@ function sourcetreeLink(branch, repositoryFullName) {
                             </a>`;
 }
 
+// The icon opening a pull request in Claude, nothing without a link. The
+// prompt is in the tooltip only: several lines are no name for a link
+function claudeIcon(pullRequest, setup) {
+    const claude = claudeLink(pullRequest, setup);
+    if (!claude) return '';
+    return `<a class="claude-link" href="${escapeHtml(claude.url)}" title="Open in ${claude.app}: ${escapeHtml(claude.prompt)}" aria-label="Open pull request ${escapeHtml(pullRequest.id)} in ${claude.app}">
+                                <i class="fas fa-asterisk" aria-hidden="true"></i>
+                            </a>`;
+}
+
 // The branch actions of a pull request: copy its source branch name, then, as
 // the setup's Git tool is, check it out in Sourcetree or copy the command
 // fetching and switching to it (none for a name no quoting carries). Without
-// a source repository (a deleted fork), the name alone: nothing to fetch
-function branchActions(branch, repository, setup) {
+// a source repository (a deleted fork), the name alone: nothing to fetch. The
+// Claude icon comes last
+function branchActions(pullRequest, setup) {
+    const { branch: { name: branch }, repository } = pullRequest.source;
     let gitAction = '';
     if (repository && setup.git === 'sourcetree') {
         gitAction = sourcetreeLink(branch, repository.full_name);
@@ -100,6 +115,7 @@ function branchActions(branch, repository, setup) {
     return `<span class="branch-actions">
                             ${copyButton('copy-branch', 'fa-copy', branch, `Copy the branch name ${branch}`)}
                             ${gitAction}
+                            ${claudeIcon(pullRequest, setup)}
                         </span>`;
 }
 
@@ -486,7 +502,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
                             : ''}
                         ${renderTaskBadge(openTaskCount(pullRequest))}
                         ${renderReviewCommentBadges(pullRequest.reviewComments)}
-                        ${branchActions(pullRequest.source.branch.name, pullRequest.source.repository, setup)}
+                        ${branchActions(pullRequest, setup)}
                     </div>
                     ${alertsHtml}
                 </div>

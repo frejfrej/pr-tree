@@ -4,6 +4,7 @@ import { generateSelectionData, fixtureSelections } from '../fixtures/generate.m
 import { buildFilterIndex } from '../public/app-filter.js';
 import { sourcetreeUrl, switchCommand } from '../public/copy-branch.js';
 import { issueLinkOptions } from '../public/issue-links.js';
+import { defaultSetup } from '../public/setup-rules.mjs';
 import { renderRepositories, pullRequestsByDestination, renderOrphanedIssues, findRootBranches, pullRequestsInTree, calculateTotalPullRequests, calculateDescendants, renderParticipant, escapeHtml, relatedPullRequestsByIssue, treeRelatedPullRequests, initializePopovers } from '../public/app-render.js';
 import { node, fakeDocument } from './fake-dom.mjs';
 
@@ -780,6 +781,43 @@ test('the row of a deleted fork has no commit count, no SYNC badge, no command a
     // A live repository without its commit keeps its place, its counter ("!") and its command
     const noCommit = renderRepositories([{ ...stacked, source: { ...stacked.source, commit: null } }], {}, [], 'site');
     assert.ok(noCommit.includes('data-sync-key="repo-one/d1..undefined"') && noCommit.includes('copy-switch'));
+});
+
+const claudeSetup = { ...defaultSetup, claude: 'cli', prompt: 'Review `{branch}`,\nthen {pullRequest}', clonesFolder: '/dev' };
+
+test('with Claude, each pull request has one icon opening it there, after its branch actions, the prompt in the tooltip only (#172, rulings 6, 14)', () => {
+    const html = renderSample({ setup: claudeSetup });
+    const prompt = 'Review `feat-a`,\nthen 1';
+    assert.ok(html.includes(`<a class="claude-link" href="claude-cli://open?cwd=%2Fdev%2Frepo-one&amp;q=${encodeURIComponent(prompt)}" title="Open in Claude Code: ${escapeHtml(prompt)}" aria-label="Open pull request 1 in Claude Code">`));
+    assert.equal(count(html, 'class="claude-link"'), pullRequests.length);
+    assert.equal(count(html, '<i class="fas fa-asterisk" aria-hidden="true"></i>'), pullRequests.length);
+    assert.match(html, /class="copy-button copy-switch"[^>]*>[\s\S]*?<\/button>\s*<a class="claude-link"[^>]*>\s*<i class="fas fa-asterisk" aria-hidden="true"><\/i>\s*<\/a>\s*<\/span>\s*<\/div>/);
+    const desktop = renderSample({ setup: { ...claudeSetup, claude: 'desktop', git: 'sourcetree' } });
+    assert.ok(desktop.includes('href="claude://code/new?folder=%2Fdev%2Frepo-one&amp;q='));
+    assert.ok(desktop.includes('title="Open in Claude Desktop: ') && desktop.includes('aria-label="Open pull request 1 in Claude Desktop"'));
+    assert.match(desktop, /class="sourcetree-link"[^>]*>[\s\S]*?<\/a>\s*<a class="claude-link"/);
+    assert.ok(!renderSample().includes('claude-link'));
+});
+
+test('the row without a Claude icon keeps its other actions: an unusual branch name, a repository without a clone, a fork, a deleted fork (#172)', () => {
+    const parts = pr => {
+        const html = renderRepositories([pr], {}, [], 'site', { setup: { ...claudeSetup, clonesFolder: '', clonePaths: { 'repo-one': '/dev/one' } } });
+        return ['copy-branch', 'copy-switch', 'claude-link'].filter(name => html.includes(name));
+    };
+    const own = pullRequest(9, { source: 'feat-a', destination: 'main' });
+    assert.deepEqual(parts(own), ['copy-branch', 'copy-switch', 'claude-link']);
+    assert.deepEqual(parts(pullRequest(9, { source: 'a;b', destination: 'main' })), ['copy-branch', 'copy-switch']);
+    assert.deepEqual(parts(pullRequest(9, { repo: 'repo-two', source: 'feat-a', destination: 'main' })), ['copy-branch', 'copy-switch']);
+    const fork = { ...own, source: { ...own.source, repository: { ...own.source.repository, full_name: 'someone/repo-one' } } };
+    assert.deepEqual(parts(fork), ['copy-branch', 'copy-switch']);
+    assert.deepEqual(parts(fromDeletedFork(9, { source: 'feat-a', destination: 'main' })), ['copy-branch']);
+});
+
+test('the prompt and the clone of the setup are escaped in the Claude link (#172)', () => {
+    const setup = { ...claudeSetup, prompt: '"><img src=x onerror=alert(1)> {branch}', clonesFolder: '/a"><img src=x>' };
+    const html = renderSample({ setup });
+    assert.ok(!html.includes('<img src=x'));
+    assert.ok(html.includes(`title="Open in Claude Code: ${escapeHtml('"><img src=x onerror=alert(1)> feat-a')}"`));
 });
 
 const linkTo = (direction, phrase, key, summary, status, type = 'Blocks') => ({ type, direction, phrase, key, summary, status });

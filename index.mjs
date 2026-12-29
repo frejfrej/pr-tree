@@ -379,7 +379,7 @@ app.put('/api/tracked', writeGuards, async (req, res) => {
     }
 });
 
-// The admin page's Save of the setup: replaced whole, known fields and listed values only
+// The admin page's Save of the setup: replaced whole, known fields and valid values only
 app.put('/api/setup', writeGuards, async (req, res) => {
     const refusal = setupRefusal(req.body);
     if (refusal) {

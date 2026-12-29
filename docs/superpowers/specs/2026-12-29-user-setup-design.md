@@ -254,10 +254,10 @@ Backticks do not hold every name: git allows a backtick, `$(…)`, `;`, `|`, a
 no-break space and bidirectional characters in one, so a name could close the
 quote, read as a sentence, or run a command in the shell Claude pastes it in.
 The Claude icon is shown only for a **plain** name: letters, digits, marks and
-`. _ / - # + @ = ,`, not starting with `-`, and no character drawn as nothing
-(variation selectors, Hangul fillers: marks and letters to Unicode, a text the
-person cannot see before Enter):
-`/^(?!-)(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{M}._\/#+@=,-]+$/u`,
+`. _ / - # + @ = ,`, not starting with `-` nor `@`, and no character drawn as
+nothing (variation selectors, Hangul fillers: marks and letters to Unicode, a
+text the person cannot see before Enter):
+`/^(?![-@])(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{M}._\/#+@=,-]+$/u`,
 with a test per class refused.
 Any other branch gets no Claude icon, as `switchCommand` gives no command to a
 name no quoting carries. The prompt is filled in one pass with a replacer
@@ -336,6 +336,15 @@ Taken by the plan review of PR 1a, unattended (2026-12-29):
 21. Its row has no SYNC badge at all (the "Not checked" filter finds it), and keeps the button copying the branch name, without the fetch command. Cost if wrong: one badge, one button.
 22. Nothing on the row says why it has fewer parts; one line of the help does. A "from fork" marker is #127's. Cost if wrong: someone wonders until they open the help; one marker.
 
+Taken by the plan review of PR 2, unattended (2026-12-29):
+
+23. A path box drops the spaces around a path and one pair of `"` around it (Windows' "Copy as path"). Cost if wrong: one line.
+24. A path that is not valid is marked (the error border, "not a valid path" on its line), Save stays enabled and shows the server's refusal. Cost if wrong: a click that only says why; disabling Save is one condition.
+25. The prompt, the clones folder and the repositories' lines have a hint each, as the Git radios do (ruling 17). Cost if wrong: three strings.
+26. A held `a` opens one session; `b` and `c` stay as they are. Cost if wrong: one line.
+27. The Claude icon has its own colour at rest, `#B5532F` light and `#E08A6A` dark (the mockup's `#C96442` misses 4.5:1 on white), with a thin line before it. Cost if wrong: two tokens, one rule.
+28. No button puts the default prompt back: the help quotes it. Cost if wrong: one button.
+
 ## For the release
 
 The changelog entry's text for PR 1, until the owner releases:
@@ -346,6 +355,10 @@ The changelog entry's text for PR 1, until the owner releases:
 For PR 1a:
 
 * A pull request whose fork was deleted no longer makes its whole selection fail: it is shown under its destination repository, without commit counts, SYNC status, command nor Sourcetree link (#173)
+
+For PR 2:
+
+* One click on a pull request, or `a`, opens a Claude session in your clone of its repository, in Claude Desktop or Claude Code, with a prompt that brings the branch in and reviews it: you read it, then press Enter. Choose Claude, the prompt and the folder of your clones in the admin page's "Your setup" tab; without them nothing changes (#172)
 
 ## Progress
 
@@ -361,3 +374,8 @@ For PR 1a:
 - 2026-12-29 PR 1a (#173): Built, the plan's 3 tasks (640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme). No departure from the plan in the code.
 - 2026-12-29 PR 1a (#173): Simplified (9c3b692), then PR reviewed: 2 findings, minor, wording, fixed (07401cc); scoped re-review: none; no new ruling. 640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme.
 - 2026-12-29 PR 1a (#173): Security reviewed: no finding, no new ruling; 640 tests, 638 pass, 0 fail, 2 skipped. It waits for the owner's merge, after #174; PR 2 comes next, stacked on it.
+- 2026-12-29 PR 2 (#172): Plan written, `docs/superpowers/plans/2026-12-29-user-setup-claude.md`, rehearsed in a throwaway clone (661 tests, 659 pass, 0 fail, 2 skipped; baseline 640, 638, 0, 2; browser 36/36 in each theme). Its open Decisions (8 to 13) wait for the plan review.
+- 2026-12-29 PR 2 (#172): Plan reviewed: 5 findings (0 critical, 0 important, 5 minor), 4 applied, 1 an open minor of the plan; its Decisions ruled (rulings 23 to 28). Scoped re-review of the changes: 3 more, minor, applied. 661 tests, 659 pass, 0 fail, 2 skipped on the rehearsal with them; browser 36/36 in each theme before them (comments and documents only since).
+- 2026-12-29 PR 2 (#172): Built, the plan's 6 tasks (661 tests, 659 pass, 0 fail, 2 skipped; browser 36/36 in each theme). No departure from the plan in the code.
+- 2026-12-29 PR 2 (#172): Simplified (89de615), then PR reviewed, the whole stack included: 2 findings, minor, in the help, fixed (eabac30); scoped re-review: 1 optional minor, applied; no new ruling. 661 tests, 659 pass, 0 fail, 2 skipped; browser 36/36 in each theme.
+- 2026-12-29 PR 2 (#172): Security reviewed: nothing critical nor important; §5.5's plain name does not start with `@` either, and the help's Network access names the setup (edec552); scoped re-review: nothing to change. 661 tests, 659 pass, 0 fail, 2 skipped; browser 36/36 in each theme. The whole topic is built and reviewed: #174, #175 and #176 wait for the owner's merge, in that order.

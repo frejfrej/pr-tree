@@ -510,6 +510,7 @@ async function save() {
                 showMessage(text, 'success');
                 // Draws before its first await
                 loadCatalogue();
+                setupTab.readRepositories();
                 // Save was disabled while saving, which drops its focus to the page
                 if (focusLost()) byId('adminSearch').focus();
                 return;
