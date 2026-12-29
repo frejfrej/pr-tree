@@ -2,8 +2,10 @@
  * Every Atlassian request goes through the wrapper created here, so a single
  * HTTP 429 pauses them all: after a 429 from Bitbucket or Jira, no request is
  * sent until backoffSeconds (10 minutes) after the last 429 received, and the
- * callers get a RateLimitError instead. A network failure is rethrown with
- * its cause and the URL in the message. Nothing here reads a clock or talks
+ * callers get a RateLimitError instead. A request to an origin other than the
+ * ones given is refused, never sent: it carries credentials, and the URL of a
+ * next page comes from an answer. A network failure is rethrown with its cause
+ * and the URL in the message. Nothing here reads a clock or talks
  * to the network by itself: fetch, the clock and what to do on a 429 (the
  * server raises the cache TTLs and logs) are injected. The fixture-mode
  * guard stays in index.mjs.
@@ -30,12 +32,15 @@ export function failureReason(error) {
 /**
  * @param {object} options
  * @param {typeof fetch} options.fetch - the underlying fetch
+ * @param {string[]} options.origins - the origins requests may go to; none given, every request is refused
  * @param {() => number} [options.now] - clock, for the tests
  * @param {number} [options.backoffSeconds=600] - how long requests are paused after a 429
  * @param {(url: string, until: number) => void} [options.onRateLimit] - called on each 429 with the URL and the end of the pause (epoch ms)
  * @returns {{ fetch: (url: string, options?: object) => Promise<Response>, rateLimitedUntil: () => number, pause: () => { rateLimited: boolean, rateLimitedUntil: string|null, remainingMs: number } }}
  */
-export function createAtlassianFetch({ fetch, now = () => Date.now(), backoffSeconds = 600, onRateLimit = () => {} }) {
+export function createAtlassianFetch({ fetch, origins = [], now = () => Date.now(), backoffSeconds = 600, onRateLimit = () => {} }) {
+    const originOf = url => (URL.canParse(url) ? new URL(url).origin : null);
+    const allowedOrigins = new Set(origins.map(originOf).filter(Boolean));
     let rateLimitedUntil = 0;
 
     function isRateLimited() {
@@ -48,6 +53,10 @@ export function createAtlassianFetch({ fetch, now = () => Date.now(), backoffSec
     }
 
     async function atlassianFetch(url, options) {
+        const origin = originOf(url);
+        if (!allowedOrigins.has(origin)) {
+            throw new Error(`Request refused: ${origin ?? 'an unreadable URL'} is not an Atlassian origin of this dashboard`);
+        }
         if (isRateLimited()) {
             throw new RateLimitError();
         }

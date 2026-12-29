@@ -22,6 +22,7 @@ function setUp({ answer = () => new Response('{}', { status: 200 }), start = Dat
             calls.push({ url, options });
             return answer(url, options);
         },
+        origins: ['https://api.bitbucket.org', 'https://Site.atlassian.net'],
         now: () => clock,
         onRateLimit: (url, until) => rateLimits.push({ url, until })
     });
@@ -38,6 +39,22 @@ test('a response that is not a 429 is returned as it is, with the options passed
     assert.deepEqual(calls.map(call => call.options), [options, options]);
     assert.deepEqual(atlassian.pause(), { rateLimited: false, rateLimitedUntil: null, remainingMs: 0 });
     assert.equal(atlassian.rateLimitedUntil(), 0);
+});
+
+test('a request to anything but the origins given is refused before it is sent, and starts no pause', async () => {
+    const { atlassian, calls } = setUp();
+    for (const url of [
+        'https://example.com/2.0/repositories/ws/repo', 'http://api.bitbucket.org/2.0/x', 'https://api.bitbucket.org:8443/2.0/x',
+        'https://api.bitbucket.org.example.com/2.0/x', 'https://api.bitbucket.org@example.com/2.0/x', 'https://other.atlassian.net/rest', 'not a URL'
+    ]) {
+        await assert.rejects(atlassian.fetch(url, { headers: { Authorization: 'Basic x' } }), url);
+    }
+    assert.deepEqual(calls, []);
+    assert.equal(atlassian.pause().rateLimited, false);
+
+    // Without origins, nothing is sent
+    const none = createAtlassianFetch({ fetch: async () => assert.fail('sent') });
+    await assert.rejects(none.fetch(bitbucketUrl), /refused/);
 });
 
 test('after a 429 from either API, every request throws RateLimitError until 10 minutes after the last 429', async () => {

@@ -19,7 +19,7 @@ request-guard.mjs      Which requests are answered: Host check (DNS rebinding), 
 security-headers.mjs   Content-Security-Policy, nosniff, no Referer, on every answer
 log-file.mjs           A log file: each line appended at once, rotated at 10 MB, never crashing the server
 page-build.mjs         Hash of the files of public/ at start-up, sent in the X-Page-Build header of every /api answer
-atlassian-fetch.mjs    Wrapper of every Atlassian request: the 10-minute pause after a 429, failure messages
+atlassian-fetch.mjs    Wrapper of every Atlassian request: the origins allowed (Bitbucket's API, the Jira site), the 10-minute pause after a 429, failure messages
 project-data.mjs       Bitbucket and Jira fetchers, the /api/pull-requests response of a selection
 project-assembly.mjs   Pure post-processing of a selection's data, shared with the fixture generator
 review-comments.mjs    The risk levels of a pull request's review comments (#168): the pure count, and the reader (again only when the listing moved or after an hour, reads in flight shared)

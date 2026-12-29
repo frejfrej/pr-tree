@@ -155,6 +155,7 @@ log(`sync-cache.json: ${syncCache.size} conflict results loaded`, accessLogStrea
 const rateLimitBackoffSeconds = 600;
 const atlassian = createAtlassianFetch({
     fetch,
+    origins: ['https://api.bitbucket.org', `https://${config.jira.siteName}.atlassian.net`],
     backoffSeconds: rateLimitBackoffSeconds,
     onRateLimit: (url, until) => {
         raiseAllCacheTtls(rateLimitBackoffSeconds);

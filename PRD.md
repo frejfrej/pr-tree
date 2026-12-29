@@ -397,7 +397,7 @@ The application integrates with a Jira workflow where:
 1. **Express Server** (index.mjs)
    - API endpoint routing
    - Bitbucket/Jira API integration (the fetchers in project-data.mjs, the pure post-processing in project-assembly.mjs, shared with the fixtures; the review comments in review-comments.mjs; the SYNC computation in sync-statuses.mjs, the conflict rule in conflicts.mjs)
-   - Every Atlassian request through one wrapper (atlassian-fetch.mjs): a 429 from either API pauses all requests for 10 minutes
+   - Every Atlassian request through one wrapper (atlassian-fetch.mjs): a 429 from either API pauses all requests for 10 minutes; a request goes to Bitbucket's API or the Jira site only
    - Server-side caching layer
    - Static file serving
    - Logging infrastructure

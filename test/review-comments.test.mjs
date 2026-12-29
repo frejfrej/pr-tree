@@ -129,6 +129,12 @@ test('the comments are asked of the destination repository, 100 a page, every pa
     assert.deepEqual(urls, [url, `${url}&page=2`]);
 });
 
+test('the repository is one segment of the path, whatever characters its name holds', async () => {
+    const { read, urls } = setUp({ answers: { 'a%2Fb%3Fc%3D%23d/1': errorComments(1) } });
+    assert.deepEqual(await read([listed(1, { repo: 'a/b?c=#d' })]), [errors(1)]);
+    assert.equal(new URL(urls[0]).searchParams.get('pagelen'), '100');
+});
+
 test('a pull request without comments, or without a comment count, sends no request; its last comment deleted, its counts go at once', async () => {
     const { read, urls } = setUp({ answers: { 'repo-a/1': errorComments(1) } });
     assert.deepEqual(await read([listed(1), listed(2, { comments: 0 }), { ...listed(3), comment_count: undefined }, listed(4, { comments: null })]), [errors(1), none, none, none]);

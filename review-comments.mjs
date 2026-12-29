@@ -97,7 +97,7 @@ export function createReviewComments({ getJson, workspace, log, now = Date.now, 
     }
 
     async function fetchComments(repository, id) {
-        let next = `https://api.bitbucket.org/2.0/repositories/${workspace}/${repository}/pullrequests/${id}/comments?pagelen=100&fields=${commentFields}`;
+        let next = `https://api.bitbucket.org/2.0/repositories/${workspace}/${encodeURIComponent(repository)}/pullrequests/${id}/comments?pagelen=100&fields=${commentFields}`;
         const comments = [];
         while (next) {
             const data = await getJson(next);
