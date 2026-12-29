@@ -36,7 +36,10 @@ request's branch in (switch, or a worktree), then runs the owner's review:
    the browser). **Reversed by the owner the same day:** each browser keeps its
    own, see `2026-12-29-browser-setup-design.md` (§5.2 is gone with it).
 4. (2026-12-29) The admin page gets two tabs, "Tracked" and "Your setup"
-   (mockup B of `setup-layout.html`), each with its own Save.
+   (mockup B of `setup-layout.html`), each with its own Save. **Changed by the
+   owner on 2026-12-30:** "Your setup" comes first. It is the one the gear opens
+   (`#tracked` in the URL opens the other; the dashboard's "Choose what to
+   track" link carries it).
 5. (2026-12-29) The alternative to Sourcetree is the git command line: the Git
    choice is one or the other.
 6. (2026-12-29) One Claude icon per pull request, which opens the session with

@@ -199,8 +199,8 @@ test('exportFileName and exportedText: the local date; the unsaved changes the f
     assert.equal(exportedText('pr-tree-export-2026-12-06.json', true), 'Exported to pr-tree-export-2026-12-06.json. Unsaved changes are not in it: save first to include them.');
 });
 
-test('the tabs: #setup opens Your setup, anything else Tracked; ← and → go to the other tab, never with a modifier (Alt+← is Back) (#171)', () => {
-    assert.deepEqual(['#setup', '', '#', '#tracked', '#Setup', '#setup/x'].map(tabOfHash), ['setup', 'tracked', 'tracked', 'tracked', 'tracked', 'tracked']);
+test('the tabs: #tracked opens Tracked, anything else Your setup, the first one; ← and → go to the other tab, never with a modifier (Alt+← is Back) (#171)', () => {
+    assert.deepEqual(['#tracked', '', '#', '#setup', '#Tracked', '#tracked/x'].map(tabOfHash), ['tracked', 'setup', 'setup', 'setup', 'setup', 'setup']);
     for (const key of ['ArrowLeft', 'ArrowRight']) {
         assert.equal(tabForKey({ key }, 'tracked'), 'setup');
         assert.equal(tabForKey({ key }, 'setup'), 'tracked');

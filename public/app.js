@@ -552,7 +552,7 @@ function showStateMessage(iconClass, text, modifier = '', action = null) {
 // Nothing selected; with nothing tracked, the admin page is the only way forward (Decision 21)
 function showEmptyState() {
     if (nothingTracked()) {
-        showStateMessage('fas fa-cog', 'No repository or Jira project is tracked yet. Choose the ones to follow in the admin page.', '', { href: 'admin.html', text: 'Choose what to track' });
+        showStateMessage('fas fa-cog', 'No repository or Jira project is tracked yet. Choose the ones to follow in the admin page.', '', { href: 'admin.html#tracked', text: 'Choose what to track' });
         return;
     }
     showStateMessage('fas fa-code-branch', 'Choose repositories or Jira projects to display their pull requests');
