@@ -239,3 +239,5 @@ a glance, without opening each pull request.
   7 decisions for the plan review.
 - 2026-12-29 Plan reviewed: 5 findings, all applied and rehearsed; Rulings 7
   and 8 added.
+- 2026-12-29 Built: the plan's 4 tasks, 616 tests, 614 pass, 0 fail, 2 skipped;
+  checked in the browser on the fixtures, both themes.

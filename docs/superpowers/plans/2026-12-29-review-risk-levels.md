@@ -621,15 +621,15 @@ git add public/app-render.js public/styles.css test/app-render.test.mjs PRD.md R
 git commit -m "feat: risk-level badges of the review comments on each pull request (#168)"
 ```
 
-- [ ] **Step 8: The full suite**, once, on that commit: `npm test`. Expected: 616 tests, 614 pass, 0 fail, 2 skipped. (A subagent leaves this to the session that sent it.)
+- [x] **Step 8: The full suite**, once, on that commit: `npm test`. Expected: 616 tests, 614 pass, 0 fail, 2 skipped. (A subagent leaves this to the session that sent it.)
 
 ---
 
 ## Status
 
-- **Done:** the plan (2026-12-29, stage 3), its review (stage 4).
+- **Done:** the plan (2026-12-29, stage 3), its review (stage 4). Built (2026-12-29, stage 5): Task 1 27985b1, Task 2 78d9a06, Task 3 dab6f1d, Task 4 281d0a1, each from this plan's words, tests seen failing first. `npm test` on 281d0a1: 616 tests, 614 pass, 0 fail, 2 skipped. Browser (headless Chrome, both themes, SECOLLAB): 212 badges on 89 of 112 rows, in place; none over two lines at 700 px, 10 past their line's edge, all in lines of 66 px or less; six rows with all five badges, one line each at 1400 px; no console error; filter pass medians 0.95 to 1.00 ms against 1.00 to 1.10 on the base.
 - **Rehearsed** (2026-12-29) in a throwaway clone of dbe1ec8, each task from this plan's words, tests first: every failing step failed as written; focused tests 7, then 17 and 51, 32, 56, all passing; the full suite on the last commit 614 tests, 612 pass, 0 fail, 2 skipped. Fixture data unchanged but for `reviewComments`. Browser: 212 badges on 89 of the 112 SECOLLAB rows, both themes, no console error; filter pass medians 0.80 to 0.90 ms against 0.80 to 0.90 on the base. It corrected three things here: a test helper's default standing in for an absent `comment_count`, the fixture hash command (it read `lastRefreshTime`), and the check at 700 px.
 - **Plan reviewed** (2026-12-29, stage 4): 5 findings applied, the 7 decisions ruled. The changes were rehearsed on top of the first rehearsal's commits: the refused read and the long s failed first, then `review-comments.test.mjs` 19 of 19 and the full suite 616 tests, 614 pass, 0 fail, 2 skipped. The re-review found 2 Minor, applied. Six SECOLLAB rows have every badge, each on one line at 1400 px, no console error.
-- **Remains:** Tasks 1 to 4.
+- **Remains:** simplify, PR review, security review, merge; the owner's check of one real pull request after it.
 - **Open minors (not planned):** none.
 - **By design:** no filter, sort or total on the counts (§3); no version or changelog (Ruling 4); the owner checks one real pull request after the merge, the tag's raw form having been seen only in the shaping's example (§6).
