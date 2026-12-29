@@ -1940,6 +1940,58 @@ body.admin-page {
     cursor: pointer;
 }
 
+.admin-label {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.admin-label .admin-hint {
+    font-weight: normal;
+}
+
+.admin-text {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--surface-color);
+    color: var(--text-color);
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+textarea.admin-text {
+    resize: vertical;
+}
+
+.admin-text[aria-invalid="true"] {
+    border-color: var(--error-strong);
+}
+
+.admin-clones .admin-hint {
+    margin: 0;
+}
+
+/* A line per tracked repository: name, resolved path, box */
+.admin-clone {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.5fr);
+    align-items: center;
+    gap: 4px 10px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-color);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 899.98px) {
+    .admin-clone {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
 .admin-toolbar,
 .admin-scan-bar {
     display: flex;

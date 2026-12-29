@@ -73,6 +73,22 @@
         <label class="admin-choice"><input type="radio" name="git" value="cli"> Git command line <span class="admin-hint">(copies the command that fetches, switches and pulls)</span></label>
         <label class="admin-choice"><input type="radio" name="git" value="sourcetree"> Sourcetree <span class="admin-hint">(shows the "Check out in Sourcetree" link)</span></label>
       </fieldset>
+      <fieldset class="admin-fieldset">
+        <legend>Claude</legend>
+        <label class="admin-choice"><input type="radio" name="claude" value="none"> None</label>
+        <label class="admin-choice"><input type="radio" name="claude" value="desktop"> Claude Desktop</label>
+        <label class="admin-choice"><input type="radio" name="claude" value="cli"> Claude Code <span class="admin-hint">(opens in Windows Terminal on Windows)</span></label>
+        <label class="admin-label" for="setupPrompt">Prompt <span class="admin-hint">({branch} and {pullRequest} are filled in)</span></label>
+        <textarea id="setupPrompt" class="admin-text" rows="5" autocomplete="off" spellcheck="false"></textarea>
+      </fieldset>
+      <fieldset class="admin-fieldset">
+        <legend>Clones</legend>
+        <label class="admin-label" for="clonesFolder">Folder of my clones <span class="admin-hint">(each clone named after its repository)</span></label>
+        <input type="text" id="clonesFolder" class="admin-text" autocomplete="off" spellcheck="false">
+        <h2 id="cloneLinesHeading" class="admin-label">Tracked repositories <span class="admin-hint">(a path of its own replaces the folder's)</span></h2>
+        <div id="cloneLinesMessage" class="admin-message" role="status" hidden></div>
+        <div id="cloneLines" class="admin-clones" role="group" aria-labelledby="cloneLinesHeading"></div>
+      </fieldset>
     </div>
     <div class="admin-footer">
       <span id="setupUnsaved" class="admin-unsaved" aria-live="polite">No unsaved change</span>
