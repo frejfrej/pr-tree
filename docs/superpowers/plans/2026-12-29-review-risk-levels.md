@@ -31,7 +31,7 @@
 - An answer that is not JSON (a proxy page, a cut body): V8's message quotes the body, so the log must not repeat it. Test in Task 2.
 - Two repositories with a pull request of the same id: each keeps its own counts (#99). Test in Task 2.
 - The last comment of a pull request deleted (`comment_count` back to 0): the badges go at once, without a request. Test in Task 2.
-- A read Bitbucket refuses (403): asked once an hour at most, not at every build. Test in Task 2.
+- A read Bitbucket refuses (403): asked again only when the pull request moves or after an hour, not at every build. Test in Task 2.
 - A comment opening with a very long run of brackets, emojis or spaces: counted as Other, quickly. Test in Task 1.
 
 ## Decisions
@@ -323,7 +323,7 @@ test('a refused read (400, 403, 404) is sent again only when the pull request mo
     assert.deepEqual([await read([listed(1)]), await read([listed(1)])], [[errors(1)], [errors(1)]]); // nothing moved: the counts known
     assert.equal(urls.length, 3);
     status = 400;
-    assert.deepEqual(await read([listed(1, { updated: 'u2' })]), [null]);
+    assert.deepEqual([await read([listed(1, { updated: 'u2' })]), await read([listed(1, { updated: 'u2' })])], [[null], [null]]);
     assert.equal(urls.length, 4);
 });
 
@@ -629,7 +629,7 @@ git commit -m "feat: risk-level badges of the review comments on each pull reque
 
 - **Done:** the plan (2026-12-29, stage 3), its review (stage 4).
 - **Rehearsed** (2026-12-29) in a throwaway clone of dbe1ec8, each task from this plan's words, tests first: every failing step failed as written; focused tests 7, then 17 and 51, 32, 56, all passing; the full suite on the last commit 614 tests, 612 pass, 0 fail, 2 skipped. Fixture data unchanged but for `reviewComments`. Browser: 212 badges on 89 of the 112 SECOLLAB rows, both themes, no console error; filter pass medians 0.80 to 0.90 ms against 0.80 to 0.90 on the base. It corrected three things here: a test helper's default standing in for an absent `comment_count`, the fixture hash command (it read `lastRefreshTime`), and the check at 700 px.
-- **Plan reviewed** (2026-12-29, stage 4): 5 findings applied, the 7 decisions ruled. The changes were rehearsed on top of the first rehearsal's commits: the refused read and the long s failed first, then `review-comments.test.mjs` 19 of 19 and the full suite 616 tests, 614 pass, 0 fail, 2 skipped. Six SECOLLAB rows have every badge, each on one line at 1400 px, no console error.
+- **Plan reviewed** (2026-12-29, stage 4): 5 findings applied, the 7 decisions ruled. The changes were rehearsed on top of the first rehearsal's commits: the refused read and the long s failed first, then `review-comments.test.mjs` 19 of 19 and the full suite 616 tests, 614 pass, 0 fail, 2 skipped. The re-review found 2 Minor, applied. Six SECOLLAB rows have every badge, each on one line at 1400 px, no console error.
 - **Remains:** Tasks 1 to 4.
 - **Open minors (not planned):** none.
 - **By design:** no filter, sort or total on the counts (§3); no version or changelog (Ruling 4); the owner checks one real pull request after the merge, the tag's raw form having been seen only in the shaping's example (§6).
