@@ -221,3 +221,6 @@ a glance, without opening each pull request.
 - 2026-12-29 Shape done: this spec.
 - 2026-12-29 Spec reviewed: 16 findings, all applied; Rulings 3 to 6 added;
   the re-review's 3 minor findings applied.
+- 2026-12-29 Plan written and rehearsed:
+  `docs/superpowers/plans/2026-12-29-review-risk-levels.md`, 4 tasks,
+  7 decisions for the plan review.
