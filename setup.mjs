@@ -48,7 +48,8 @@ function readSetup(text, source, logError) {
     try {
         value = JSON.parse(text);
     } catch (error) {
-        logError(`${source}: not JSON (${error.message}): the defaults are used`);
+        // the message quotes the file, line breaks included
+        logError(`${source}: not JSON (${error.message.replace(/\s+/g, ' ')}): the defaults are used`);
         return setup;
     }
     if (!isObject(value)) {

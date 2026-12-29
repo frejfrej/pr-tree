@@ -25,6 +25,8 @@ test('without a file the setup is the defaults, nothing logged and nothing writt
 test('a setup.json that cannot be read or holds no setup never stops the start: the defaults, logged, the file left as it is (ruling 11)', async () => {
     for (const [content, line] of [
         ['{ "git": ', /^setup\.json: not JSON \(.+\): the defaults are used$/],
+        // the parser quotes the file, line breaks included: the log keeps one line
+        ['{\n  "git": cli\n}\n', /^setup\.json: not JSON \([^\n]+\): the defaults are used$/],
         ['null', /^setup\.json: not an object: the defaults are used$/],
         ['[]', /^setup\.json: not an object: the defaults are used$/],
         ['{ "git": "svn" }', /^setup\.json: git must be "cli" or "sourcetree": its default is used$/],

@@ -72,6 +72,7 @@ const setupTab = createSetupTab({
     mustStay: () => Boolean(catalogue && isUnsaved(saved, draft)) || importing || scanning(),
     leave
 });
+
 // ------------------------------------------------------------------ nodes
 
 function textNode(tag, className, text) {
