@@ -4,7 +4,7 @@
  * the tracked set saved and its draft, the groups and rows the page draws, the
  * scan's candidates and texts, the unsaved summary, the ages, the Save's
  * waiting reason, the import's ticks and message, the export's file name and
- * message (#164).
+ * message (#164), and which of the page's two tabs a hash or a key names (#171).
  *
  * No DOM, no storage, no fetch: admin.js draws and sends. Names from Atlassian
  * are data: nothing here builds an object by assignment from a name.
@@ -253,4 +253,13 @@ export function applyScan(catalogue, scanned) {
         ...catalogue,
         repositories: catalogue.repositories.map(repository => (Object.hasOwn(scanned, repository.name) ? { ...repository, mapping: scanned[repository.name] } : repository))
     };
+}
+
+/** The tab a URL's hash names: `#setup` the setup's, anything else the tracked set's */
+export const tabOfHash = hash => (hash === '#setup' ? 'setup' : 'tracked');
+
+/** The tab a key on the tabs goes to: ← and → the other one; null with a modifier (Alt+← is the browser's Back) or for another key */
+export function tabForKey(event, current) {
+    if ((event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
+    return current === 'setup' ? 'tracked' : 'setup';
 }

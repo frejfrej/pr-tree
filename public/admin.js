@@ -20,7 +20,7 @@
 import {
     adminUniverse, trackedSets, missingNote, catalogueAgeText, repositoryGroups, jiraRows, recentScan, recentScanText,
     groupScanText, footerText, isUnsaved, savedText, dashboardHref, scanBatches, applyScan, addImported, importedText,
-    exportFileName, exportedText
+    exportFileName, exportedText, tabOfHash, tabForKey
 } from './admin-model.js';
 import { tickRepository, untickRepository, tickJiraProject, untickJiraProject } from './selection.js';
 import { apiFetch, initializePageUpdatedButton } from './page-updated.js';
@@ -652,6 +652,44 @@ function discard() {
     byId('adminSearch').focus();
 }
 
+// ------------------------------------------------------------------- tabs
+
+const tabNames = ['tracked', 'setup'];
+let shownTab = 'tracked';
+
+// The tab and its panel shown, the other hidden; only the selected tab is in the Tab order
+function showTab(name) {
+    shownTab = name;
+    for (const other of tabNames) {
+        const tab = byId(`${other}Tab`);
+        const selected = other === name;
+        tab.setAttribute('aria-selected', String(selected));
+        if (selected) tab.removeAttribute('tabindex');
+        else tab.setAttribute('tabindex', '-1');
+        byId(`${other}Panel`).hidden = !selected;
+    }
+}
+
+// A tab the user chose: the URL follows without a history entry, so a reload keeps it
+function chooseTab(name) {
+    showTab(name);
+    window.history.replaceState(window.history.state, '', name === 'setup' ? '#setup' : window.location.pathname + window.location.search);
+}
+
+function startTabs() {
+    for (const name of tabNames) byId(`${name}Tab`).addEventListener('click', () => chooseTab(name));
+    document.querySelector('[role="tablist"]').addEventListener('keydown', event => {
+        const next = tabForKey(event, shownTab);
+        if (!next) return;
+        event.preventDefault();
+        chooseTab(next);
+        byId(`${next}Tab`).focus();
+    });
+    // A hash typed in the open page, or Back to another one
+    window.addEventListener('hashchange', () => showTab(tabOfHash(window.location.hash)));
+    showTab(tabOfHash(window.location.hash));
+}
+
 // ------------------------------------------------------------------ start
 
 function handleGroupsClick(event) {
@@ -679,6 +717,7 @@ function start() {
     initializeTheme();
     initializeHelpModal();
     initializePageUpdatedButton({ title: reloadTitle });
+    startTabs();
     // The dashboard view the gear was clicked from (Decision 19)
     byId('dashboardLink').href = dashboardHref(readSessionStorage(DASHBOARD_VIEW_STORAGE_KEY), window.location.origin);
 

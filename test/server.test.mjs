@@ -264,9 +264,17 @@ test('the banner holds the selection panel in place of the project select: one b
     assert.doesNotMatch(source, /Select all/);
 });
 
+test('the admin page has two tabs, each named, tied to its panel, Tracked shown first (#171)', async () => {
+    const html = withoutComments(await (await fetch(`${baseUrl}/admin.html`)).text());
+    assert.match(html, /<title>Administration · Bitbucket Pull-Requests Tree<\/title>/);
+    assert.match(html, /<h1 class="app-brand"><span class="app-name">Administration<\/span><\/h1>/);
+    assert.match(html, /<div class="admin-tabs" role="tablist" aria-label="Administration">\s*<button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="true" aria-controls="trackedPanel">Tracked<\/button>\s*<button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="false" aria-controls="setupPanel" tabindex="-1">Your setup<\/button>\s*<\/div>/);
+    assert.match(html, /<div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab">[\s\S]*id="adminSearch"[\s\S]*id="saveButton"[\s\S]*<div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab" hidden>/);
+});
+
 test('the banner links to the admin page with a gear named for screen readers, before the theme toggle (#160)', async () => {
     const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
-    assert.match(html, /<a href="admin\.html" id="adminLink" class="icon-button" aria-label="Tracked repositories and Jira projects" title="Tracked repositories and Jira projects">\s*<i class="fas fa-cog" aria-hidden="true"><\/i>\s*<\/a>\s*<button type="button" id="themeToggle"/);
+    assert.match(html, /<a href="admin\.html" id="adminLink" class="icon-button" aria-label="Administration" title="Administration">\s*<i class="fas fa-cog" aria-hidden="true"><\/i>\s*<\/a>\s*<button type="button" id="themeToggle"/);
 });
 
 test('the dashboard has the bar a Save\'s confirmation shows in: a status region above the tree, an icon hidden from screen readers, a named close button (#164)', async () => {

@@ -1854,6 +1854,38 @@ body.admin-page {
     border-color: var(--header-text);
 }
 
+/* The two tabs, each a panel filling the page: the footer of the shown one stays at the bottom */
+.admin-tabs {
+    display: flex;
+    flex-shrink: 0;
+    gap: 4px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.admin-tab {
+    padding: 6px 12px 4px;
+    border: none;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--neutral-strong);
+    font: inherit;
+    cursor: pointer;
+}
+
+.admin-tab[aria-selected="true"] {
+    border-bottom-color: var(--primary-color);
+    color: var(--text-color);
+    font-weight: 600;
+}
+
+.admin-panel {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
 .admin-toolbar,
 .admin-scan-bar {
     display: flex;
