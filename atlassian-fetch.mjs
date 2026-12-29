@@ -1,3 +1,7 @@
+// Whether Atlassian refused the request (400, 403, 404): asked again at once,
+// it would answer the same
+export const isRefusal = error => [400, 403, 404].includes(error.status);
+
 /**
  * Every Atlassian request goes through the wrapper created here, so a single
  * HTTP 429 pauses them all: after a 429 from Bitbucket or Jira, no request is

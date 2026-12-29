@@ -13,14 +13,12 @@
  * words and the circle of a tag.
  */
 
-import { RateLimitError } from './atlassian-fetch.mjs';
+import { RateLimitError, isRefusal } from './atlassian-fetch.mjs';
 import { createLimiter } from './limiter.mjs';
 import { pullRequestKey } from './public/pull-request-key.mjs';
 
 // The fields the count reads, and the link to the next page
 const commentFields = 'next,values.id,values.content.raw,values.deleted,values.pending,values.resolution.type,values.parent.id';
-// The refusals a read repeated at once would get again
-const refusals = [400, 403, 404];
 
 const levelOrder = ['Error', 'Warning', 'Info', 'Suggestion'];
 const shortcodeCircles = { red: '🔴', orange: '🟠', yellow: '🟡', green: '🟢', blue: '🔵', large_blue: '🔵' };
@@ -66,8 +64,7 @@ export function countReviewComments(comments) {
             other++;
             continue;
         }
-        const entry = found.get(tag.level);
-        found.set(tag.level, { level: tag.level, circle: tag.circle, count: (entry?.count ?? 0) + 1 });
+        found.set(tag.level, { ...tag, count: (found.get(tag.level)?.count ?? 0) + 1 });
     }
     return { levels: levelOrder.filter(level => found.has(level)).map(level => found.get(level)), other };
 }
@@ -128,7 +125,7 @@ export function createReviewComments({ getJson, workspace, log, now = Date.now, 
                 if (error instanceof RateLimitError) throw error;
                 // A SyntaxError's message quotes the body: never logged
                 log.error(`Error reading the comments of pull request ${pullRequestKey(pullRequest)}: ${error instanceof SyntaxError ? 'unreadable answer' : error.message}`);
-                return refusals.includes(error.status) ? remember(current?.counts ?? null) : null;
+                return isRefusal(error) ? remember(current?.counts ?? null) : null;
             } finally {
                 readsInFlight.delete(key);
             }
@@ -139,39 +136,39 @@ export function createReviewComments({ getJson, workspace, log, now = Date.now, 
 
     async function readReviewComments(selectionKey, pullRequests) {
         // Per destination repository, in first-seen order: the ids with comments, and the tally logged
-        const listed = new Map();
-        const tally = new Map();
+        const repositories = new Map();
         const results = await Promise.all(pullRequests.map(async pullRequest => {
             const repository = pullRequest.destination.repository.name;
-            if (!tally.has(repository)) {
-                tally.set(repository, { fetched: 0, shared: 0, kept: 0 });
-                listed.set(repository, new Set());
+            let seen = repositories.get(repository);
+            if (!seen) {
+                seen = { ids: new Set(), fetched: 0, shared: 0, kept: 0 };
+                repositories.set(repository, seen);
             }
             const { id, comment_count: commentCount, updated_on: updatedOn } = pullRequest;
             if (!(commentCount > 0)) return { levels: [], other: 0 };
-            listed.get(repository).add(id);
+            seen.ids.add(id);
             const known = knownOf(repository).get(id);
             const current = known?.commentCount === commentCount && known.updatedOn === updatedOn ? known : null;
             if (current && now() - current.readAt < maxAgeMs) {
-                tally.get(repository).kept++;
+                seen.kept++;
                 return current.counts;
             }
             const key = `${pullRequestKey(pullRequest)}@${commentCount}@${updatedOn}`;
             let reading = readsInFlight.get(key);
             if (reading) {
-                tally.get(repository).shared++;
+                seen.shared++;
             } else {
-                tally.get(repository).fetched++;
+                seen.fetched++;
                 reading = readEntry(pullRequest, repository, key, current);
             }
             const entry = await reading;
             return entry ? entry.counts : current?.counts ?? null;
         }));
-        for (const [repository, ids] of listed) {
+        for (const [repository, { ids }] of repositories) {
             const known = knownOf(repository);
             for (const id of known.keys()) if (!ids.has(id)) known.delete(id);
         }
-        const perRepository = [...tally].map(([repository, { fetched, shared, kept }]) => `${repository}: ${fetched} fetched, ${shared} shared, ${kept} kept`);
+        const perRepository = [...repositories].map(([repository, { fetched, shared, kept }]) => `${repository}: ${fetched} fetched, ${shared} shared, ${kept} kept`);
         log.performance(`Review comments for selection ${selectionKey} - ${perRepository.length ? perRepository.join('; ') : 'no pull request'}`);
         return results;
     }

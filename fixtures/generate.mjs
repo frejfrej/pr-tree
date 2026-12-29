@@ -721,10 +721,6 @@ export function shareIssueKeys(repoName, pullRequests, options) {
     }
 }
 
-/**
- * Pull requests of one repository, with the Jira issues they refer to.
- * Chains are built by targeting the source branch of an earlier pull request.
- */
 // The review comments of each pull request, counted by the server's rule: from
 // a stream of its own, so the rest of the data stays what it was
 function addReviewComments(repoName, pullRequests) {
@@ -742,6 +738,10 @@ function addReviewComments(repoName, pullRequests) {
     }
 }
 
+/**
+ * Pull requests of one repository, with the Jira issues they refer to.
+ * Chains are built by targeting the source branch of an earlier pull request.
+ */
 export function generateRepository(repoName, { scale = 1, chainDepth = deepChain.depth } = {}) {
     const random = createRandom(`repo-${repoName}`);
     const count = Math.round((repositoryVolumes[repoName] ?? 5) * scale);

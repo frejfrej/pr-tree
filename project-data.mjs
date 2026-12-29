@@ -1,5 +1,5 @@
 import { createJiraIssuesMap, issueKeysOf, jiraProjectOf, missingParentKeys, assembleProjectData } from './project-assembly.mjs';
-import { RateLimitError } from './atlassian-fetch.mjs';
+import { RateLimitError, isRefusal } from './atlassian-fetch.mjs';
 import { createLimiter } from './limiter.mjs';
 import { createReviewComments } from './review-comments.mjs';
 
@@ -345,7 +345,7 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
                     try {
                         boardsData = await jiraJson(`https://${jiraSiteName}.atlassian.net/rest/agile/1.0/board?projectKeyOrId=${project}&type=scrum`);
                     } catch (error) {
-                        if (![400, 403, 404].includes(error.status)) throw error;
+                        if (!isRefusal(error)) throw error;
                         log.error(`Boards of Jira project ${project} refused (${error.message}): no sprints from it until its boards are asked again`);
                         return [];
                     }
@@ -553,10 +553,10 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
         return withCounts;
     }
 
-    // The open pull requests of the repositories with their commit counts and the
-    // counts of their review comments, the
-    // Jira issues they link, the issues in review no pull request links and the
-    // parents of both; both counts are fetched alongside the Jira issues. The
+    // The open pull requests of the repositories with their commit and
+    // review-comment counts, the Jira issues they link, the issues in review no
+    // pull request links and the parents of both; both counts are fetched
+    // alongside the Jira issues. The
     // repositories are read through their entries at once (the listings limiter
     // lets 4 through; an entry cached, or being built by another selection,
     // takes no slot); their pull requests are joined, in the selection's order,
@@ -605,11 +605,11 @@ export function createProjectData({ fetch, workspace, bbAuth, jiraSiteName, jira
      * the commit counts of a pull request are fetched only when one of its
      * commits moved since the last build that showed it, whichever selection that
      * build was for; its review comments are read again when its comment_count or
-     * updated_on moved, or after an hour. The repositories are read through `entries`: the cache's,
-     * shared by every selection listing them (cache.mjs), or each read afresh
-     * when none are given; so are the boards of the Jira projects. The hash
-     * covers the counts, so a count that changes (a failed one fetched again)
-     * is rendered.
+     * updated_on moved, or after an hour. The repositories are read through
+     * `entries`: the cache's, shared by every selection listing them
+     * (cache.mjs), or each read afresh when none are given; so are the boards
+     * of the Jira projects. The hash covers the counts, so a count that changes
+     * (a failed one fetched again) is rendered.
      * The parts left out by a tolerated Jira failure are named in `incomplete`
      * (cache.mjs keeps such a response for a short time only); the hash covers
      * them, so the page follows a change of completeness alone
