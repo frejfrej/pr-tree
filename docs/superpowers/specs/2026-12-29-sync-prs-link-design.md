@@ -39,4 +39,6 @@ pull request; the person presses Enter.
 
 ## For the release
 
+Merged (PR #177, 7f25673), released in 4.2.0 (2026-12-29).
+
 * With Claude chosen in "Your setup", the red badge of the commits behind opens Claude with `/ai-skills:sync-prs up to and including <number>`: the stack is synced from its root up to that pull request

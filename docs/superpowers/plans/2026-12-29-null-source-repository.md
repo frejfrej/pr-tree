@@ -251,7 +251,7 @@ On 27f0fb1: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped (baseline 633, 631
 
 **Security reviewed** (2026-12-29): no finding, no change of code. On 499ca77: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped.
 
-**Remains:** the owner's merge (after #174).
+**Merged** 2026-12-29 (PR #175, 7ced21e); released in 4.2.0 (2026-12-29). **Remains:** nothing of this plan.
 
 **Open minors (not planned):** none.
 

@@ -347,7 +347,7 @@ Taken by the plan review of PR 2, unattended (2026-12-29):
 
 ## For the release
 
-The changelog entry's text for PR 1, until the owner releases:
+Released in 4.2.0 (2026-12-29). The changelog entry's text for PR 1:
 
 * The admin page has two tabs, "Tracked" and "Your setup", each with its own Save. "Your setup" says which Git tool you use, Sourcetree or the git command line: each pull request shows the copy-command button or the "Check out in Sourcetree" link, not both, and `c` follows. It is kept in `setup.json` (git-ignored), which the Export leaves out (#171)
 * Upgrading from 4.1: the Sourcetree link is gone until you choose Sourcetree in the admin page's "Your setup" tab
@@ -379,3 +379,4 @@ For PR 2:
 - 2026-12-29 PR 2 (#172): Built, the plan's 6 tasks (661 tests, 659 pass, 0 fail, 2 skipped; browser 36/36 in each theme). No departure from the plan in the code.
 - 2026-12-29 PR 2 (#172): Simplified (89de615), then PR reviewed, the whole stack included: 2 findings, minor, in the help, fixed (eabac30); scoped re-review: 1 optional minor, applied; no new ruling. 661 tests, 659 pass, 0 fail, 2 skipped; browser 36/36 in each theme.
 - 2026-12-29 PR 2 (#172): Security reviewed: nothing critical nor important; §5.5's plain name does not start with `@` either, and the help's Network access names the setup (edec552); scoped re-review: nothing to change. 661 tests, 659 pass, 0 fail, 2 skipped; browser 36/36 in each theme. The whole topic is built and reviewed: #174, #175 and #176 wait for the owner's merge, in that order.
+- 2026-12-29 Merged (#174 1555c40, #175 7ced21e, #176 8f5af09) and released in 4.2.0.

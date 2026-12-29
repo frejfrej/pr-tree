@@ -130,6 +130,12 @@
 * `--fixture-scale=3` multiplies the volumes, `--fixture-chain-depth=8` shortens the deepest stack (environment variables `PR_TREE_FIXTURES`, `PR_TREE_FIXTURE_SCALE` and `PR_TREE_FIXTURE_CHAIN_DEPTH` work too)
 
 ## Changelog:
+* Version 4.2.0
+    * The admin page has two tabs, "Tracked" and "Your setup", each with its own Save. "Your setup" says which Git tool you use, Sourcetree or the git command line: each pull request shows the copy-command button or the "Check out in Sourcetree" link, not both, and `c` follows. It is kept in `setup.json` (git-ignored), which the Export leaves out (#171)
+    * One click on a pull request's asterisk icon, or `a`, opens a Claude session in your clone of its repository, in Claude Desktop or Claude Code, with a prompt that brings the branch in and reviews it: you read it, then press Enter. Choose Claude, the prompt and the folder of your clones in "Your setup"; without them nothing changes (#172)
+    * With Claude chosen, the red badge of the commits behind opens it with `/ai-skills:sync-prs up to and including <number>`: the stack is synced from its root branch up to that pull request. A `-0` badge is a link too when a pull request under it in the stack is behind (#177)
+    * A pull request whose fork was deleted no longer makes its whole selection fail: it is shown under its destination repository, without commit counts, SYNC status, command nor Sourcetree link (#173)
+    * Upgrading from 4.1: nothing to change in `config.js` or `tracked.json`; restart the server and reload the dashboard tabs left open. The Sourcetree link is gone until you choose Sourcetree in the admin page's "Your setup" tab
 * Version 4.1.0
     * Each pull request shows the review comments left at each risk level, `1 🔴  2 🟡  3 🔵  4 Other`, in its reviewers line after the commit counts and the open tasks. A comment opening with `[<circle> Error]`, `Warning`, `Info` or `Suggestion` counts at that level, under the circle its author used; every other comment, replies included, is "Other". Deleted comments, unpublished drafts and resolved threads are not counted (#168)
     * The comments of a pull request are read again only when it moves, or after an hour: resolving a thread can take about an hour to show. The first load after a start reads those of every pull request that has some, 10 at once; `performance.log` has a line per build. No comment's text reaches the page or the logs

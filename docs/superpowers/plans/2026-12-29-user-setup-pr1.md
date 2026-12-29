@@ -463,4 +463,4 @@ PR reviewed (2026-12-29, stage 7): no critical nor important finding, 3 minor, f
 
 Security reviewed (2026-12-29, stage 8), on 7546efa: no finding, no code changed; `npm test` 633, 631 pass, 0 fail, 2 skipped.
 
-**Remains:** nothing of this plan; the owner's merge of the PR. **Open minors (not planned):** a Save that stays does not say why (Decisions 5 and 10). **An issue of its own:** a pull request whose `source.repository` is null (a deleted fork) breaks the whole selection, before this PR as after it: #173, before PR 2. **By design:** the open dashboard tabs read the setup at their next load only (§5.4).
+**Merged** 2026-12-29 (PR #174, 1555c40); released in 4.2.0 (2026-12-29). **Remains:** nothing of this plan. **Open minors (not planned):** a Save that stays does not say why (Decisions 5 and 10). **An issue of its own:** a pull request whose `source.repository` is null (a deleted fork) breaks the whole selection, before this PR as after it: #173, before PR 2. **By design:** the open dashboard tabs read the setup at their next load only (§5.4).
