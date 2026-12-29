@@ -7,8 +7,10 @@ import path from 'path';
  * replaces the old file, so a crash or a power loss leaves the old content or
  * the new, never a truncated or empty one. The temporary files that a stopped
  * process left behind ("<file>.<pid>.tmp" of a pid no longer running) are
- * removed. Shared by sync-cache.mjs and tracked.mjs; it knows nothing of
- * what the files hold, and does not queue writes: callers write one at a time.
+ * removed. A document (a named text, a file or memory) is read and written
+ * through fileDocument and memoryDocument. Shared by sync-cache.mjs,
+ * tracked.mjs and setup.mjs; it knows nothing of what the files hold, and
+ * does not queue writes: callers write one at a time.
  */
 
 /**
@@ -41,6 +43,38 @@ export async function writeFileDurably(filePath, content, { fileSystem = fsPromi
         throw error;
     }
     await syncDirectory(filePath, fileSystem);
+}
+
+/**
+ * A document a store reads and writes: a file, replaced durably. Creating it
+ * removes the temporary files of stopped processes.
+ * @param {string} filePath
+ * @param {object} [options]
+ * @param {object} [options.fileSystem] - fs/promises, for the tests
+ * @param {(message: string) => Error} [options.readError] - the error of a file that cannot be read
+ * @returns {{ name: string, read: () => Promise<string | undefined>, write: (text: string) => Promise<void> }} read gives undefined for a missing file
+ */
+export function fileDocument(filePath, { fileSystem = fsPromises, readError = message => new Error(message) } = {}) {
+    removeTemporaryFilesOfStoppedProcesses(filePath);
+    const name = path.basename(filePath);
+    return {
+        name,
+        async read() {
+            try {
+                return await fileSystem.readFile(filePath, 'utf8');
+            } catch (error) {
+                if (error.code === 'ENOENT') return undefined;
+                throw readError(`${name}: cannot be read (${error.message})`);
+            }
+        },
+        write: text => writeFileDurably(filePath, text, { fileSystem })
+    };
+}
+
+/** The same shape as fileDocument, held in memory: undefined until a write, or initial */
+export function memoryDocument(name, initial) {
+    let text = initial;
+    return { name, read: async () => text, write: async next => { text = next; } };
 }
 
 // The rename itself on the disk; best effort: Windows opens a directory
