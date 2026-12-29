@@ -74,7 +74,7 @@ All ruled as written by the plan review (2026-12-29, unattended). The ones that 
 **Interfaces:**
 - Produces: `defaultSetup: { git, claude, prompt, clonesFolder, clonePaths }` and `isClonePath(value: unknown): boolean` from `public/setup-rules.mjs`; `setupRefusal`, `createSetup` and the routes unchanged in shape, over five fields.
 
-- [ ] **Step 1: Write the failing tests.** `test/setup-rules.test.mjs`:
+- [x] **Step 1: Write the failing tests.** `test/setup-rules.test.mjs`:
 
 ```js
 import { test } from 'node:test';
@@ -160,10 +160,10 @@ test('the setup given out is a copy, its clone paths included; a repository name
 
   setup-model.test.mjs takes `defaultSetup` from setup-rules.mjs and spreads it in its setups. server.test.mjs: the two `/api/setup` tests send and expect whole setups (`{ ...defaultSetup, git: 'sourcetree' }`); the refusals' table expects `claude` missing for `{"git":"sourcetree"}`, an unknown `editor`, and gains `{ ...defaultSetup, clonesFolder: '//server/share' }` → 400 naming `clonesFolder`; the export's check also refuses `clonesFolder`. Both files, and server.test.mjs, import `defaultSetup` from setup-rules.mjs.
 
-- [ ] **Step 2: Run** `node --test test/setup-rules.test.mjs test/setup.test.mjs test/setup-model.test.mjs test/server.test.mjs`. Expected: FAIL, no `setup-rules.mjs`.
-- [ ] **Step 3: Implement.** `isClonePath`: a string starting with `/` not followed by a separator, or with a drive letter, `:` and a separator; no `..` among its segments split on both separators; no `[\p{C}\p{Default_Ignorable_Code_Point}]`. setup.mjs: Decision 2; `isRepositoryName` from tracked.mjs; the prompt's validity refuses `\p{Cs}` (with the `u` flag it matches a lone surrogate only). `readSetup` starts from `structuredClone(defaultSetup)`. The header comments of both modules, and the JSDoc of `createSetup`, say so. index.mjs (CRLF, keep it): the comment above `app.put('/api/setup'` says "known fields and valid values only", no longer "listed values". app.js: the comment above `let setup` says the setup decides the actions of its rows, no longer the Git tool alone.
-- [ ] **Step 4: Run** the same files, then `node --test test/app-render.test.mjs test/page-build.test.mjs`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: the setup holds Claude, its prompt and the clones (#172)`
+- [x] **Step 2: Run** `node --test test/setup-rules.test.mjs test/setup.test.mjs test/setup-model.test.mjs test/server.test.mjs`. Expected: FAIL, no `setup-rules.mjs`.
+- [x] **Step 3: Implement.** `isClonePath`: a string starting with `/` not followed by a separator, or with a drive letter, `:` and a separator; no `..` among its segments split on both separators; no `[\p{C}\p{Default_Ignorable_Code_Point}]`. setup.mjs: Decision 2; `isRepositoryName` from tracked.mjs; the prompt's validity refuses `\p{Cs}` (with the `u` flag it matches a lone surrogate only). `readSetup` starts from `structuredClone(defaultSetup)`. The header comments of both modules, and the JSDoc of `createSetup`, say so. index.mjs (CRLF, keep it): the comment above `app.put('/api/setup'` says "known fields and valid values only", no longer "listed values". app.js: the comment above `let setup` says the setup decides the actions of its rows, no longer the Git tool alone.
+- [x] **Step 4: Run** the same files, then `node --test test/app-render.test.mjs test/page-build.test.mjs`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: the setup holds Claude, its prompt and the clones (#172)`
 
 ### Task 2: The link of a pull request
 
@@ -177,7 +177,7 @@ test('the setup given out is a copy, its clone paths included; a repository name
   - setup-model.js: `cloneOf({ clonesFolder, clonePaths }, repositoryName: string): string | null`.
   - claude-link.js: `isPlainBranchName(name: string): boolean`; `claudeLink(pullRequest, setup): { url: string, app: 'Claude Desktop' | 'Claude Code', prompt: string } | null`.
 
-- [ ] **Step 1: Write the failing tests.** In setup-model.test.mjs:
+- [x] **Step 1: Write the failing tests.** In setup-model.test.mjs:
 
 ```js
 test('cloneOf: the path of its own, else the folder joined with the name, once, else none (§5.1)', () => {
@@ -268,10 +268,10 @@ test('a plain branch name: letters, digits, marks and . _ / - # + @ = , (§5.5, 
 });
 ```
 
-- [ ] **Step 2: Run** `node --test test/claude-link.test.mjs test/setup-model.test.mjs`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The pattern is §5.5's, as written there. `cloneOf`: `Object.hasOwn`; the trailing separators dropped are `/` only for a folder starting with `/`, both kinds after a drive; the separator joined is §5.1's. `claudeLink`: Decision 7; the slug is what follows the `/` of `full_name`; one `replace` with a function over `/\{(branch|pullRequest)\}/g`; the 5,000 are the filled-in prompt's `length`. claude-link.js's header comment says why the name must be plain (§5.5) and that the person reads the prompt before Enter.
-- [ ] **Step 4: Run** the same files. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: the link opening a pull request in Claude (#172)`
+- [x] **Step 2: Run** `node --test test/claude-link.test.mjs test/setup-model.test.mjs`. Expected: FAIL.
+- [x] **Step 3: Implement.** The pattern is §5.5's, as written there. `cloneOf`: `Object.hasOwn`; the trailing separators dropped are `/` only for a folder starting with `/`, both kinds after a drive; the separator joined is §5.1's. `claudeLink`: Decision 7; the slug is what follows the `/` of `full_name`; one `replace` with a function over `/\{(branch|pullRequest)\}/g`; the 5,000 are the filled-in prompt's `length`. claude-link.js's header comment says why the name must be plain (§5.5) and that the person reads the prompt before Enter.
+- [x] **Step 4: Run** the same files. Expected: PASS.
+- [x] **Step 5: Commit** `feat: the link opening a pull request in Claude (#172)`
 
 ### Task 3: The icon and the `a` key
 
@@ -283,7 +283,7 @@ test('a plain branch name: letters, digits, marks and . _ / - # + @ = , (§5.5, 
 - Consumes: `claudeLink`.
 - Produces: `a.claude-link`, last in `.branch-actions`; `branchActions(pullRequest, setup)`; the token `--claude-color`.
 
-- [ ] **Step 1: Write the failing tests.** In app-render.test.mjs, which imports `defaultSetup` from setup-rules.mjs:
+- [x] **Step 1: Write the failing tests.** In app-render.test.mjs, which imports `defaultSetup` from setup-rules.mjs:
 
 ```js
 const claudeSetup = { ...defaultSetup, claude: 'cli', prompt: 'Review `{branch}`,\nthen {pullRequest}', clonesFolder: '/dev' };
@@ -355,10 +355,10 @@ test('the Claude icon is in its own colour, 4.5:1 on the surface, in both themes
 });
 ```
 
-- [ ] **Step 2: Run** `node --test test/app-render.test.mjs test/tree-keyboard.test.mjs test/styles.test.mjs`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.** The link has no `target`, like Sourcetree's. Case `a`: a repeat answers whether the row has the link, without a click; otherwise `clickIn(rowInSight, '.claude-link')`. styles.css: the token in both blocks (Decision 12), with a comment on its ratio; `.pull-request .claude-link` in a rule of its own (the test reads the first rule naming it), sized as `.sourcetree-link`, a 4px left margin and a 1px `--border-color` left border; on hover, no underline and `--primary-color`, as its neighbours. The header comments of app-render.js and tree-keyboard.js name the icon and the key.
-- [ ] **Step 4: Run** the same files, then `node --test test/copy-branch.test.mjs test/tree-toggle.test.mjs test/app-filter.test.mjs test/fixtures.test.mjs`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: one icon, or a, opens a pull request in Claude (#172)`
+- [x] **Step 2: Run** `node --test test/app-render.test.mjs test/tree-keyboard.test.mjs test/styles.test.mjs`. Expected: the new tests FAIL.
+- [x] **Step 3: Implement.** The link has no `target`, like Sourcetree's. Case `a`: a repeat answers whether the row has the link, without a click; otherwise `clickIn(rowInSight, '.claude-link')`. styles.css: the token in both blocks (Decision 12), with a comment on its ratio; `.pull-request .claude-link` in a rule of its own (the test reads the first rule naming it), sized as `.sourcetree-link`, a 4px left margin and a 1px `--border-color` left border; on hover, no underline and `--primary-color`, as its neighbours. The header comments of app-render.js and tree-keyboard.js name the icon and the key.
+- [x] **Step 4: Run** the same files, then `node --test test/copy-branch.test.mjs test/tree-toggle.test.mjs test/app-filter.test.mjs test/fixtures.test.mjs`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: one icon, or a, opens a pull request in Claude (#172)`
 
 ### Task 4: The Your setup tab
 
@@ -372,7 +372,7 @@ test('the Claude icon is in its own colour, 4.5:1 on the surface, in both themes
   - setup-model.js: `typedPath(text: string): string`; `withClonePath(clonePaths, name: string, path: string): object` (`''` leaves the name out); `cloneText(setup, name: string): string`; `isInvalidPath(path: string): boolean`; the summary's names of the five fields.
   - `createSetupTab(…)` also returns `readRepositories(): Promise<void>`.
 
-- [ ] **Step 1: Write the failing tests.** In setup-model.test.mjs, the first test's summaries use whole setups, and:
+- [x] **Step 1: Write the failing tests.** In setup-model.test.mjs, the first test's summaries use whole setups, and:
 
 ```js
 test('the summary names each field changed, a clone path put back is no change, in any order (#172)', () => {
@@ -420,34 +420,34 @@ test('the line of a repository: its clone, none, or a path that is not valid (#1
     assert.match(html, /<h2 id="cloneLinesHeading" class="admin-label">Tracked repositories <span class="admin-hint">\(a path of its own replaces the folder's\)<\/span><\/h2>\s*<div id="cloneLinesMessage" class="admin-message" role="status" hidden><\/div>\s*<div id="cloneLines" class="admin-clones" role="group" aria-labelledby="cloneLinesHeading"><\/div>\s*<\/fieldset>/);
 ```
 
-- [ ] **Step 2: Run** `node --test test/setup-model.test.mjs test/server.test.mjs`. Expected: FAIL.
-- [ ] **Step 3: Implement the model and the markup.** `cloneText` looks at what is typed (the path of its own, else the folder), not at the joined path: `no clone` when it is empty, `not a valid path` when `isClonePath` refuses it, else `cloneOf`'s. The names: `the Git tool`, `Claude`, `the prompt`, `the clones folder`, `the clone paths`.
-- [ ] **Step 4: Implement the tab** (Decisions 4, 5, 6, 9), its header comment included:
+- [x] **Step 2: Run** `node --test test/setup-model.test.mjs test/server.test.mjs`. Expected: FAIL.
+- [x] **Step 3: Implement the model and the markup.** `cloneText` looks at what is typed (the path of its own, else the folder), not at the joined path: `no clone` when it is empty, `not a valid path` when `isClonePath` refuses it, else `cloneOf`'s. The names: `the Git tool`, `Claude`, `the prompt`, `the clones folder`, `the clone paths`.
+- [x] **Step 4: Implement the tab** (Decisions 4, 5, 6, 9), its header comment included:
   - The form's `input` listener: a radio sets the field of its `name`; `setupPrompt` sets `prompt` as typed; `clonesFolder`, and a line's box (`data-clone="<repository>"`), go through `typedPath`, the line's then through `withClonePath`. Each hides the message and draws.
   - A line, built with DOM nodes: a `<label for>` with the name, the path (`cloneText`, id `clone-<index>-path`), the box (id `clone-<index>`, `aria-describedby` the path). Drawing writes the paths' texts through `setText` and `aria-invalid` on a box holding an invalid path (removed otherwise).
   - `readRepositories()` reads `/api/tracked`: its lines, or `No tracked repository.` as a hint; a failure empties them and shows `Could not read the tracked repositories. Reload the page to try again.`, a stale page `staleText`, as an error of `createMessageRegion('cloneLinesMessage')`. The lines are built once the setup is read too, in either order. `start` calls it.
   - While a Save is in flight every control of the form is disabled. The focus after Discard, or a Save that stays: the checked Git radio, as today.
   - A Save sends the draft whole: the paths of repositories not listed go back as they were.
-- [ ] **Step 5: admin.js**: the Tracked Save that stays calls `setupTab.readRepositories()` beside `loadCatalogue()`.
-- [ ] **Step 6: styles.css**: `.admin-label` 13px, weight 600, no margin, its hint at normal weight; `.admin-text` full width, `--font-mono` 12px, `--border-color` border, `--surface-color` fill, `--text-color` text; `[aria-invalid="true"]` an `--error-strong` border; a line 13px, a grid of three columns (name, path, box), a `--border-color` line under each, texts wrapping anywhere, one column under 900px.
-- [ ] **Step 7: Run** `node --test test/setup-model.test.mjs test/server.test.mjs test/styles.test.mjs test/admin-model.test.mjs`. Expected: PASS.
-- [ ] **Step 8: Commit** `feat: the Your setup tab chooses Claude, its prompt and the clones (#172)`
+- [x] **Step 5: admin.js**: the Tracked Save that stays calls `setupTab.readRepositories()` beside `loadCatalogue()`.
+- [x] **Step 6: styles.css**: `.admin-label` 13px, weight 600, no margin, its hint at normal weight; `.admin-text` full width, `--font-mono` 12px, `--border-color` border, `--surface-color` fill, `--text-color` text; `[aria-invalid="true"]` an `--error-strong` border; a line 13px, a grid of three columns (name, path, box), a `--border-color` line under each, texts wrapping anywhere, one column under 900px.
+- [x] **Step 7: Run** `node --test test/setup-model.test.mjs test/server.test.mjs test/styles.test.mjs test/admin-model.test.mjs`. Expected: PASS.
+- [x] **Step 8: Commit** `feat: the Your setup tab chooses Claude, its prompt and the clones (#172)`
 
 ### Task 5: The documents
 
 **Files:** Modify `README.md`, `PRD.md`, `CLAUDE.md`, the spec. Test: `test/setup-rules.test.mjs`.
 
-- [ ] **Step 1: Write the failing test**, in setup-rules.test.mjs (`readFileSync` from `node:fs`), at the end of the defaults' test: the help quotes the prompt people put back.
+- [x] **Step 1: Write the failing test**, in setup-rules.test.mjs (`readFileSync` from `node:fs`), at the end of the defaults' test: the help quotes the prompt people put back.
 
 ```js
     const help = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
     for (const line of defaultSetup.prompt.split('\n')) assert.ok(help.includes(line), line);
 ```
 
-- [ ] **Step 2: README.md** (the help). Line 15: `a` opens the pull request in Claude, with a setup that has one; a key whose icon the setup hides does nothing. Line 24: "Your setup" also says where Claude opens, with which prompt, and where the clones are. After line 72, a line on the Claude icon: what it opens (Claude Desktop, or Claude Code in a terminal: Windows Terminal on Windows when installed), in which folder, the prompt filled in and not sent, Claude Desktop asking to confirm the folder; the default prompt quoted, to put it back; the Claude Code link working once a message was sent in an interactive Claude Code session; why a pull request has no icon (no clone known, a fork, an unusual branch name, a prompt over 5,000 characters once filled in). Line 72: a deleted fork has no Claude icon either. Line 101: an invalid clone path is left out alone. Line 114: the setup's Save takes known fields and valid values only. No changelog entry.
-- [ ] **Step 3: PRD.md.** F1.11 (the fields, the lines of clones), F2.2, F2.8 (`a`, a held key opening one session), F2.11 (the icon, the two links, the plain branch name and why, the clone by the destination's slug, no icon for a fork), §7.3 (the five fields), §7.5 (the two routes, and `PUT`'s names matched against the repository-name pattern only), NFR-SEC9 (`clonePaths` names: the pattern only, not the catalogue; they reach no Atlassian URL), and §7.1's list of the frontend modules (after the copy buttons: the Claude link in claude-link.js).
-- [ ] **Step 4: CLAUDE.md.** "Where things are": `setup-rules.mjs`, `claude-link.js`, the changed lines (setup.mjs, setup-model.js, admin-setup.js, copy-branch.js's neighbour, tree-keyboard.js's keys). "Add a setup field": its default in setup-rules.mjs. "Add or change an endpoint": the setup's names are matched against the pattern. Pitfall 2: a branch name also goes into a prompt Claude acts on, `isPlainBranchName` first. Pitfall 14: setup-rules.mjs is shared with the server.
-- [ ] **Step 5: The spec**, at the end of "For the release":
+- [x] **Step 2: README.md** (the help). Line 15: `a` opens the pull request in Claude, with a setup that has one; a key whose icon the setup hides does nothing. Line 24: "Your setup" also says where Claude opens, with which prompt, and where the clones are. After line 72, a line on the Claude icon: what it opens (Claude Desktop, or Claude Code in a terminal: Windows Terminal on Windows when installed), in which folder, the prompt filled in and not sent, Claude Desktop asking to confirm the folder; the default prompt quoted, to put it back; the Claude Code link working once a message was sent in an interactive Claude Code session; why a pull request has no icon (no clone known, a fork, an unusual branch name, a prompt over 5,000 characters once filled in). Line 72: a deleted fork has no Claude icon either. Line 101: an invalid clone path is left out alone. Line 114: the setup's Save takes known fields and valid values only. No changelog entry.
+- [x] **Step 3: PRD.md.** F1.11 (the fields, the lines of clones), F2.2, F2.8 (`a`, a held key opening one session), F2.11 (the icon, the two links, the plain branch name and why, the clone by the destination's slug, no icon for a fork), §7.3 (the five fields), §7.5 (the two routes, and `PUT`'s names matched against the repository-name pattern only), NFR-SEC9 (`clonePaths` names: the pattern only, not the catalogue; they reach no Atlassian URL), and §7.1's list of the frontend modules (after the copy buttons: the Claude link in claude-link.js).
+- [x] **Step 4: CLAUDE.md.** "Where things are": `setup-rules.mjs`, `claude-link.js`, the changed lines (setup.mjs, setup-model.js, admin-setup.js, copy-branch.js's neighbour, tree-keyboard.js's keys). "Add a setup field": its default in setup-rules.mjs. "Add or change an endpoint": the setup's names are matched against the pattern. Pitfall 2: a branch name also goes into a prompt Claude acts on, `isPlainBranchName` first. Pitfall 14: setup-rules.mjs is shared with the server.
+- [x] **Step 5: The spec**, at the end of "For the release":
 
 ```markdown
 For PR 2:
@@ -455,13 +455,13 @@ For PR 2:
 * One click on a pull request, or `a`, opens a Claude session in your clone of its repository, in Claude Desktop or Claude Code, with a prompt that brings the branch in and reviews it: you read it, then press Enter. Choose Claude, the prompt and the folder of your clones in the admin page's "Your setup" tab; without them nothing changes (#172)
 ```
 
-- [ ] **Step 6: Run** `node --test test/setup-rules.test.mjs test/server.test.mjs`. Expected: PASS.
-- [ ] **Step 7: Commit** `docs: the Claude shortcut, its prompt and the clones (#172)`
+- [x] **Step 6: Run** `node --test test/setup-rules.test.mjs test/server.test.mjs`. Expected: PASS.
+- [x] **Step 7: Commit** `docs: the Claude shortcut, its prompt and the clones (#172)`
 
 ### Task 6: The whole, in the browser
 
-- [ ] **Step 1:** `npm test`. Expected: 661 tests, 659 pass, 0 fail, 2 skipped (the rehearsal's figures).
-- [ ] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup-claude/browser-check.mjs http://localhost:3101 light <folder>` and, at the same time, `… http://localhost:3102 dark <folder>`, each on a server of its own just started with `PORT=<port> node index.mjs --fixtures` and stopped by its pid. Expected: `36 passed, 0 failed` in each; look at the screenshots. The script (headless Chrome, trusted keys and clicks, every Claude link stopped before it opens) checks, with no console error:
+- [x] **Step 1:** `npm test`. Expected: 661 tests, 659 pass, 0 fail, 2 skipped (the rehearsal's figures).
+- [x] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup-claude/browser-check.mjs http://localhost:3101 light <folder>` and, at the same time, `… http://localhost:3102 dark <folder>`, each on a server of its own just started with `PORT=<port> node index.mjs --fixtures` and stopped by its pid. Expected: `36 passed, 0 failed` in each; look at the screenshots. The script (headless Chrome, trusted keys and clicks, every Claude link stopped before it opens) checks, with no console error:
   1. No setup saved: no Claude icon; `a` does nothing.
   2. The tab: the defaults shown, one line per tracked repository, "no clone"; the folder typed key by key moves the paths and the summary; a relative folder is marked, and its Save refused in place; Discard puts everything back.
   3. A path of its own, quoted as Windows copies it; emptied, the folder's path is back and the summary too.
@@ -471,14 +471,17 @@ For PR 2:
   7. `/api/tracked` answering 500: the error in place of the lines, the rest working, the clone paths sent back as they were.
   8. Leaving asks while a path is being typed, before the box loses the focus.
   9. 400px wide: the tab fits.
-- [ ] **Step 3:** The Status below and the spec's Progress, in the last commit; push; the PR, `Fixes #172`, its base `claude/null-source-repository` while #175 is not merged.
+- [x] **Step 3:** The Status below and the spec's Progress, in the last commit; push; the PR, `Fixes #172`, its base `claude/null-source-repository` while #175 is not merged.
 
 ## Status
 
+**Done:**
+
+- 2026-12-29: built, natively: Task 1 (79a3a49), Task 2 (3eb83e3), Task 3 (5e88c04), Task 4 (97f35a0), Task 5 (9447d0a), Task 6 (this commit). `npm test` 661 tests, 659 pass, 0 fail, 2 skipped (shells not installed; baseline 640, 638, 0, 2); browser script 36/36 light and dark, screenshots looked at. No departure from the plan in the code; no final review by a subagent of the build (the topic's stages 6 to 8 review the PR).
 - 2026-12-29: plan reviewed: 5 findings (0 critical, 0 important, 5 minor), 4 applied here, the fifth an open minor; the Decisions ruled as written (rulings 23 to 28). Scoped re-review of the changes: 3 more, minor, applied.
 - 2026-12-29: plan written and rehearsed (Tasks 1 to 5 in a throwaway clone, its corrections applied here; the browser script run on it); nothing built. The rehearsal's record is in `.superpowers/sdd/2026-12-29-user-setup-claude/progress.md`.
 
-**Remains:** all of it. **The owner's, after the build, never a blocker:** on Windows, whether `claude-cli://` opens a PowerShell tab or a window (ruling 1), and whether a long prompt opens there: neither page of the documentation gives a limit for the whole link. The default prompt makes one of under 500 characters. Chromium used to drop, without a word, a link over 2,048 characters on Windows; its current source no longer does (read on 2026-12-29), an older browser may.
+**Remains:** the Simplify, PR review and Security review stages; the merge, after #174 and #175. **The owner's, never a blocker:** on Windows, whether `claude-cli://` opens a PowerShell tab or a window (ruling 1), and whether a long prompt opens there: neither page of the documentation gives a limit for the whole link. The default prompt makes one of under 500 characters. Chromium used to drop, without a word, a link over 2,048 characters on Windows; its current source no longer does (read on 2026-12-29), an older browser may.
 
 **Open minors (not planned):** an invalid path typed for a repository, then the repository untracked by a Tracked Save that stays: its line goes, the draft keeps the path, and the setup's Save is refused ("clonePaths must be…") with no box marked. Discard clears it, with the tab's other unsaved changes. The same after a failed read of the tracked repositories, which takes every line away.
 
