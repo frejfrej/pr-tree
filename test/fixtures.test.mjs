@@ -459,3 +459,20 @@ test('fixtures: a title keeps its key when its branch names only a longer one (S
     assert.equal(longer.title, 'SECOLLAB-580 Fix');
     assert.equal(same.title, 'Other');
 });
+
+test('fixtures: review comments at every level, only other comments, or none, never more than comment_count (#168)', () => {
+    const { pullRequests } = generateSelectionData(fixtureSelections.SECOLLAB);
+    const circles = { Error: '🔴', Warning: '🟡', Info: '🟢', Suggestion: '🔵' };
+    const total = ({ levels, other }) => levels.reduce((sum, { count }) => sum + count, other);
+    for (const { id, comment_count: commentCount, reviewComments } of pullRequests) {
+        assert.ok(total(reviewComments) <= commentCount, `pull request ${id}`);
+        for (const { level, circle, count } of reviewComments.levels) assert.ok(circle === circles[level] && count > 0, `pull request ${id}`);
+    }
+    const some = matches => assert.ok(pullRequests.some(({ comment_count: commentCount, reviewComments }) => matches(reviewComments, commentCount)), String(matches));
+    for (const level of Object.keys(circles)) some(({ levels }) => levels.some(entry => entry.level === level));
+    some(({ levels, other }) => levels.length === 4 && other > 0);
+    some(({ levels, other }) => levels.length > 0 && other === 0);
+    some(({ levels, other }) => levels.length === 0 && other > 0);
+    some((reviewComments, commentCount) => total(reviewComments) === 0 && commentCount > 0); // every thread resolved
+    some((reviewComments, commentCount) => commentCount === 0);
+});

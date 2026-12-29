@@ -10,7 +10,8 @@
  * One world is generated per scale and chain depth (fixtureWorld): every
  * tracked repository's pull requests, the orphaned issues of each Jira
  * project, the issue links over all their issues, the issues of each sprint
- * in each Jira project, each from a random stream of its own. A selection of
+ * in each Jira project, each from a random stream of its own, as are a
+ * repository's review comments. A selection of
  * repositories and Jira projects is a slice of that world
  * (generateSelectionData): a repository has the same pull requests, an issue
  * the same links and a sprint the same issues in every selection showing them.
@@ -23,6 +24,7 @@
 
 import crypto from 'crypto';
 import { createJiraIssuesMap, missingParentKeys, assembleProjectData, issueKeyRegex, issueKeysOf, jiraProjectOf } from '../project-assembly.mjs';
+import { countReviewComments } from '../review-comments.mjs';
 
 export const workspace = 'sodius';
 export const jiraSiteName = 'sodiuswillert';
@@ -723,6 +725,23 @@ export function shareIssueKeys(repoName, pullRequests, options) {
  * Pull requests of one repository, with the Jira issues they refer to.
  * Chains are built by targeting the source branch of an earlier pull request.
  */
+// The review comments of each pull request, counted by the server's rule: from
+// a stream of its own, so the rest of the data stays what it was
+function addReviewComments(repoName, pullRequests) {
+    const random = createRandom(`review-comments-${repoName}`);
+    const tagged = [['[🔴 Error] ', 1], ['[🟡 Warning] ', 2], ['[🟢 Info] ', 2], ['[🔵 Suggestion] ', 3], ['', 4]];
+    for (const pullRequest of pullRequests) {
+        const kind = pickWeighted(random, [['reviewed', 6], ['discussed', 3], ['resolved', 1]]);
+        const comments = Array.from({ length: pullRequest.comment_count }, (_, i) => {
+            const tag = kind === 'discussed' ? '' : pickWeighted(random, tagged);
+            const comment = { id: i + 1, content: { raw: `${tag}Consider another approach here.` } };
+            if (kind === 'resolved' || random() < 0.2) comment.resolution = { type: 'comment_resolution' };
+            return comment;
+        });
+        pullRequest.reviewComments = countReviewComments(comments);
+    }
+}
+
 export function generateRepository(repoName, { scale = 1, chainDepth = deepChain.depth } = {}) {
     const random = createRandom(`repo-${repoName}`);
     const count = Math.round((repositoryVolumes[repoName] ?? 5) * scale);
@@ -841,6 +860,7 @@ export function generateRepository(repoName, { scale = 1, chainDepth = deepChain
     }
 
     shareIssueKeys(repoName, pullRequests, { scale, chainDepth });
+    addReviewComments(repoName, pullRequests);
     return { repository, pullRequests, issues, parentIssues };
 }
 

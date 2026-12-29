@@ -492,14 +492,14 @@ git commit -m "feat: read the review comments of the pull requests when they mov
 - Consumes: `countReviewComments(comments)` (Task 1).
 - Produces: `reviewComments` on every generated pull request, never `null`.
 
-- [ ] **Step 1: Record the data as it is**
+- [x] **Step 1: Record the data as it is**
 
 Run, and keep the output:
 ```bash
 node -e "import('./fixtures/generate.mjs').then(async g => { const { createHash } = await import('node:crypto'); const { dataHash, lastRefreshTime, ...d } = g.generateSelectionData(g.fixtureSelections.everything); console.log(createHash('md5').update(JSON.stringify(d, (k, v) => k === 'reviewComments' ? undefined : v)).digest('hex')); })"
 ```
 
-- [ ] **Step 2: Write the failing test**: append to `test/fixtures.test.mjs`
+- [x] **Step 2: Write the failing test**: append to `test/fixtures.test.mjs`
 
 ```js task3
 test('fixtures: review comments at every level, only other comments, or none, never more than comment_count (#168)', () => {
@@ -520,20 +520,20 @@ test('fixtures: review comments at every level, only other comments, or none, ne
 });
 ```
 
-- [ ] **Step 3: Run it and see it fail**
+- [x] **Step 3: Run it and see it fail**
 
 Run: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/fixtures.test.mjs`
 Expected: the new test fails (`reviewComments` undefined), the others pass.
 
-- [ ] **Step 4: Implement `addReviewComments(repoName, pullRequests)`** in `fixtures/generate.mjs`
+- [x] **Step 4: Implement `addReviewComments(repoName, pullRequests)`** in `fixtures/generate.mjs`
 
 Called at the end of `generateRepository`, after `shareIssueKeys`. Its random stream is its own, `createRandom(`review-comments-${repoName}`)`, so the rest of the data stays what it was. Per pull request: one `pickWeighted` for its kind, `reviewed` 6, `discussed` 3, `resolved` 1; then `comment_count` comments, each `{ id, content: { raw } }`, `raw` being `[🔴 Error] …`, `[🟡 Warning] …`, `[🟢 Info] …`, `[🔵 Suggestion] …` or a plain sentence (weights 1, 2, 2, 3 and 4 when `reviewed`; always plain when `discussed`; as `reviewed` when `resolved`), with a `resolution` on every comment when `resolved` and on one in five otherwise. `pullRequest.reviewComments = countReviewComments(comments)`. Add the review comments to the streams named in the module's header comment.
 
-- [ ] **Step 5: Run it and see it pass, the rest of the data unchanged**
+- [x] **Step 5: Run it and see it pass, the rest of the data unchanged**
 
 Run: the command of Step 3: every test passes. Then the command of Step 1: the same hash as before.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add fixtures/generate.mjs test/fixtures.test.mjs
