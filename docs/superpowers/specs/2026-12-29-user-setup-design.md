@@ -342,3 +342,4 @@ The changelog entry's text for PR 1, until the owner releases:
 - 2026-12-29 PR 1 (#171): Built, the plan's 8 tasks (633 tests, 631 pass, 0 fail, 2 skipped; browser 46/46 in each theme).
 - 2026-12-29 PR 1 (#171): Simplified (1e07053), then PR reviewed: 3 findings, minor, and 1 more by the scoped re-review, all fixed (6569294 and this line's commit); no new ruling. 633 tests, 631 pass, 0 fail, 2 skipped; browser 46/46 in each theme.
 - 2026-12-29 PR 1 (#171): Security reviewed: no finding, no new ruling; 633 tests, 631 pass, 0 fail, 2 skipped. It waits for the owner's merge; #173 comes next, stacked on it, then PR 2.
+- 2026-12-29 PR 1a (#173): Plan written, `docs/superpowers/plans/2026-12-29-null-source-repository.md`, rehearsed in a throwaway clone (640 tests, 638 pass, 0 fail, 2 skipped; baseline 633, 631, 0, 2). Its Decisions wait for the plan review.
