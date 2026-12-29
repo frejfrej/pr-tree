@@ -102,18 +102,21 @@ The clone of a repository is `clonePaths[repository]` when set, else
 `clonesFolder` joined with the repository's name (its slug, as the tracked set
 names it), else none. The join uses the folder's own separator (`\` when the
 folder holds one and no `/`, else `/`), once: a folder typed with a trailing
-separator (`C:\dev\`, `/`) does not double it. A repository with no clone gets
+separator (`C:\dev\`, `/`, and either kind after a drive: `C:/dev\`) does not
+double it. A repository with no clone gets
 no Claude icon.
 
 For a pull request, that name is the slug in its destination repository's
 `full_name` (`workspace/slug`), not `repository.name`, which is Bitbucket's
 display name and may differ from the slug. `clonePaths` is read by own
 property only (`Object.hasOwn`): `constructor` and `__proto__` are repository
-names like any other (#105).
+names like any other (#105); it is built with `Object.fromEntries` or a Map,
+since assigning `result['__proto__']` stores nothing.
 
 A path is **valid** when it is absolute (`/…`, `X:\…` or `X:/…`), is not a
-network path (`\\…`, `//…`), has no `..` segment and holds no control, format
-or bidirectional character (`\p{C}`): Claude Code refuses the others in a link.
+network path (two leading separators, `/` or `\` in any mix), has no `..`
+segment and holds no control, format, bidirectional or invisible character
+(`\p{C}`, `\p{Default_Ignorable_Code_Point}`): Claude Code refuses the others in a link.
 Whether the folder exists is not checked: Claude says it.
 
 ### 5.2 The server
@@ -142,7 +145,8 @@ Whether the folder exists is not checked: Claude says it.
   served (CLAUDE.md, pitfall 1).
 - A test of each refusal; a test in server.test.mjs.
 - The documents that describe what this changes, in the PR that changes it:
-  PRD.md (7.3 the file, 7.5 the routes, F2.11 the row's actions, NFR-SEC9,
+  PRD.md (7.3 the file, 7.5 the routes, F2.8 the keys, F2.11 the row's actions,
+  the CSRF paragraph's list of the routes that change the server's state, NFR-SEC9,
   which says every name of a write's body is matched against the catalogue:
   `clonePaths` names are matched against the repository-name pattern only, and
   reach no Atlassian URL), CLAUDE.md ("Where things are", the write routes'
@@ -171,7 +175,11 @@ Whether the folder exists is not checked: Claude says it.
     503). Its clone lines are the repositories tracked on the server, not the
     ticks of the other tab not saved yet; they are read again after a Tracked
     Save that stays on the page. A failed read of the setup shows an error and
-    no form: a Save over it would replace the setup with the defaults.
+    no form: a Save over it would replace the setup with the defaults. A failed
+    read of the tracked set shows an error in place of the clone lines.
+  - The draft starts from the whole `clonePaths` read, and a line edits its own
+    entry only: the paths of repositories no longer tracked, or not listed after
+    a failed read, are sent back as they were.
   - Its own footer: the unsaved summary, Discard, Save. Save writes the setup
     and goes back to the dashboard as the Tracked Save does (the confirmation
     left in sessionStorage), *My call*.
@@ -179,7 +187,9 @@ Whether the folder exists is not checked: Claude says it.
   with either tab unsaved warns (today's `beforeunload` checks the Tracked
   draft only: it checks both). *My call:* a Save goes back to the dashboard
   only when the other tab has no unsaved change; otherwise the page stays,
-  shows the confirmation in place, and the other tab keeps its draft.
+  shows the confirmation in place, and the other tab keeps its draft. Each tab
+  has its own message region: today's `#adminMessage` belongs to Tracked, whose
+  ticks and catalogue reads clear it.
   A Setup Save also stays while a scan or an import runs in the Tracked tab:
   the page drives them, and leaving would stop them without a word.
   A Tracked Save that stays (new: today it always leaves) takes the answer as
@@ -226,7 +236,9 @@ Whether the folder exists is not checked: Claude says it.
 - The help (README.md) says which keys exist with which setup, and that the
   Claude Code link works once a message was sent in an interactive Claude Code
   session (it registers `claude-cli://` then), and that `setup.json` is copied by
-  hand to another machine, the Export leaving it out.
+  hand to another machine, the Export leaving it out, before the server starts
+  there (it is read at the start only). It also says why a pull request has no
+  Claude icon: no clone known, a fork, or an unusual branch name.
 
 ### 5.5 Untrusted text
 
@@ -238,7 +250,11 @@ Backticks do not hold every name: git allows a backtick, `$(…)`, `;`, `|`, a
 no-break space and bidirectional characters in one, so a name could close the
 quote, read as a sentence, or run a command in the shell Claude pastes it in.
 The Claude icon is shown only for a **plain** name: letters, digits, marks and
-`. _ / - # + @ = ,`, not starting with `-` (`/^(?!-)[\p{L}\p{N}\p{M}._\/#+@=,-]+$/u`).
+`. _ / - # + @ = ,`, not starting with `-`, and no character drawn as nothing
+(variation selectors, Hangul fillers: marks and letters to Unicode, a text the
+person cannot see before Enter):
+`/^(?!-)(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{M}._\/#+@=,-]+$/u`,
+with a test per class refused.
 Any other branch gets no Claude icon, as `switchCommand` gives no command to a
 name no quoting carries. The prompt is filled in one pass with a replacer
 function: a branch named `x{pullRequest}` or `a$&b` is not substituted again.
@@ -305,4 +321,4 @@ Taken by the spec review, unattended (2026-12-29):
 ## Progress
 
 - 2026-12-29 Shape done: this spec, approved by the owner; the rest of the topic runs unattended (the owner's words: "approved, proceed on this topic unattended").
-- 2026-12-29 Spec reviewed: 15 findings (0 critical, 7 important, 8 minor), all applied here; rulings 9 to 14.
+- 2026-12-29 Spec reviewed: 15 findings (0 critical, 7 important, 8 minor), all applied here; rulings 9 to 14. Scoped re-review of the changes: 7 more (1 important, 6 minor), applied.
