@@ -13,6 +13,7 @@ import { pullRequestKey } from '../public/pull-request-key.mjs';
 import { contentSecurityPolicy } from '../security-headers.mjs';
 import { pageBuildHeader, pageBuildOf } from '../page-build.mjs';
 import { conflictRuleVersion } from '../conflicts.mjs';
+import { defaultSetup } from '../public/setup-model.js';
 
 /**
  * Runs the server in fixture mode on an ephemeral port and checks what it
@@ -28,17 +29,20 @@ import { conflictRuleVersion } from '../conflicts.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 // The project files that must never be served (config.js holds the credentials)
 const privateFiles = ['config.js', 'config.js.default', 'index.mjs', 'cache.mjs', 'package.json',
-    'access.log', 'CLAUDE.md', 'fixtures/generate.mjs', 'sync-cache.json', 'tracked.json', 'projects.js'];
+    'access.log', 'CLAUDE.md', 'fixtures/generate.mjs', 'sync-cache.json', 'tracked.json', 'setup.json', 'projects.js'];
 const secollab = 'repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN';
 const oslc = 'repository=products.oslc&repository=products.web.common&repository=products.web.oslc&jira=PRDOSLC&jira=WEBCMN';
 let workingDirectory;
 let server;
 let baseUrl;
 let trackedBefore;
+let setupBefore;
 
 before(async () => {
     const trackedFile = path.join(root, 'tracked.json');
     trackedBefore = existsSync(trackedFile) && statSync(trackedFile).mtimeMs;
+    const setupFile = path.join(root, 'setup.json');
+    setupBefore = existsSync(setupFile) && statSync(setupFile).mtimeMs;
     workingDirectory = mkdtempSync(path.join(tmpdir(), 'pr-tree-cwd-'));
     for (const file of ['public/index.html', ...privateFiles]) {
         mkdirSync(path.join(workingDirectory, path.dirname(file)), { recursive: true });
@@ -323,7 +327,7 @@ test('the help is a dialog the browser makes modal: focus moved in, page behind 
 
 test('every /api answer names the build of the page served, a 404 included; the page files do not (#125)', async () => {
     const build = pageBuildOf(path.join(root, 'public'));
-    for (const route of ['version', 'tracked', 'catalogue', 'cache/stats', 'export', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
+    for (const route of ['version', 'tracked', 'setup', 'catalogue', 'cache/stats', 'export', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
         const response = await fetch(`${baseUrl}/api/${route}`);
         await response.arrayBuffer();
         assert.equal(response.headers.get(pageBuildHeader), build, route);
@@ -615,9 +619,40 @@ test('the import takes JSON only, from a page of the build served, 2 MB at most,
     assert.deepEqual((await (await fetch(`${baseUrl}/api/export`)).json()).tracked, before.tracked);
 });
 
-test('fixture mode neither reads nor writes tracked.json', () => {
-    const file = path.join(root, 'tracked.json');
-    assert.equal(existsSync(file) && statSync(file).mtimeMs, trackedBefore);
+test('/api/setup answers the setup, the page\'s defaults until a Save; a Save replaces it (#171)', async () => {
+    const read = async () => (await fetch(`${baseUrl}/api/setup`)).json();
+    assert.deepEqual(await read(), defaultSetup);
+    const saved = await writeJson('PUT', 'setup', { git: 'sourcetree' });
+    assert.deepEqual([saved.status, await saved.json()], [200, { git: 'sourcetree' }]);
+    assert.deepEqual(await read(), { git: 'sourcetree' });
+    assert.equal((await writeJson('PUT', 'setup', defaultSetup)).status, 200);
+    assert.doesNotMatch(await (await fetch(`${baseUrl}/api/export`)).text(), /sourcetree|"git"/, 'the export leaves the setup out (§5.6)');
+});
+
+test('a Save of the setup takes JSON only, from a page of the build served, 100 kB at most, the fields known only; each refusal is JSON and writes nothing (#171)', async () => {
+    const send = (headers, body) => fetch(`${baseUrl}/api/setup`, { method: 'PUT', headers, body });
+    const json = { 'Content-Type': 'application/json' };
+    for (const [headers, body, status, answer] of [
+        [{ 'Content-Type': 'text/plain' }, '{"git":"sourcetree"}', 415, { error: 'JSON only' }],
+        [{ ...json, [pageBuildHeader]: 'another' }, '{"git":"sourcetree"}', 409, { error: 'Page build' }],
+        [json, JSON.stringify({ git: 'x'.repeat(100 * 1024) }), 413, { error: 'Body over 100 kB' }],
+        [json, '{"git":', 400, { error: 'Body is not JSON' }],
+        [json, '[]', 400, { error: 'The setup must be an object' }],
+        [json, '{}', 400, { error: 'Missing field', field: 'git' }],
+        [json, '{"git":"sourcetree","claude":"cli"}', 400, { error: 'Unknown field', field: 'claude' }],
+        [json, '{"git":"svn"}', 400, { error: 'git must be "cli" or "sourcetree"', field: 'git' }]
+    ]) {
+        const refused = await send(headers, body);
+        assert.deepEqual([refused.status, await refused.json()], [status, answer], body.slice(0, 60));
+    }
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/setup`)).json(), defaultSetup);
+});
+
+test('fixture mode neither reads nor writes tracked.json nor setup.json', () => {
+    for (const [name, before_] of [['tracked.json', trackedBefore], ['setup.json', setupBefore]]) {
+        const file = path.join(root, name);
+        assert.equal(existsSync(file) && statSync(file).mtimeMs, before_, name);
+    }
 });
 
 test('the cache statistics answer the five counters of node-cache and each entry with its expiry', async () => {

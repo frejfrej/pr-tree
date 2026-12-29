@@ -8,7 +8,8 @@
  * No config.js is needed: the credentials are placeholders. The tracked set
  * (the repositories, the Jira projects, the mappings) comes from the
  * generator and lives in memory (a Save changes it until the server stops):
- * nothing reads or writes tracked.json. The catalogue and the scan come from
+ * nothing reads or writes tracked.json, nor setup.json (the setup starts from
+ * its defaults). The catalogue and the scan come from
  * the generator too. The scale factor
  * multiplies the number of pull requests, sprint issues and orphaned issues;
  * the chain depth is the length of the deepest stack of pull requests (24 in

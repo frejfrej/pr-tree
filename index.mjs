@@ -21,6 +21,8 @@ import { createProjectData } from './project-data.mjs';
 import { createCatalogue, joinCatalogue, scanRepositories } from './catalogue.mjs';
 import { issueKeyRegex, jiraProjectsByRepository } from './project-assembly.mjs';
 import { openTrackedStore, selectionFromRequest, TrackedFileError, configRequiresProjects } from './tracked.mjs';
+import { createSetup, setupRefusal } from './setup.mjs';
+import { fileDocument, memoryDocument } from './durable-file.mjs';
 import { buildExport, isExportEnvelope, readImport } from './migration.mjs';
 import { openSyncCache } from './sync-cache.mjs';
 import { conflictRuleVersion } from './conflicts.mjs';
@@ -240,6 +242,13 @@ if (fixtureSource) {
     }
 }
 
+// The setup of the person using the dashboard (setup.mjs): setup.json, written by the admin page's
+// Save only; fixture mode holds it in memory and never touches the file
+const setup = await createSetup({
+    document: fixtureSource ? memoryDocument('the fixture setup') : fileDocument(path.join(__dirname, 'setup.json')),
+    log: { access: message => log(message, accessLogStream), error: message => log(message, errorLogStream) }
+});
+
 app.get('/api/cache/stats', (req, res) => {
     const stats = getCacheStats();
     res.json(stats);
@@ -247,6 +256,10 @@ app.get('/api/cache/stats', (req, res) => {
 
 app.get('/api/tracked', (req, res) => {
     res.json(tracked.body());
+});
+
+app.get('/api/setup', (req, res) => {
+    res.json(setup.body());
 });
 
 // A failure of the catalogue, a scan or a Save, logged: a 503 naming the end of the pause after a
@@ -368,6 +381,21 @@ app.put('/api/tracked', writeGuards, async (req, res) => {
 
 // The server's state for a migration, never config.js (§5.3). Fixture mode exports no SYNC result:
 // the sync cache it opens is the checkout's real one (§5.5)
+// The admin page's Save of the setup: replaced whole, known fields and listed values only
+app.put('/api/setup', writeGuards, async (req, res) => {
+    const refusal = setupRefusal(req.body);
+    if (refusal) {
+        res.status(400).json(refusal);
+        return;
+    }
+    try {
+        await setup.save(req.body);
+        res.json(setup.body());
+    } catch (error) {
+        answerFailure(res, `Error saving the setup: ${error.message}`, error, { error: error.message });
+    }
+});
+
 app.get('/api/export', (req, res) => {
     res.json(buildExport({
         tracked: { repositories: [...tracked.repositories].sort(), jiraProjects: [...tracked.jiraProjects].sort(), mappings: tracked.allMappings() },
