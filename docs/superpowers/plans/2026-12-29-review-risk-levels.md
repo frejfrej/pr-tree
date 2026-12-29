@@ -57,7 +57,7 @@ Ruled by the plan review (2026-12-29, unattended): 1 to 6 as recommended (Ruling
 **Interfaces:**
 - Produces: `countReviewComments(comments: object[]): { levels: { level: 'Error' | 'Warning' | 'Info' | 'Suggestion', circle: string, count: number }[], other: number }`, exported by `review-comments.mjs`. `comments` are Bitbucket's, every page, oldest first.
 
-- [ ] **Step 1: Write the failing tests** in `test/review-comments.test.mjs`
+- [x] **Step 1: Write the failing tests** in `test/review-comments.test.mjs`
 
 ```js task1
 import { test } from 'node:test';
@@ -157,12 +157,12 @@ test('countReviewComments answers quickly on a text made to slow the tag search'
 });
 ```
 
-- [ ] **Step 2: Run them and see them fail**
+- [x] **Step 2: Run them and see them fail**
 
 Run: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/review-comments.test.mjs`
 Expected: FAIL, `Cannot find module …/review-comments.mjs`
 
-- [ ] **Step 3: Implement `countReviewComments(comments)`** in `review-comments.mjs`
+- [x] **Step 3: Implement `countReviewComments(comments)`** in `review-comments.mjs`
 
 The module opens with a header comment (what counts, what the reader of Task 2 will do, that no comment text leaves it). The tag is matched on the text after `trimStart()`, with this pattern (the length is checked by the lookahead, in code points because of the `u` flag; nothing in it backtracks over a long text):
 
@@ -177,11 +177,11 @@ const tagPattern = new RegExp(
 
 A raw text that is not a string counts as an empty one. The word found is looked up among the four in lower case; when it is none of them (`ſuggestion`, a long s, matches with the flags `i` and `u`) there is no tag, and the comment is Other. The levels are returned in the order Error, Warning, Info, Suggestion, spelled so, those without a counted comment left out. A thread is resolved when the comment or any ancestor, found by `parent.id` among all the comments given (deleted ones included), has a `resolution`; walk up in a loop, not by recursion, with a set of the ids seen so a loop of parents ends.
 
-- [ ] **Step 4: Run them and see them pass**
+- [x] **Step 4: Run them and see them pass**
 
 Run: the command of Step 2. Expected: 7 tests, 7 pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add review-comments.mjs test/review-comments.test.mjs
