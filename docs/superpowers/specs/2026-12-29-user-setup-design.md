@@ -231,8 +231,12 @@ Whether the folder exists is not checked: Claude says it.
 - A pull request from a fork gets no Claude icon (*My call*): its branch is not
   on the clone's `origin`. A fork is a source `full_name` other than the
   destination's, or none (a fork deleted); its `name` may be the same. The
-  fixtures hold no fork: the tests cover it, not the browser. It keeps the copy-branch button and, with
-  Sourcetree, the Sourcetree link pointing at the fork, as today.
+  fixtures hold no live fork, which the tests cover, not the browser; they hold
+  a deleted one, `products.web.common` #612 (#173), so its missing icon shows in
+  the browser too. A live fork's row keeps the copy-branch button and, with
+  Sourcetree, the Sourcetree link pointing at the fork, as today; a deleted
+  fork's keeps the copy-branch button alone (ruling 21). (Changed on 2026-12-29,
+  with #173's plan review.)
 - The help (README.md) says which keys exist with which setup, and that the
   Claude Code link works once a message was sent in an interactive Claude Code
   session (it registers `claude-cli://` then), and that `setup.json` is copied by
@@ -349,4 +353,4 @@ The changelog entry's text for PR 1, until the owner releases:
 - 2026-12-29 PR 1 (#171): Simplified (1e07053), then PR reviewed: 3 findings, minor, and 1 more by the scoped re-review, all fixed (6569294 and this line's commit); no new ruling. 633 tests, 631 pass, 0 fail, 2 skipped; browser 46/46 in each theme.
 - 2026-12-29 PR 1 (#171): Security reviewed: no finding, no new ruling; 633 tests, 631 pass, 0 fail, 2 skipped. It waits for the owner's merge; #173 comes next, stacked on it, then PR 2.
 - 2026-12-29 PR 1a (#173): Plan written, `docs/superpowers/plans/2026-12-29-null-source-repository.md`, rehearsed in a throwaway clone (640 tests, 638 pass, 0 fail, 2 skipped; baseline 633, 631, 0, 2). Its Decisions wait for the plan review.
-- 2026-12-29 PR 1a (#173): Plan reviewed: 4 findings (0 critical, 0 important, 4 minor), applied and rehearsed (640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme); its Decisions ruled (rulings 20 to 22), but for the live fork `master` to `master`, the owner's (#127).
+- 2026-12-29 PR 1a (#173): Plan reviewed: 4 findings (0 critical, 0 important, 4 minor), applied and rehearsed (640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme); its Decisions ruled (rulings 20 to 22), but for the live fork `master` to `master`, the owner's (#127). Scoped re-review of the changes: 2 more, minor, applied (§5.4 among them).

@@ -202,7 +202,7 @@ test('a pull request from a deleted fork has no SYNC status: "Not checked" keeps
 ```
 
 - [ ] **Step 2:** `node --test test/app-render.test.mjs test/app-filter.test.mjs`. Expected: the three app-render tests fail, the app-filter one passes.
-- [ ] **Step 3: Implement** the two functions of Interfaces and their readers. In `renderPullRequest`: the `.conflicts-counter` element only with a source repository (`applySyncStatuses` and the load's spinner walk the counters there are); `branchActions` takes the source repository instead of its full name, and draws the branch name's button alone without one. The module's header says where such a row goes and that nothing stacks on it; the JSDoc of `findRootBranches` and of `rootBranchKey` (pull-request-key.mjs: "the source repository of its pull requests, or the destination one when a deleted fork left none") follow, and so does the one of `syncKey` (pull-request-status.js: a key no response holds is the `!` badge, or no badge at all for a deleted fork's pull request, whose row has no counter).
+- [ ] **Step 3: Implement** the two functions of Interfaces and their readers. In `renderPullRequest`: the `.conflicts-counter` element only with a source repository (`applySyncStatuses` and the load's spinner walk the counters there are); `branchActions` takes the source repository instead of its full name, and draws the branch name's button alone without one. The module's header says where such a row goes and that nothing stacks on it; the JSDoc of `findRootBranches` and of `rootBranchKey` (pull-request-key.mjs: "the source repository of its pull requests, or the destination one when a deleted fork left none") follow, and so does the one of `syncKey` (pull-request-status.js: a key with a missing hash, which reads "undefined", is the `!` badge, or no badge at all for a deleted fork's pull request, whose row has no counter).
 - [ ] **Step 4:** the same command: all pass.
 - [ ] **Step 5: Commit** `fix: a pull request from a deleted fork is shown under its destination repository (#173)`.
 
@@ -236,6 +236,6 @@ test('one pull request comes from a deleted fork, as Bitbucket answers it: the b
 
 - 2026-12-29: plan written and rehearsed, its three tasks in a throwaway clone, corrections applied here; nothing built. On the last throwaway commit: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped (baseline 633, 631, 0, 2); browser script 15/15 in each theme. The record is in `.superpowers/sdd/2026-12-29-null-source-repository/progress.md`.
 
-- 2026-12-29: plan reviewed: 4 findings, minor, applied (the branch loop asserted, since no test noticed `pullRequestsInTree` reading the raw branch name; a fixture test #612 would have passed alone; a line in the help; the JSDoc of `syncKey`), and the Decisions ruled. The changes rehearsed on top of the three tasks: the same figures.
+- 2026-12-29: plan reviewed: 4 findings, minor, applied (the branch loop asserted, since no test noticed `pullRequestsInTree` reading the raw branch name; a fixture test #612 would have passed alone; a line in the help; the JSDoc of `syncKey`), and the Decisions ruled. The changes rehearsed on top of the three tasks: the same figures. Scoped re-review of the changes: 2 more, minor, wording only, applied.
 
 **Remains:** the three tasks.
