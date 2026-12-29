@@ -318,8 +318,17 @@ Taken by the spec review, unattended (2026-12-29):
 13. A Setup Save stays on the page while a scan or an import runs in the other tab. Cost if wrong: one more click to go back.
 14. The Claude link's `aria-label` is short and the prompt only in the tooltip, changing one *My call* text of §5.4. Cost if wrong: one string.
 
+Taken by the plan review of PR 1, unattended (2026-12-29):
+
+15. A Save that stays on the page shows its usual confirmation, without saying why it stayed, and a tab with unsaved changes carries no mark. Cost if wrong: someone wonders why the page stayed; one sentence, or a dot on the tab.
+16. A setup that cannot be read shows "Could not read your setup. Reload the page to try again.", with no retry button. Cost if wrong: one button.
+17. Each Git radio has a hint, in the mockup's grey: "(copies the command that fetches, switches and pulls)" and "(shows the "Check out in Sourcetree" link)". Cost if wrong: two strings.
+18. A tracked name the catalogue lacks counts as an unsaved change of Tracked, as today, so a Setup Save then stays on the page. Cost if wrong: one more click until Tracked is saved.
+19. A pull request whose source repository is null (a deleted fork, §5.4) is an issue of its own, #173, before PR 2: it breaks the whole selection already in 4.1.0. Cost if wrong: one more small PR.
+
 ## Progress
 
 - 2026-12-29 Shape done: this spec, approved by the owner; the rest of the topic runs unattended (the owner's words: "approved, proceed on this topic unattended").
 - 2026-12-29 Spec reviewed: 15 findings (0 critical, 7 important, 8 minor), all applied here; rulings 9 to 14. Scoped re-review of the changes: 7 more (1 important, 6 minor), applied.
 - 2026-12-29 PR 1 (#171): Plan written, `docs/superpowers/plans/2026-12-29-user-setup-pr1.md`, rehearsed in a throwaway clone (633 tests, 631 pass, 2 skipped; baseline 619, 617, 2). Its Decisions wait for the plan review.
+- 2026-12-29 PR 1 (#171): Plan reviewed: 5 findings (0 critical, 2 important, 3 minor), applied; its Decisions ruled (rulings 15 to 18), the null source repository filed as #173 (ruling 19).

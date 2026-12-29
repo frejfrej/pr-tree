@@ -34,19 +34,19 @@
 
 ## Decisions
 
-Recommended here, for the plan review to rule on; those marked **open** change what someone sees or does.
+All ruled as written by the plan review, unattended, 2026-12-29. 5, 6, 8, 10 and 11, open until then, change what someone sees or does: the spec's rulings 15 to 18.
 
 1. **The documents.** `fileDocument` and `memoryDocument` move from tracked.mjs to `durable-file.mjs`; `readError` lets tracked.mjs keep its `TrackedFileError`. Creating a file document also removes the temporary files of stopped processes, which `openTrackedStore` did just before. Alternative: write both again in setup.mjs (about 20 lines twice).
 2. **The fields grow by rows.** setup.mjs holds one `Map` of fields, `{ defaultValue, expected, isValid }` each; the refusals (unknown, missing, invalid), the file's reading and the defaults walk it. PR 2 adds four rows, plus an optional `fromFile` for `clonePaths`, whose invalid entries are dropped one by one. On the page, the summary's names are a table too, and app-render.js receives the whole setup, not `git`.
 3. **The page's modules.** `setup-model.js` (pure, shared by the dashboard and the admin page), `admin-setup.js` (the tab), `admin-parts.js` (what both tabs share, taken out of admin.js: message region, `readBody`, `focusLost`...). The tab switching stays in admin.js, its rules in admin-model.js. Alternative: everything in admin.js, already 700 lines.
 4. **When the dashboard reads the setup.** `/api/setup` and `/api/tracked` are read together, and `tracked` is set only once both answered: Back/Forward does nothing before that, so no path renders without the setup. A failed setup read never rejects: defaults, and a console line.
-5. **Open: a Tracked Save that stays** shows today's confirmation in the tab, without saying why the page stayed. The catalogue read that follows replaces it only with an error, if that read fails. Recommended: keep it; the other tab's footer says what is unsaved.
-6. **Open: a setup that cannot be read** shows "Could not read your setup. Reload the page to try again." and no form, with no retry button. Recommended: a local route that fails is rare, and a reload asks before losing the other tab's draft.
+5. **A Tracked Save that stays** shows today's confirmation in the tab, without saying why the page stayed. The catalogue read that follows replaces it only with an error, if that read fails. The same for a Setup Save that stays. The other tab's footer, seen once that tab is chosen, says what is unsaved.
+6. **A setup that cannot be read** shows "Could not read your setup. Reload the page to try again." and no form, with no retry button: a local route that fails is rare, and a reload asks before losing the other tab's draft.
 7. **Focus** after Discard, or a Save that stays: the checked radio (Your setup), the search box (Tracked, as Discard does today).
-8. **Open: the radios' hints**, in the mockup's grey: `Git command line` "(copies the command that fetches, switches and pulls)" and `Sourcetree` "(shows the "Check out in Sourcetree" link)", the second as in the mockup. Recommended: both.
+8. **The radios' hints**, in the mockup's grey: `Git command line` "(copies the command that fetches, switches and pulls)" and `Sourcetree` "(shows the "Check out in Sourcetree" link)", the second as in the mockup.
 9. **The changelog text** waits in a `## For the release` section of the spec, which stays in the tree (the plan leaves it at the landing).
-10. **Open: no mark on a tab holding unsaved changes.** The mockup has none; leaving the page asks. Recommended: none.
-11. **Open: a tracked name the catalogue lacks** makes the Tracked tab unsaved from its first load (today's rule: it is unticked, and the note says to save), so a Setup Save then stays on the page. Recommended: keep it; the note and the footer of Tracked say why, and one Save there ends it.
+10. **No mark on a tab holding unsaved changes.** The mockup has none; leaving the page asks.
+11. **A tracked name the catalogue lacks** makes the Tracked tab unsaved from its first load (today's rule: it is unticked, and the note says to save), so a Setup Save then stays on the page. The note and the footer of Tracked say why, and one Save there ends it.
 12. **A hash typed in an open page** switches the tab (`hashchange`); choosing a tab replaces the URL, without a history entry.
 
 ## File Structure
@@ -203,7 +203,7 @@ test('two Saves at once are written one after the other; one that fails rejects,
             await new Promise(resolve => setImmediate(resolve));
             running--;
             written.push(JSON.parse(text).git);
-            if (written.length === 1) throw new Error('disk full');
+            if (written.length === 1 || written.length === 4) throw new Error('disk full');
         }
     };
     const { lines, log } = logs();
@@ -216,6 +216,8 @@ test('two Saves at once are written one after the other; one that fails rejects,
     await setup.save({ git: 'sourcetree' });
     setup.body().git = 'changed by the caller';
     assert.deepEqual(setup.body(), { git: 'sourcetree' });
+    await assert.rejects(setup.save({ git: 'cli' }), /disk full/);
+    assert.deepEqual(setup.body(), { git: 'sourcetree' }, 'what the file still holds');
     assert.deepEqual(lines.access, ['setup.json saved', 'setup.json saved']);
 });
 ```
@@ -417,7 +419,7 @@ test('the unsaved summary names what changed, and what a Save says (#171)', () =
 
 - [ ] **Step 1: README.md** (the help). The features: the admin page's two tabs; the row's third icon (line 70) and the command said to be one or the other, as the setup says, the command line by default; `c` "copies the command, or opens the Sourcetree link" (line 15). The install notes: `setup.json` (git-ignored) is written by the first Save of "Your setup", an invalid one gives the defaults and a log line, the Export leaves it out: copy it by hand to another machine before the server starts there. The network-access notes' "three routes that change the server's state" become four, the setup's Save taking known fields and values only. The fixture notes: a setup Save is held in memory. No changelog entry; the old entries stay as they are.
 - [ ] **Step 2: PRD.md.** F1.11, new: the setup and its tab, each tab its own Save, a Save staying on the page while the other tab has unsaved changes (or, for the setup, during a scan or an import). F1.9: "returns… unless the other tab has unsaved changes". F2.8 and F2.11: the command or the link. §7.3: `setup.json`, `{ git: 'cli' }`. §7.5: the two routes. NFR-SEC9 and the CSRF paragraph: `PUT /api/setup` in both lists; its body holds known fields and listed values, no name to match against the catalogue.
-- [ ] **Step 3: CLAUDE.md.** "Where things are": `setup.mjs`, `setup-model.js`, `admin-setup.js`, `admin-parts.js`, the changed lines (durable-file, copy-branch, admin.html, admin.js). "Add or change an endpoint": the names rule, except `/api/setup`, which validates by field. Pitfall 1: `setup.json` written by `PUT /api/setup` only, never served. A line on adding a setup field: a row in setup.mjs, its default and name in setup-model.js, its control in admin-setup.js.
+- [ ] **Step 3: CLAUDE.md.** "Where things are": `setup.mjs`, `setup-model.js`, `admin-setup.js`, `admin-parts.js`, the changed lines (durable-file, copy-branch, admin.html, admin.js). "Add or change an endpoint": the names rule, except `/api/setup`, which validates by field. Pitfall 1: `setup.json` written by `PUT /api/setup` only, never served. Pitfall 14: `admin.js` also imports `admin-setup.js` and `admin-parts.js`; neither imports app.js nor admin.js. "Project": the admin page also keeps each person's setup. A line on adding a setup field: a row in setup.mjs, its default and name in setup-model.js, its control in admin-setup.js.
 - [ ] **Step 4: The spec**, before `## Progress`:
 
 ```markdown
@@ -435,14 +437,14 @@ The changelog entry's text for PR 1, until the owner releases:
 ### Task 8: The whole, in the browser
 
 - [ ] **Step 1:** `npm test`. Expected: 633 tests, 631 pass, 0 fail, 2 skipped (the rehearsal's figures).
-- [ ] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup/browser-check.mjs http://localhost:3101 light <folder>`, then `dark`, each on a server just started with `PORT=3101 node index.mjs --fixtures`. Expected: `38 passed, 0 failed`; look at the screenshots it leaves in the folder. The script (headless Chrome, trusted keys and clicks) checks, with no console error:
-  1. Dashboard, no setup saved: every row has the branch and command buttons, no Sourcetree link; `c` copies.
+- [ ] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup/browser-check.mjs http://localhost:3101 light <folder>`, then `dark`, each on a server just started with `PORT=3101 node index.mjs --fixtures`. Expected: `45 passed, 0 failed`; look at the screenshots it leaves in the folder. The script (headless Chrome, trusted keys and clicks) checks, with no console error:
+  1. Dashboard, no setup saved: every row has the branch and command buttons, no Sourcetree link; `c` clicks the command button. With a setup saved, no row is drawn before `/api/setup` answers.
   2. The gear says "Administration" and opens Tracked. "Your setup" puts `#setup` in the address without a history entry; a reload keeps the tab; ← and → move between the tabs.
   3. Choose Sourcetree: the summary reads "1 unsaved change: the Git tool"; Discard puts it back, the focus on the radio.
   4. Save with Tracked clean: back on the dashboard, the confirmation shown; every row has the link and no command; `c` clicks the link.
-  5. Tick a repository, then save the setup: the page stays, the confirmation in "Your setup", the tick kept. Then save Tracked: the dashboard.
+  5. Tick a repository, then save the setup: the page stays, the confirmation in "Your setup", the tick kept. Then save Tracked: the dashboard. The same with the tick made while the setup's Save is in flight, its own controls locked meanwhile.
   6. Change the setup, then save Tracked: the page stays, unlocked, "No unsaved change" under Tracked, the setup draft kept.
-  7. Save the setup during a group's scan: the page stays and the scan ends.
+  7. Save the setup during a group's scan, then during an import: the page stays and the scan, the import end.
   8. Leaving asks with either tab unsaved, and not when both are clean.
   9. `/api/setup` answering 500: no form, the error, and the dashboard's rows on the defaults. `/api/catalogue` answering 503: the setup tab still works.
   10. 400px wide: the tabs, the form and the footer fit.
@@ -451,5 +453,6 @@ The changelog entry's text for PR 1, until the owner releases:
 ## Status
 
 - 2026-12-29: plan written and rehearsed (Tasks 1 to 7 in a throwaway clone, its corrections applied here); nothing built. The rehearsal's record is in `.superpowers/sdd/2026-12-29-user-setup/progress.md`.
+- 2026-12-29: plan reviewed: 5 findings (2 important, 3 minor), applied; the Decisions ruled. A stronger test of the failed Save (Task 2), the browser script extended to 45 checks, pitfall 14 (Task 7). Not split: 8 tasks, in sequence.
 
-**Done:** none. **Remains:** Tasks 1 to 8. **Open minors (not planned):** a pull request whose `source.repository` is null, which Bitbucket is thought to answer for a deleted fork (not checked), would break the whole answer before this PR as after it: `pr.source.repository.name` is read without a guard in project-data.mjs, sync-statuses.mjs and app-render.js. Spec §5.4 counts it as a fork, so PR 2 meets it: an issue of its own, recommended. **By design:** the open dashboard tabs read the setup at their next load only (§5.4).
+**Done:** none. **Remains:** Tasks 1 to 8. **Open minors (not planned):** a Save that stays does not say why (Decisions 5 and 10). **An issue of its own:** a pull request whose `source.repository` is null (a deleted fork) breaks the whole selection, before this PR as after it: #173, before PR 2. **By design:** the open dashboard tabs read the setup at their next load only (§5.4).
