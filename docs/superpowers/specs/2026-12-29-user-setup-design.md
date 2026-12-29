@@ -322,3 +322,4 @@ Taken by the spec review, unattended (2026-12-29):
 
 - 2026-12-29 Shape done: this spec, approved by the owner; the rest of the topic runs unattended (the owner's words: "approved, proceed on this topic unattended").
 - 2026-12-29 Spec reviewed: 15 findings (0 critical, 7 important, 8 minor), all applied here; rulings 9 to 14. Scoped re-review of the changes: 7 more (1 important, 6 minor), applied.
+- 2026-12-29 PR 1 (#171): Plan written, `docs/superpowers/plans/2026-12-29-user-setup-pr1.md`, rehearsed in a throwaway clone (633 tests, 631 pass, 2 skipped; baseline 619, 617, 2). Its Decisions wait for the plan review.
