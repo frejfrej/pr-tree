@@ -1,6 +1,5 @@
-import path from 'path';
 import * as fsPromises from 'fs/promises';
-import { writeFileDurably, removeTemporaryFilesOfStoppedProcesses } from './durable-file.mjs';
+import { fileDocument, memoryDocument, serialize } from './durable-file.mjs';
 
 /**
  * The tracked repositories and Jira projects of the dashboard: read from
@@ -63,30 +62,6 @@ function parseTracked(text, source) {
     return { ...value, mappings };
 }
 
-const serialize = value => JSON.stringify(value, null, 2) + '\n';
-
-// A document the store reads and writes: a file, or memory
-function fileDocument(filePath, fileSystem) {
-    const name = path.basename(filePath);
-    return {
-        name,
-        async read() {
-            try {
-                return await fileSystem.readFile(filePath, 'utf8');
-            } catch (error) {
-                if (error.code === 'ENOENT') return undefined;
-                throw new TrackedFileError(`${name}: cannot be read (${error.message})`);
-            }
-        },
-        write: text => writeFileDurably(filePath, text, { fileSystem })
-    };
-}
-
-function memoryDocument(name, initial) {
-    let text = initial;
-    return { name, read: async () => text, write: async next => { text = next; } };
-}
-
 /**
  * Opens the tracked set: reads tracked.json, or, when it is missing, builds it
  * from the union of projects.js (nothing when there is none) and writes it at
@@ -100,8 +75,7 @@ function memoryDocument(name, initial) {
  * @returns {Promise<object>} the store: the repositories and jiraProjects sets, body(), allMappings(), addMappings, replaceMappings, mergeMappings, save, revision (see createStore)
  */
 export async function openTrackedStore({ filePath, readProjects, log, fileSystem = fsPromises }) {
-    removeTemporaryFilesOfStoppedProcesses(filePath);
-    const document = fileDocument(filePath, fileSystem);
+    const document = fileDocument(filePath, { fileSystem, readError: message => new TrackedFileError(message) });
 
     let tracked;
     const text = await document.read();

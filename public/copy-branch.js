@@ -1,7 +1,7 @@
 /**
- * The branch actions of a pull request: copy its source branch name, copy
- * the command fetching it, switching to it and bringing it up to date,
- * check it out in Sourcetree.
+ * The branch actions of a pull request: copy its source branch name, then, as
+ * the setup's Git tool is (app-render.js), copy the command fetching it,
+ * switching to it and bringing it up to date, or check it out in Sourcetree.
  *
  * A branch name is untrusted text bound for a shell, which may be bash,
  * zsh, sh, fish, Git Bash, Windows PowerShell 5.1 or PowerShell 7: git
@@ -44,7 +44,7 @@
  * copies in `data-copy` and its three icons (copy, copied, failed), the
  * class of the button choosing the one shown, like the chevrons of a toggle. app.js
  * calls handleCopyClick from the tree pane's one click listener; the keys
- * `c` and `b` (tree-keyboard.js) click the buttons. The feedback lasts
+ * `c` and `b` (tree-keyboard.js) click the row's button or link. The feedback lasts
  * 1.5 s: the class `copied` or `copy-failed`, the tooltip, and the
  * `copyStatus` region for screen readers. Nothing here falls back to
  * `document.execCommand('copy')`: the clipboard API needs a secure context

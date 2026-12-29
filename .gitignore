@@ -64,6 +64,8 @@ Bitbucket-pr-tree*.gif
 sync-cache.json*
 # The tracked repositories and Jira projects (tracked.mjs)
 tracked.json*
+# The setup of the person using the dashboard (setup.mjs)
+setup.json*
 config.js.test
 .claude/
 docs/superpowers/prompts/

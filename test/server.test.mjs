@@ -13,6 +13,7 @@ import { pullRequestKey } from '../public/pull-request-key.mjs';
 import { contentSecurityPolicy } from '../security-headers.mjs';
 import { pageBuildHeader, pageBuildOf } from '../page-build.mjs';
 import { conflictRuleVersion } from '../conflicts.mjs';
+import { defaultSetup } from '../public/setup-model.js';
 
 /**
  * Runs the server in fixture mode on an ephemeral port and checks what it
@@ -28,17 +29,24 @@ import { conflictRuleVersion } from '../conflicts.mjs';
 const root = path.resolve(import.meta.dirname, '..');
 // The project files that must never be served (config.js holds the credentials)
 const privateFiles = ['config.js', 'config.js.default', 'index.mjs', 'cache.mjs', 'package.json',
-    'access.log', 'CLAUDE.md', 'fixtures/generate.mjs', 'sync-cache.json', 'tracked.json', 'projects.js'];
+    'access.log', 'CLAUDE.md', 'fixtures/generate.mjs', 'sync-cache.json', 'tracked.json', 'setup.json', 'projects.js'];
 const secollab = 'repository=products.secollab&repository=products.secollab.client&repository=products.secollab.packaging&repository=products.web.oslc&jira=PRDOSLC&jira=SECOLLAB&jira=WEBCMN';
 const oslc = 'repository=products.oslc&repository=products.web.common&repository=products.web.oslc&jira=PRDOSLC&jira=WEBCMN';
 let workingDirectory;
 let server;
 let baseUrl;
 let trackedBefore;
+let setupBefore;
+
+// A file of the checkout as it is: false when there is none
+const mtimeOf = name => {
+    const file = path.join(root, name);
+    return existsSync(file) && statSync(file).mtimeMs;
+};
 
 before(async () => {
-    const trackedFile = path.join(root, 'tracked.json');
-    trackedBefore = existsSync(trackedFile) && statSync(trackedFile).mtimeMs;
+    trackedBefore = mtimeOf('tracked.json');
+    setupBefore = mtimeOf('setup.json');
     workingDirectory = mkdtempSync(path.join(tmpdir(), 'pr-tree-cwd-'));
     for (const file of ['public/index.html', ...privateFiles]) {
         mkdirSync(path.join(workingDirectory, path.dirname(file)), { recursive: true });
@@ -260,9 +268,21 @@ test('the banner holds the selection panel in place of the project select: one b
     assert.doesNotMatch(source, /Select all/);
 });
 
+test('the admin page has two tabs, each named, tied to its panel, Tracked shown first (#171)', async () => {
+    const html = withoutComments(await (await fetch(`${baseUrl}/admin.html`)).text());
+    assert.match(html, /<title>Administration · Bitbucket Pull-Requests Tree<\/title>/);
+    assert.match(html, /<h1 class="app-brand"><span class="app-name">Administration<\/span><\/h1>/);
+    assert.match(html, /<div class="admin-tabs" role="tablist" aria-label="Administration">\s*<button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="true" aria-controls="trackedPanel">Tracked<\/button>\s*<button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="false" aria-controls="setupPanel" tabindex="-1">Your setup<\/button>\s*<\/div>/);
+    assert.match(html, /<div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab">[\s\S]*id="adminSearch"[\s\S]*id="saveButton"[\s\S]*<div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab" hidden>/);
+    assert.match(html, /<div id="setupMessage" class="admin-message" role="status" hidden><\/div>\s*<div id="setupForm" class="admin-setup" hidden>\s*<fieldset class="admin-fieldset">\s*<legend>Git<\/legend>/);
+    assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="cli"> Git command line <span class="admin-hint">\(copies the command that fetches, switches and pulls\)<\/span><\/label>/);
+    assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="sourcetree"> Sourcetree <span class="admin-hint">\(shows the "Check out in Sourcetree" link\)<\/span><\/label>/);
+    assert.match(html, /<span id="setupUnsaved" class="admin-unsaved" aria-live="polite">No unsaved change<\/span>\s*<span class="admin-footer-spacer"><\/span>\s*<button type="button" id="setupDiscard" class="button" disabled>Discard<\/button>\s*<button type="button" id="setupSave" class="button button-primary" disabled>Save<\/button>/);
+});
+
 test('the banner links to the admin page with a gear named for screen readers, before the theme toggle (#160)', async () => {
     const html = withoutComments(await (await fetch(`${baseUrl}/`)).text());
-    assert.match(html, /<a href="admin\.html" id="adminLink" class="icon-button" aria-label="Tracked repositories and Jira projects" title="Tracked repositories and Jira projects">\s*<i class="fas fa-cog" aria-hidden="true"><\/i>\s*<\/a>\s*<button type="button" id="themeToggle"/);
+    assert.match(html, /<a href="admin\.html" id="adminLink" class="icon-button" aria-label="Administration" title="Administration">\s*<i class="fas fa-cog" aria-hidden="true"><\/i>\s*<\/a>\s*<button type="button" id="themeToggle"/);
 });
 
 test('the dashboard has the bar a Save\'s confirmation shows in: a status region above the tree, an icon hidden from screen readers, a named close button (#164)', async () => {
@@ -295,9 +315,11 @@ test('the admin page is served from public/, loads local files only, names every
     assert.match(html, /<progress id="scanProgressBar"[^>]*aria-label="Scan progress"/);
     assert.match(html, /<button type="button" id="catalogueRefresh" class="link-button">[\s\S]*?<\/button> · <button type="button" id="exportButton" class="link-button"><i class="fas fa-file-export" aria-hidden="true"><\/i> Export<\/button> · <button type="button" id="importButton" class="link-button" disabled><i class="fas fa-file-import" aria-hidden="true"><\/i> Import<\/button><input type="file" id="importFile" accept="\.json,application\/json" aria-label="Import file" hidden>/);
     assert.match(html, /<h2 id="repositoriesHeading">Repositories<\/h2>[\s\S]*<h2 id="jiraProjectsHeading">Jira projects<\/h2>/);
-    const source = readFileSync(path.join(root, 'public', 'admin.js'), 'utf8');
-    assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML/, 'names from Atlassian through textContent only (NFR-SEC7)');
-    assert.doesNotMatch(source, /(?<![A-Za-z])fetch\(/, 'every request through apiFetch (pitfall 9)');
+    for (const file of ['admin.js', 'admin-setup.js', 'admin-parts.js']) {
+        const source = readFileSync(path.join(root, 'public', file), 'utf8');
+        assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML/, `${file}: names from Atlassian through textContent only (NFR-SEC7)`);
+        assert.doesNotMatch(source, /(?<![A-Za-z])fetch\(/, `${file}: every request through apiFetch (pitfall 9)`);
+    }
 });
 
 test('the copy buttons of the tree report to screen readers through one status region, outside the tree pane a render replaces', async () => {
@@ -323,7 +345,7 @@ test('the help is a dialog the browser makes modal: focus moved in, page behind 
 
 test('every /api answer names the build of the page served, a 404 included; the page files do not (#125)', async () => {
     const build = pageBuildOf(path.join(root, 'public'));
-    for (const route of ['version', 'tracked', 'catalogue', 'cache/stats', 'export', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
+    for (const route of ['version', 'tracked', 'setup', 'catalogue', 'cache/stats', 'export', `pull-requests?${secollab}`, 'sync-statuses?repository=products.oslc', 'pull-requests?repository=NO_SUCH_REPOSITORY']) {
         const response = await fetch(`${baseUrl}/api/${route}`);
         await response.arrayBuffer();
         assert.equal(response.headers.get(pageBuildHeader), build, route);
@@ -615,9 +637,39 @@ test('the import takes JSON only, from a page of the build served, 2 MB at most,
     assert.deepEqual((await (await fetch(`${baseUrl}/api/export`)).json()).tracked, before.tracked);
 });
 
-test('fixture mode neither reads nor writes tracked.json', () => {
-    const file = path.join(root, 'tracked.json');
-    assert.equal(existsSync(file) && statSync(file).mtimeMs, trackedBefore);
+test('/api/setup answers the setup, the page\'s defaults until a Save; a Save replaces it (#171)', async () => {
+    const read = async () => (await fetch(`${baseUrl}/api/setup`)).json();
+    assert.deepEqual(await read(), defaultSetup);
+    const saved = await writeJson('PUT', 'setup', { git: 'sourcetree' });
+    assert.deepEqual([saved.status, await saved.json()], [200, { git: 'sourcetree' }]);
+    assert.deepEqual(await read(), { git: 'sourcetree' });
+    assert.equal((await writeJson('PUT', 'setup', defaultSetup)).status, 200);
+    assert.doesNotMatch(await (await fetch(`${baseUrl}/api/export`)).text(), /sourcetree|"git"/, 'the export leaves the setup out (§5.6)');
+});
+
+test('a Save of the setup takes JSON only, from a page of the build served, 100 kB at most, the fields known only; each refusal is JSON and writes nothing (#171)', async () => {
+    const send = (headers, body) => fetch(`${baseUrl}/api/setup`, { method: 'PUT', headers, body });
+    const json = { 'Content-Type': 'application/json' };
+    for (const [headers, body, status, answer] of [
+        [{ 'Content-Type': 'text/plain' }, '{"git":"sourcetree"}', 415, { error: 'JSON only' }],
+        [{ ...json, [pageBuildHeader]: 'another' }, '{"git":"sourcetree"}', 409, { error: 'Page build' }],
+        [json, JSON.stringify({ git: 'x'.repeat(100 * 1024) }), 413, { error: 'Body over 100 kB' }],
+        [json, '{"git":', 400, { error: 'Body is not JSON' }],
+        [json, '[]', 400, { error: 'The setup must be an object' }],
+        [json, '{}', 400, { error: 'Missing field', field: 'git' }],
+        [json, '{"git":"sourcetree","claude":"cli"}', 400, { error: 'Unknown field', field: 'claude' }],
+        [json, '{"git":"svn"}', 400, { error: 'git must be "cli" or "sourcetree"', field: 'git' }]
+    ]) {
+        const refused = await send(headers, body);
+        assert.deepEqual([refused.status, await refused.json()], [status, answer], body.slice(0, 60));
+    }
+    assert.deepEqual(await (await fetch(`${baseUrl}/api/setup`)).json(), defaultSetup);
+});
+
+test('fixture mode neither reads nor writes tracked.json nor setup.json', () => {
+    for (const [name, before_] of [['tracked.json', trackedBefore], ['setup.json', setupBefore]]) {
+        assert.equal(mtimeOf(name), before_, name);
+    }
 });
 
 test('the cache statistics answer the five counters of node-cache and each entry with its expiry', async () => {

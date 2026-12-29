@@ -7,7 +7,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adminUniverse, trackedSets, missingNote, mappingHint, ageText, catalogueAgeText, repositoryGroups, jiraRows, recentScan, recentScanText, groupScanText, unsavedSummary, isUnsaved, savedText, dashboardHref, scanBatches, applyScan, footerText, addImported, importedText, exportFileName, exportedText } from '../public/admin-model.js';
+import { adminUniverse, trackedSets, missingNote, mappingHint, ageText, catalogueAgeText, repositoryGroups, jiraRows, recentScan, recentScanText, groupScanText, unsavedSummary, isUnsaved, savedText, dashboardHref, scanBatches, applyScan, footerText, addImported, importedText, exportFileName, exportedText, tabOfHash, tabForKey } from '../public/admin-model.js';
 import { tickJiraProject, tickRepository, untickRepository } from '../public/selection.js';
 
 const now = Date.parse('2026-12-05T14:32:00Z');
@@ -197,4 +197,14 @@ test('exportFileName and exportedText: the local date; the unsaved changes the f
     assert.equal(exportFileName(new Date(2027, 0, 2, 0, 1)), 'pr-tree-export-2027-01-02.json');
     assert.equal(exportedText('pr-tree-export-2026-12-06.json', false), 'Exported to pr-tree-export-2026-12-06.json.');
     assert.equal(exportedText('pr-tree-export-2026-12-06.json', true), 'Exported to pr-tree-export-2026-12-06.json. Unsaved changes are not in it: save first to include them.');
+});
+
+test('the tabs: #setup opens Your setup, anything else Tracked; ← and → go to the other tab, never with a modifier (Alt+← is Back) (#171)', () => {
+    assert.deepEqual(['#setup', '', '#', '#tracked', '#Setup', '#setup/x'].map(tabOfHash), ['setup', 'tracked', 'tracked', 'tracked', 'tracked', 'tracked']);
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+        assert.equal(tabForKey({ key }, 'tracked'), 'setup');
+        assert.equal(tabForKey({ key }, 'setup'), 'tracked');
+        for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) assert.equal(tabForKey({ key, [modifier]: true }, 'tracked'), null, modifier);
+    }
+    for (const key of ['Enter', ' ', 'ArrowDown', 'Tab', 'a']) assert.equal(tabForKey({ key }, 'tracked'), null, key);
 });

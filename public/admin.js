@@ -1,7 +1,9 @@
 /**
- * The admin page (the owner's mockup, 2026-12-05: 1A, 2A, 3A, 6A): the
+ * The admin page (the owner's mockup, 2026-12-05: 1A, 2A, 3A, 6A): its two
+ * tabs, "Tracked" and "Your setup", and all of the Tracked one (#171): the
  * catalogue, the tracked set's draft edited with the view's linked ticks, the
- * scans, Save, Export and Import. It draws the names as text (DOM nodes and
+ * scans, Save, Export and Import. "Your setup" is admin-setup.js's; what both
+ * use is admin-parts.js's. It draws the names as text (DOM nodes and
  * textContent: 546 names come from Atlassian, NFR-SEC7), sends through
  * apiFetch, and never imports app.js.
  *
@@ -11,7 +13,9 @@
  * lacks cannot be saved, so it is out of the draft from the first load. Save
  * waits for the scans and the catalogue reads; nothing changes the draft while
  * a Save is in flight, and a Save returns to the dashboard view, leaving its
- * confirmation in the tab's sessionStorage for the dashboard to show. Export
+ * confirmation in the tab's sessionStorage for the dashboard to show, unless
+ * the other tab has unsaved changes (or, for the setup's Save, a scan or an
+ * import runs): then it stays, the confirmation shown in the tab. Export
  * downloads the server's state as a file; Import sends such a file, then ticks
  * the names it tracks (the server merges its mappings and SYNC results). Its
  * work starts at DOMContentLoaded.
@@ -20,21 +24,21 @@
 import {
     adminUniverse, trackedSets, missingNote, catalogueAgeText, repositoryGroups, jiraRows, recentScan, recentScanText,
     groupScanText, footerText, isUnsaved, savedText, dashboardHref, scanBatches, applyScan, addImported, importedText,
-    exportFileName, exportedText
+    exportFileName, exportedText, tabOfHash, tabForKey
 } from './admin-model.js';
 import { tickRepository, untickRepository, tickJiraProject, untickJiraProject } from './selection.js';
 import { apiFetch, initializePageUpdatedButton } from './page-updated.js';
 import { initializeTheme, initializeHelpModal, DASHBOARD_VIEW_STORAGE_KEY, SAVED_NOTICE_STORAGE_KEY } from './app-shell.js';
 import { readSessionStorage, writeSessionStorage } from './local-storage.js';
 import { parsePauseEnd, formatPauseEnd } from './atlassian-pause.js';
+import { byId, iconNode, setText, readBody, focusLost, jsonHeaders, staleText, createMessageRegion } from './admin-parts.js';
+import { createSetupTab } from './admin-setup.js';
 
 const kinds = ['repositories', 'jiraProjects'];
 const noChange = () => ({ repositories: new Set(), jiraProjects: new Set() });
 const repositoriesPhrase = count => `${count} ${count === 1 ? 'repository' : 'repositories'}`;
 
-const staleText = 'The dashboard was updated on the server: reload the page (changes not saved are lost).';
 const reloadTitle = 'The dashboard was updated on the server since this page was loaded: reload the page. The changes not saved are lost.';
-const jsonHeaders = { 'Content-Type': 'application/json' };
 
 // The answer of /api/catalogue, then each scan applied; its universe for the linked ticks
 let catalogue = null;
@@ -63,19 +67,13 @@ let importing = false;
 const scanning = () => scan !== null || inFlight.size > 0;
 // Bumped by each catalogue read: an answer a later read overtook is dropped
 let readGeneration = 0;
-// The kind of the message shown: 'success', 'error' or null
-let messageKind = null;
-
-const byId = id => document.getElementById(id);
+// The "Your setup" tab: its Save stays while this tab holds what leaving would lose (ruling 13)
+const setupTab = createSetupTab({
+    mustStay: () => Boolean(catalogue && isUnsaved(saved, draft)) || importing || scanning(),
+    leave
+});
 
 // ------------------------------------------------------------------ nodes
-
-function iconNode(className) {
-    const icon = document.createElement('i');
-    icon.className = className;
-    icon.setAttribute('aria-hidden', 'true');
-    return icon;
-}
 
 function textNode(tag, className, text) {
     const element = document.createElement(tag);
@@ -84,47 +82,22 @@ function textNode(tag, className, text) {
     return element;
 }
 
-// A text written again only when it changed: a status region would announce it again
-function setText(element, text) {
-    if (element.textContent !== text) element.textContent = text;
-}
-
 function noResultsNode() {
     return textNode('div', 'admin-no-results', 'No results');
 }
 
 // ---------------------------------------------------------------- message
 
-// The message above the lists, as nodes: its icon and its text
-function showMessage(text, kind) {
-    const message = byId('adminMessage');
-    message.className = `admin-message ${kind}`;
-    message.replaceChildren(iconNode(kind === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-triangle'), text);
-    message.hidden = false;
-    messageKind = kind;
-}
-
-function hideMessage() {
-    const message = byId('adminMessage');
-    message.hidden = true;
-    message.replaceChildren();
-    messageKind = null;
-}
+// The message above the lists (admin-parts.js)
+const messages = createMessageRegion('adminMessage');
+const showMessage = (text, kind) => messages.show(text, kind);
+const hideMessage = () => messages.hide();
 
 function pauseText(rateLimitedUntil, then, thenWithoutEnd = then) {
     const end = parsePauseEnd(rateLimitedUntil);
     // no end: the pause ended between the answer and its reading
     if (end === 0) return `Atlassian paused the dashboard's requests: ${thenWithoutEnd}`;
     return `Atlassian paused the dashboard's requests until ${formatPauseEnd(end)}: ${then}`;
-}
-
-// The JSON of an answer, or {} when it has none
-async function readBody(response) {
-    try {
-        return await response.json();
-    } catch (error) {
-        return {};
-    }
 }
 
 // ------------------------------------------------------------------ focus
@@ -171,13 +144,6 @@ function restoreFocus(control) {
         }
     }
     return false;
-}
-
-// No control holds the focus: the page has it, or a control a render disabled
-// or hid still does until the browser moves it to the page
-function focusLost() {
-    const active = document.activeElement;
-    return !active || active === document.body || active.disabled === true || Boolean(active.closest('[hidden]'));
 }
 
 // ----------------------------------------------------------------- render
@@ -334,7 +300,7 @@ function adoptCatalogue(next) {
     }
     changed = noChange();
     // A read that succeeds hides an error; a success message (an export's, an import's) stays
-    if (messageKind === 'error') hideMessage();
+    if (messages.kind === 'error') hideMessage();
 }
 
 async function loadCatalogue({ refresh = false } = {}) {
@@ -511,8 +477,16 @@ async function scanOne(name) {
 
 // ------------------------------------------------------------------- save
 
+// Back to the dashboard view, which shows the confirmation (Decision 12)
+function leave(text) {
+    writeSessionStorage(SAVED_NOTICE_STORAGE_KEY, text);
+    window.location.assign(byId('dashboardLink').href);
+}
+
 // Waits for the scans, the catalogue reads and an import (their landing changes
-// the draft); a Save that succeeds returns to the dashboard view (Decision 12)
+// the draft); a Save that succeeds returns to the dashboard view, unless the
+// setup tab is unsaved: then it takes the answer as the saved set and reads the
+// catalogue again, so the footer and the "Not found" note follow
 async function save() {
     if (saving || importing || reading || scanning()) return;
     saving = true;
@@ -526,9 +500,18 @@ async function save() {
             if (response.ok) {
                 // First: the question before leaving does not ask
                 saved = { repositories: body.repositories.map(repository => repository.name), jiraProjects: body.jiraProjects };
-                writeSessionStorage(SAVED_NOTICE_STORAGE_KEY, savedText(body, new Date()));
-                window.location.assign(byId('dashboardLink').href);
-                // saving stays true: the page is leaving, nothing changes the draft meanwhile
+                const text = savedText(body, new Date());
+                if (!setupTab.isUnsaved()) {
+                    leave(text);
+                    // saving stays true: the page is leaving, nothing changes the draft meanwhile
+                    return;
+                }
+                saving = false;
+                showMessage(text, 'success');
+                // Draws before its first await
+                loadCatalogue();
+                // Save was disabled while saving, which drops its focus to the page
+                if (focusLost()) byId('adminSearch').focus();
                 return;
             } else if (response.status === 400 && body.name) {
                 showMessage(`${body.name} is not in the catalogue any more: refresh the catalogue, then save again.`, 'error');
@@ -652,6 +635,42 @@ function discard() {
     byId('adminSearch').focus();
 }
 
+// ------------------------------------------------------------------- tabs
+
+const tabNames = ['tracked', 'setup'];
+
+// The tab and its panel shown, the other hidden; only the selected tab is in the Tab order
+function showTab(name) {
+    for (const other of tabNames) {
+        const tab = byId(`${other}Tab`);
+        const selected = other === name;
+        tab.setAttribute('aria-selected', String(selected));
+        if (selected) tab.removeAttribute('tabindex');
+        else tab.setAttribute('tabindex', '-1');
+        byId(`${other}Panel`).hidden = !selected;
+    }
+}
+
+// A tab the user chose: the URL follows without a history entry, so a reload keeps it
+function chooseTab(name) {
+    showTab(name);
+    window.history.replaceState(window.history.state, '', name === 'setup' ? '#setup' : window.location.pathname + window.location.search);
+}
+
+function startTabs() {
+    for (const name of tabNames) byId(`${name}Tab`).addEventListener('click', () => chooseTab(name));
+    document.querySelector('[role="tablist"]').addEventListener('keydown', event => {
+        const next = tabForKey(event, tabOfHash(window.location.hash));
+        if (!next) return;
+        event.preventDefault();
+        chooseTab(next);
+        byId(`${next}Tab`).focus();
+    });
+    // A hash typed in the open page, or Back to another one
+    window.addEventListener('hashchange', () => showTab(tabOfHash(window.location.hash)));
+    showTab(tabOfHash(window.location.hash));
+}
+
 // ------------------------------------------------------------------ start
 
 function handleGroupsClick(event) {
@@ -679,6 +698,7 @@ function start() {
     initializeTheme();
     initializeHelpModal();
     initializePageUpdatedButton({ title: reloadTitle });
+    startTabs();
     // The dashboard view the gear was clicked from (Decision 19)
     byId('dashboardLink').href = dashboardHref(readSessionStorage(DASHBOARD_VIEW_STORAGE_KEY), window.location.origin);
 
@@ -725,16 +745,17 @@ function start() {
     // left: after a Save, saving, every control disabled, the footer of before
     // the answer; such a page is read again, one left otherwise keeps its draft
     window.addEventListener('pageshow', event => {
-        if (event.persisted && saving) window.location.reload();
+        if (event.persisted && (saving || setupTab.isSaving())) window.location.reload();
     });
     // 3A: the browser's own question before leaving with unsaved changes
     window.addEventListener('beforeunload', event => {
-        if (catalogue && isUnsaved(saved, draft)) {
+        if ((catalogue && isUnsaved(saved, draft)) || setupTab.isUnsaved()) {
             event.preventDefault();
             event.returnValue = '';
         }
     });
 
+    setupTab.start();
     loadCatalogue();
     // The ages (Decision 22)
     setInterval(render, 60000);

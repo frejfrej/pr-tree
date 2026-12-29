@@ -1854,6 +1854,73 @@ body.admin-page {
     border-color: var(--header-text);
 }
 
+/* The two tabs, each a panel filling the page: the footer of the shown one stays at the bottom */
+.admin-tabs {
+    display: flex;
+    flex-shrink: 0;
+    gap: 4px;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.admin-tab {
+    padding: 6px 12px 4px;
+    border: none;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--neutral-strong);
+    font: inherit;
+    cursor: pointer;
+}
+
+.admin-tab[aria-selected="true"] {
+    border-bottom-color: var(--primary-color);
+    color: var(--text-color);
+    font-weight: 600;
+}
+
+.admin-panel {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+}
+
+.admin-setup {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.admin-fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 12px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    background-color: var(--surface-color);
+}
+
+.admin-fieldset legend {
+    padding: 0 4px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.admin-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 6px;
+    font-size: 13px;
+    cursor: pointer;
+}
+
 .admin-toolbar,
 .admin-scan-bar {
     display: flex;
@@ -1891,6 +1958,7 @@ body.admin-page {
     cursor: pointer;
 }
 
+.admin-choice input,
 .admin-tracked-only input,
 .admin-option input {
     flex-shrink: 0;
@@ -1911,7 +1979,8 @@ body.admin-page {
 }
 
 /* On the page's background: --text-muted is 4.15:1 there in the light theme, --neutral-strong 4.65:1 */
-.admin-age {
+.admin-age,
+.admin-hint {
     color: var(--neutral-strong);
     font-size: 12px;
 }
