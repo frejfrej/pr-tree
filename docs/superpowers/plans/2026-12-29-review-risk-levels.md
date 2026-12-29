@@ -8,7 +8,7 @@
 
 **Tech Stack:** Node.js 20.11+ ES modules, `node:test`; vanilla ES modules in `public/`, no build step, no new dependency.
 
-**Spec:** `docs/superpowers/specs/2026-12-29-review-risk-levels-design.md` (reviewed; Rulings 1 to 6). Read it whole first; § numbers below are the spec's.
+**Spec:** `docs/superpowers/specs/2026-12-29-review-risk-levels-design.md` (reviewed; Rulings 1 to 8). Read it whole first; § numbers below are the spec's.
 
 **Baseline** (cbb6c79, no code changed since): `npm test` 593 tests, 591 pass, 0 fail, 2 skipped (shells not installed).
 
@@ -31,19 +31,20 @@
 - An answer that is not JSON (a proxy page, a cut body): V8's message quotes the body, so the log must not repeat it. Test in Task 2.
 - Two repositories with a pull request of the same id: each keeps its own counts (#99). Test in Task 2.
 - The last comment of a pull request deleted (`comment_count` back to 0): the badges go at once, without a request. Test in Task 2.
+- A read Bitbucket refuses (403): asked once an hour at most, not at every build. Test in Task 2.
 - A comment opening with a very long run of brackets, emojis or spaces: counted as Other, quickly. Test in Task 1.
 
 ## Decisions
 
-All are open to the plan review; the plan is written with the recommendation.
+Ruled by the plan review (2026-12-29, unattended): 1 to 6 as recommended (Ruling 7), 7 changed (Ruling 8). None is open.
 
-1. **Module.** Recommended: a new `review-comments.mjs` with the pure count and the reader's factory (project-data.mjs is 637 lines already, and the fixtures import the count). Alternative: functions in project-assembly.mjs and project-data.mjs.
-2. **Limiter.** Recommended: one of its own, 10 at once, one slot per pull request whatever its pages. Sharing the commit counts' would make a first load about half as long again (about 110 reads on top of 220).
-3. **Time of a read.** Recommended: taken when the read starts, so a comment resolved during it is never hidden for more than an hour.
-4. **Forgetting.** Recommended: at the end of a build, the remembered ids its listing no longer has, with comments, are dropped, instead of replacing the map as the commit counts do: a slower build then cannot put an older read back over a newer one. As with the commit counts, a repository whose last pull request is merged keeps its few entries until a restart.
-5. **An answer that is not JSON.** Recommended: logged as `unreadable answer` instead of V8's message, which quotes the body (§5.2: no comment text in a log line).
-6. **Fixtures.** Recommended: made-up comments passed through `countReviewComments`, so fixture mode runs the real rule, rather than drawn counts.
-7. **A read that keeps failing** is sent again at every build, as §5.2 asks and as the commit counts do. Recommended: keep. If a token could list pull requests but not read their comments, about 110 requests would go every two minutes; both need the same scope (spec review), so this is not expected.
+1. **Module.** Ruled: a new `review-comments.mjs` with the pure count and the reader's factory (project-data.mjs is 637 lines already, and the fixtures import the count). Alternative: functions in project-assembly.mjs and project-data.mjs.
+2. **Limiter.** Ruled: one of its own, 10 at once, one slot per pull request whatever its pages. Sharing the commit counts' would make a first load about half as long again (about 110 reads on top of 220).
+3. **Time of a read.** Ruled: taken when the read starts, so a comment resolved during it is never hidden for more than an hour.
+4. **Forgetting.** Ruled: at the end of a build, the remembered ids its listing no longer has, with comments, are dropped, instead of replacing the map as the commit counts do. A read that ends late may still store its older fields over newer ones: the next build sees that they differ and reads again. As with the commit counts, a repository whose last pull request is merged keeps its few entries until a restart.
+5. **An answer that is not JSON.** Ruled: logged as `unreadable answer` instead of V8's message, which quotes the body (§5.2: no comment text in a log line).
+6. **Fixtures.** Ruled: made-up comments passed through `countReviewComments`, so fixture mode runs the real rule, rather than drawn counts.
+7. **A read that keeps failing.** Ruled: a refusal (400, 403 or 404) is remembered like a read, so it is sent again when the pull request moves or after an hour, as the boards Jira refuses are kept (`fetchJiraSprints`, #166); any other failure is sent again at the next build. Without it, a token that may not read the comments would send about 110 requests every two minutes, over three times the hourly limit, and the pauses would stop the whole dashboard.
 
 ---
 
@@ -114,6 +115,7 @@ test('countReviewComments counts as other what does not open with one of the fou
         'See [🔵 Suggestion]', 'First line\n[🔵 Suggestion] x', '[Suggestion] x', '[🔵] x', '[🔵 Suggestions] x', '🔵 Suggestion',
         '[<img src=x> Error] x', '[AAAA Error] x', '[1 Error] x', '[🔴🔴 Error] x', '[:smile: Error] x',
         '[👨‍👩‍👧‍👦‍👨 Error] x', // 9 code points
+        '[🔵 ſuggestion] x', // a long s, which the i and u flags match
         '', undefined, null
     ]) {
         assert.deepEqual(countReviewComments([comment(1, raw)]), { levels: [], other: 1 }, String(raw));
@@ -131,7 +133,8 @@ test('countReviewComments leaves out the deleted and pending comments, and every
         comment(7, '[🟡 Warning] open', { resolution: null }),
         reply(8, 7, 'resolved below its root', { resolution }), reply(9, 8),
         reply(10, 11), comment(11, 'resolved, listed after its reply', { resolution }),
-        reply(12, 99) // its parent is not in the answer
+        reply(12, 99), // its parent is not in the answer
+        comment(13, '', { deleted: true, resolution }), reply(14, 13) // the root deleted, its thread resolved
     ]), { levels: [{ level: 'Warning', circle: '🟡', count: 1 }], other: 2 });
 });
 
@@ -172,7 +175,7 @@ const tagPattern = new RegExp(
 );
 ```
 
-A raw text that is not a string counts as an empty one. The levels are returned in the order Error, Warning, Info, Suggestion, spelled so, those without a counted comment left out. A thread is resolved when the comment or any ancestor, found by `parent.id` among all the comments given (deleted ones included), has a `resolution`; walk up in a loop, not by recursion, with a set of the ids seen so a loop of parents ends.
+A raw text that is not a string counts as an empty one. The word found is looked up among the four in lower case; when it is none of them (`ſuggestion`, a long s, matches with the flags `i` and `u`) there is no tag, and the comment is Other. The levels are returned in the order Error, Warning, Info, Suggestion, spelled so, those without a counted comment left out. A thread is resolved when the comment or any ancestor, found by `parent.id` among all the comments given (deleted ones included), has a `resolution`; walk up in a loop, not by recursion, with a set of the ids seen so a loop of parents ends.
 
 - [ ] **Step 4: Run them and see them pass**
 
@@ -278,6 +281,14 @@ test('a read an hour old is read again though nothing moved: a resolved thread g
     assert.equal(urls.length, 2);
 });
 
+test('the age of a read is told from its start: a thread resolved while it runs is not hidden longer than an hour', async () => {
+    const { read, urls, clock } = setUp({ answers: { 'repo-a/1': errorComments(1) }, intercept: async () => { clock.time += 10 * minute; } });
+    await read([listed(1)]);
+    clock.time = 60 * minute;
+    await read([listed(1)]);
+    assert.equal(urls.length, 2);
+});
+
 test('a failed read gives no counts, or the ones known when nothing moved, and is sent again at the next build', async () => {
     let failing = true;
     const { read, urls, logs, clock } = setUp({
@@ -296,22 +307,44 @@ test('a failed read gives no counts, or the ones known when nothing moved, and i
     assert.deepEqual(await read([listed(1, { updated: 'u2' })]), [null]); // it moved: they may be wrong
 });
 
+test('a refused read (400, 403, 404) is sent again only when the pull request moves, or an hour later', async () => {
+    let status = 403;
+    const { read, urls, logs, clock } = setUp({
+        answers: { 'repo-a/1': errorComments(1) },
+        intercept: async () => { if (status) throw Object.assign(new Error(`Request failed with status code ${status}`), { status }); }
+    });
+    assert.deepEqual([await read([listed(1)]), await read([listed(1)])], [[null], [null]]);
+    assert.deepEqual([urls.length, logs.error], [1, ['Error reading the comments of pull request repo-a/1: Request failed with status code 403']]);
+    clock.time = 60 * minute;
+    status = null;
+    assert.deepEqual(await read([listed(1)]), [errors(1)]);
+    clock.time = 120 * minute;
+    status = 404;
+    assert.deepEqual([await read([listed(1)]), await read([listed(1)])], [[errors(1)], [errors(1)]]); // nothing moved: the counts known
+    assert.equal(urls.length, 3);
+    status = 400;
+    assert.deepEqual(await read([listed(1, { updated: 'u2' })]), [null]);
+    assert.equal(urls.length, 4);
+});
+
 test('an answer that is not JSON is logged without its text', async () => {
     const { read, logs } = setUp({ intercept: async () => JSON.parse('secret words of a comment') });
     assert.deepEqual(await read([listed(1)]), [null]);
     assert.deepEqual(logs.error, ['Error reading the comments of pull request repo-a/1: unreadable answer']);
 });
 
-test('a read in flight is shared by the builds at once, except by one whose listing is newer', async () => {
+test('a read in flight is shared by the builds at once, except by one whose listing is newer; another repository with the same id sends its own', async () => {
     let release;
     const released = new Promise(resolve => { release = resolve; });
-    const { read, urls, logs } = setUp({ answers: { 'repo-a/1': errorComments(1) }, intercept: async () => { await released; } });
-    const builds = Promise.all([read([listed(1)]), read([listed(1)]), read([listed(1, { updated: 'u2' })])]);
+    const { read, urls, logs } = setUp({ answers: { 'repo-a/1': errorComments(1), 'repo-b/1': errorComments(3) }, intercept: async () => { await released; } });
+    const builds = Promise.all([read([listed(1)]), read([listed(1)]), read([listed(1, { updated: 'u2' })]), read([listed(1, { comments: 2 })]), read([listed(1, { repo: 'repo-b' })])]);
     await settle();
     release();
-    assert.deepEqual(await builds, [[errors(1)], [errors(1)], [errors(1)]]);
-    assert.equal(urls.length, 2);
-    assert.deepEqual(logs.performance.map(line => line.slice(line.indexOf('repo-a'))).sort(), ['repo-a: 0 fetched, 1 shared, 0 kept', 'repo-a: 1 fetched, 0 shared, 0 kept', 'repo-a: 1 fetched, 0 shared, 0 kept']);
+    assert.deepEqual(await builds, [[errors(1)], [errors(1)], [errors(1)], [errors(1)], [errors(3)]]);
+    assert.equal(urls.length, 4);
+    assert.deepEqual(logs.performance.map(line => line.slice(line.indexOf('repo-'))).sort(), [
+        'repo-a: 0 fetched, 1 shared, 0 kept', 'repo-a: 1 fetched, 0 shared, 0 kept', 'repo-a: 1 fetched, 0 shared, 0 kept', 'repo-a: 1 fetched, 0 shared, 0 kept', 'repo-b: 1 fetched, 0 shared, 0 kept'
+    ]);
 });
 
 test('a rate-limit pause ends every build awaiting the read, with no error line nor unhandled rejection; the reads done are kept', async () => {
@@ -414,7 +447,7 @@ The URL is the one of the first test, `next` followed until there is none; one l
 1. No `comment_count` above 0: `{ levels: [], other: 0 }`, no request, not in the tally's figures (its repository is still named in the log line).
 2. What is known, by repository then id, is `{ commentCount, updatedOn, readAt, counts }`. It is *current* when both fields equal the listing's. Current and `now() - readAt < maxAgeMs`: kept.
 3. Else a read in flight under `` `${pullRequestKey(pr)}@${comment_count}@${updated_on}` ``: shared. Else fetched.
-4. The function that fetches stores the entry in what is known, and takes itself out of the reads in flight in its own `finally`, never by a `.finally()` on its promise (see the comment in `addCommitCounts`). `readAt` is `now()` before the first request. It resolves to the entry, or to `null` after logging a failure (`unreadable answer` for a `SyntaxError`); a `RateLimitError` is rethrown, not logged.
+4. The function that fetches stores the entry in what is known, and takes itself out of the reads in flight in its own `finally`, never by a `.finally()` on its promise (see the comment in `addCommitCounts`). `readAt` is `now()` before the first request. It resolves to the entry, or to `null` after logging a failure (`unreadable answer` for a `SyntaxError`); a `RateLimitError` is rethrown, not logged. A refusal (`error.status` 400, 403 or 404, set by `getJson`) is logged and stored too, as an entry whose `counts` are those known before it if current, else `null`: step 2 then keeps it, `null` included, for an hour or until the pull request moves (Ruling 8).
 5. A read resolved to `null` gives the counts known before it if they are current, else `null`.
 
 Once every read is in, each repository of the build forgets the ids that are not among its pull requests with comments, then the performance line of the third test is logged (repositories in first-seen order).
@@ -425,7 +458,7 @@ Once every read is in, each repository of the build forgets the ids that are not
 
 - [ ] **Step 6: Run them and see them pass**
 
-Run: the command of Step 3. Expected: 17 tests pass in `review-comments.test.mjs`; every test of `project-data.test.mjs` passes, two more than before.
+Run: the command of Step 3. Expected: 19 tests pass in `review-comments.test.mjs`; every test of `project-data.test.mjs` passes, two more than before.
 
 - [ ] **Step 7: The records of the reading**
 
@@ -433,7 +466,7 @@ Run: the command of Step 3. Expected: 17 tests pass in `review-comments.test.mjs
 - §7.1, Express Server, API integration: after `shared with the fixtures;` insert ` the review comments in review-comments.mjs;`
 - §7.3, the response: `pullRequests: [/* PR objects */],` becomes `pullRequests: [/* PR objects, with commitsAhead, commitsBehind and reviewComments: { levels: [{ level, circle, count }], other }, or null when the comments could not be read */],`
 - §7.4, Shared Builds: `a commit count being fetched is awaited by the other builds that need it, never fetched twice` becomes `a commit count or a pull request's comments being fetched are awaited by the other builds that need them, never fetched twice`
-- §7.4, Hash-Based Change Detection: `(with their commit counts)` becomes `(with their commit counts and review comment counts)`, and after the line on the commit counts: `- The comments of a pull request are read only when its comment_count or updated_on moves, or when the last read is an hour old (resolving a thread may move neither); none for a pull request without comments; at most 10 pull requests at once. Only the counts are remembered, per destination repository; a failed read is sent again at the next build, the counts known kept meanwhile if neither field moved`
+- §7.4, Hash-Based Change Detection: `(with their commit counts)` becomes `(with their commit counts and review comment counts)`, and after the line on the commit counts: `- The comments of a pull request are read only when its comment_count or updated_on moves, or when the last read is an hour old (resolving a thread may move neither); none for a pull request without comments; at most 10 pull requests at once. Only the counts are remembered, per destination repository; a failed read is sent again at the next build, a refused one (400, 403, 404) like a read that answered, the counts known kept meanwhile if neither field moved`
 
 `CLAUDE.md`, three edits:
 - the module list, after `project-assembly.mjs`: `review-comments.mjs    The risk levels of a pull request's review comments (#168): the pure count, and the reader (again only when the listing moved or after an hour, reads in flight shared)`
@@ -571,8 +604,9 @@ Expected: every test passes.
 1. Badges on the rows, in the order and between the neighbours of the test; the tooltip says `2 Warning comments`.
 2. At 700 px wide the badges wrap whole with the line, none split over two lines. The deepest rows of the 24-deep stack leave their line 66 px or less: every badge and the date overflow there already, so the new ones may too.
 3. A selected row (click one, or `j`): the numbers stay readable.
-4. No console error.
-5. A filter change (`performance.now()` around the `.click()` of a Participants checkbox, about twenty times) has the median of the same page served from the base commit, within 0.2 ms.
+4. A row with a badge at every level and Other (the data of Task 3's test has some; expand all and scroll to one): 🔴, 🟡, 🟢, 🔵 and Other in this order, on one line at 1400 px.
+5. No console error.
+6. A filter change (`performance.now()` around the `.click()` of a Participants checkbox, about twenty times) has the median of the same page served from the base commit, within 0.2 ms.
 
 - [ ] **Step 6: The records of the badges**
 
@@ -587,14 +621,15 @@ git add public/app-render.js public/styles.css test/app-render.test.mjs PRD.md R
 git commit -m "feat: risk-level badges of the review comments on each pull request (#168)"
 ```
 
-- [ ] **Step 8: The full suite**, once, on that commit: `npm test`. Expected: 614 tests, 612 pass, 0 fail, 2 skipped. (A subagent leaves this to the session that sent it.)
+- [ ] **Step 8: The full suite**, once, on that commit: `npm test`. Expected: 616 tests, 614 pass, 0 fail, 2 skipped. (A subagent leaves this to the session that sent it.)
 
 ---
 
 ## Status
 
-- **Done:** the plan (2026-12-29, stage 3).
+- **Done:** the plan (2026-12-29, stage 3), its review (stage 4).
 - **Rehearsed** (2026-12-29) in a throwaway clone of dbe1ec8, each task from this plan's words, tests first: every failing step failed as written; focused tests 7, then 17 and 51, 32, 56, all passing; the full suite on the last commit 614 tests, 612 pass, 0 fail, 2 skipped. Fixture data unchanged but for `reviewComments`. Browser: 212 badges on 89 of the 112 SECOLLAB rows, both themes, no console error; filter pass medians 0.80 to 0.90 ms against 0.80 to 0.90 on the base. It corrected three things here: a test helper's default standing in for an absent `comment_count`, the fixture hash command (it read `lastRefreshTime`), and the check at 700 px.
-- **Remains:** the plan review, then Tasks 1 to 4.
+- **Plan reviewed** (2026-12-29, stage 4): 5 findings applied, the 7 decisions ruled. The changes were rehearsed on top of the first rehearsal's commits: the refused read and the long s failed first, then `review-comments.test.mjs` 19 of 19 and the full suite 616 tests, 614 pass, 0 fail, 2 skipped. Six SECOLLAB rows have every badge, each on one line at 1400 px, no console error.
+- **Remains:** Tasks 1 to 4.
 - **Open minors (not planned):** none.
 - **By design:** no filter, sort or total on the counts (§3); no version or changelog (Ruling 4); the owner checks one real pull request after the merge, the tag's raw form having been seen only in the shaping's example (§6).

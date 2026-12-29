@@ -131,8 +131,10 @@ a glance, without opening each pull request.
   `reviewComments: { levels: [{ level, circle, count }], other }`. Levels with
   no counted comment are omitted, and the order is the display order; `level`
   is one of the four words, never the comment's own text. If the
-  comments could not be read, they are retried at the next build. Meanwhile a
-  pull request where neither field moved (the hourly read failed) keeps the
+  comments could not be read, they are retried at the next build, or, when
+  Bitbucket refused them (400, 403, 404), once an hour old or once the pull
+  request moved (Ruling 8). Meanwhile a
+  pull request where neither field moved (the hourly read failed or was refused) keeps the
   counts it had, and any other has `reviewComments: null` (no badge). A failure is tolerated like a commit count's,
   except a `RateLimitError`, which is rethrown (`rethrowRateLimit`, CLAUDE.md
   pitfall 3). It is not a gap of `incomplete` (commit counts are not either).
@@ -215,6 +217,17 @@ a glance, without opening each pull request.
    until one pattern is widened.
 6. (2026-12-29, spec review) Pending comments are not counted: they are not
    published yet. Cost if wrong: one filter dropped.
+7. (2026-12-29, plan review) The plan's decisions 1 to 6 as recommended: a
+   module of its own, a limiter of its own (10 pull requests at once), the age
+   of a read told from its start, the merged pull requests forgotten at the end
+   of a build, an unreadable answer logged without its text, the fixtures
+   counted by the real rule. Cost if wrong: each is local to
+   `review-comments.mjs` or the fixtures.
+8. (2026-12-29, plan review) A read Bitbucket refuses (400, 403, 404) is
+   remembered like an answer, as the boards Jira refuses are (#166): asked
+   again at every build, about 110 refusals every two minutes would pass the
+   hourly limit and pause the whole dashboard. Cost if wrong: a refusal that
+   was passing leaves a pull request without badges for an hour at most.
 
 ## Progress
 
@@ -224,3 +237,5 @@ a glance, without opening each pull request.
 - 2026-12-29 Plan written and rehearsed:
   `docs/superpowers/plans/2026-12-29-review-risk-levels.md`, 4 tasks,
   7 decisions for the plan review.
+- 2026-12-29 Plan reviewed: 5 findings, all applied and rehearsed; Rulings 7
+  and 8 added.
