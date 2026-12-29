@@ -336,6 +336,15 @@ Taken by the plan review of PR 1a, unattended (2026-12-29):
 21. Its row has no SYNC badge at all (the "Not checked" filter finds it), and keeps the button copying the branch name, without the fetch command. Cost if wrong: one badge, one button.
 22. Nothing on the row says why it has fewer parts; one line of the help does. A "from fork" marker is #127's. Cost if wrong: someone wonders until they open the help; one marker.
 
+Taken by the plan review of PR 2, unattended (2026-12-29):
+
+23. A path box drops the spaces around a path and one pair of `"` around it (Windows' "Copy as path"). Cost if wrong: one line.
+24. A path that is not valid is marked (the error border, "not a valid path" on its line), Save stays enabled and shows the server's refusal. Cost if wrong: a click that only says why; disabling Save is one condition.
+25. The prompt, the clones folder and the repositories' lines have a hint each, as the Git radios do (ruling 17). Cost if wrong: three strings.
+26. A held `a` opens one session; `b` and `c` stay as they are. Cost if wrong: one line.
+27. The Claude icon has its own colour at rest, `#B5532F` light and `#E08A6A` dark (the mockup's `#C96442` misses 4.5:1 on white), with a thin line before it. Cost if wrong: two tokens, one rule.
+28. No button puts the default prompt back: the help quotes it. Cost if wrong: one button.
+
 ## For the release
 
 The changelog entry's text for PR 1, until the owner releases:
@@ -362,3 +371,4 @@ For PR 1a:
 - 2026-12-29 PR 1a (#173): Simplified (9c3b692), then PR reviewed: 2 findings, minor, wording, fixed (07401cc); scoped re-review: none; no new ruling. 640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme.
 - 2026-12-29 PR 1a (#173): Security reviewed: no finding, no new ruling; 640 tests, 638 pass, 0 fail, 2 skipped. It waits for the owner's merge, after #174; PR 2 comes next, stacked on it.
 - 2026-12-29 PR 2 (#172): Plan written, `docs/superpowers/plans/2026-12-29-user-setup-claude.md`, rehearsed in a throwaway clone (661 tests, 659 pass, 0 fail, 2 skipped; baseline 640, 638, 0, 2; browser 36/36 in each theme). Its open Decisions (8 to 13) wait for the plan review.
+- 2026-12-29 PR 2 (#172): Plan reviewed: 5 findings (0 critical, 0 important, 5 minor), 4 applied, 1 an open minor of the plan; its Decisions ruled (rulings 23 to 28). Scoped re-review of the changes: 3 more, minor, applied. 661 tests, 659 pass, 0 fail, 2 skipped on the rehearsal with them; browser 36/36 in each theme before them (comments and documents only since).
