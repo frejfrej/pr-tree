@@ -633,6 +633,7 @@ git commit -m "feat: risk-level badges of the review comments on each pull reque
 - **Simplified** (2026-12-29, stage 6): no change of behaviour: `isRefusal` shared by the boards and the comments reads, one map per repository in the reader, `generateRepository`'s doc comment back on it, names and comment wraps. `npm test`: 616 tests, 614 pass, 0 fail, 2 skipped.
 - **PR reviewed** (2026-12-29, stage 7): no Critical or Important finding, 3 Minor, all fixed in 566ea07: the request asks `resolution.created_on`, the subfield seen working at the spec review, instead of `resolution.type` (Task 2's words above keep the old one); a test holds the wiring of the comments limiter; `isRefusal` moved below the header of its module. The re-review found nothing in the code. `npm test`: 617 tests, 615 pass, 0 fail, 2 skipped.
 - **Security reviewed** (2026-12-29, stage 8): d6f5404: the wrapper of the Atlassian requests sends to Bitbucket's API and the Jira site only, the repository is encoded in the comments URL. The re-review found 2 Minor: a test's title, reworded; the wiring in index.mjs without a test, checked by one start on a made-up config and a stubbed network. `npm test`: 619 tests, 617 pass, 0 fail, 2 skipped.
-- **Remains:** merge; the owner's check of one real pull request after it, one with a resolved thread.
+- **Merged** 2026-12-29 (PR #169, ff7a2c9); released in 4.1.0 (2026-12-29).
+- **Remains:** the owner's check of one real pull request, one with a resolved thread.
 - **Open minors (not planned):** none.
 - **By design:** no filter, sort or total on the counts (§3); no version or changelog (Ruling 4); the owner checks one real pull request after the merge, the tag's raw form having been seen only in the shaping's example (§6).

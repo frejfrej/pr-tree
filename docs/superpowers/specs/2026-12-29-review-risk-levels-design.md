@@ -246,4 +246,5 @@ a glance, without opening each pull request.
   pass, 0 fail, 2 skipped.
 - 2026-12-29 PR #169 security reviewed: d6f5404 (the origins an Atlassian
   request may go to, the repository encoded in the comments URL); 619 tests, 617
-  pass, 0 fail, 2 skipped. Waits for the owner's merge.
+  pass, 0 fail, 2 skipped. Merged (ff7a2c9), released in
+  4.1.0.
