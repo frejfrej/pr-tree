@@ -247,7 +247,9 @@ On 27f0fb1: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped (baseline 633, 631
 
 **Simplified** (2026-12-29): one cleanup, a local of `app-render.js` renamed `ownStackBranch` (it holds `stackBranch()`, null for a deleted fork), in the `refactor:` commit of this entry. After it: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped; browser script 15/15 in each theme.
 
-**Remains:** PR review, security review, the owner's merge (after #174).
+**PR reviewed** (2026-12-29): 0 critical, 0 important, 2 minor, both wording, fixed in 07401cc (the comment on the root-branch keys in `tree-toggle.js`, PRD F6.2); scoped re-review: no finding. The tree of live pull requests is identical before and after on every fixture selection; each guard removed fails a test. On 07401cc: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped; browser script 15/15 in each theme.
+
+**Remains:** security review, the owner's merge (after #174).
 
 **Open minors (not planned):** none.
 
