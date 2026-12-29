@@ -19,8 +19,7 @@ test('the defaults: the git command line, no Claude, the default prompt, no clon
     const help = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
     const html = marked.parse(help);
     assert.ok(html.includes(`<pre><code>${escapeHtml(defaultSetup.prompt)}\n</code></pre>`));
-    // a blank line in one entry makes a paragraph of every entry of its list
-    assert.equal(html.match(/<li>\s*<p>/g), null);
+    assert.equal(html.match(/<li>\s*<p>/g), null, 'a blank line inside an entry of a README.md list makes a paragraph of every entry of it');
 });
 
 test('isClonePath: an absolute path, no network path, no "..", nothing invisible (§5.1, ruling 10)', () => {
