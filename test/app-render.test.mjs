@@ -813,6 +813,29 @@ test('the row without a Claude icon keeps its other actions: an unusual branch n
     assert.deepEqual(parts(fromDeletedFork(9, { source: 'feat-a', destination: 'main' })), ['copy-branch']);
 });
 
+// The behind badge of each pull request, by id: 'link', 'badge', or undefined without one
+const behindBadges = html => Object.fromEntries(html.split('data-id="').slice(1).map(row =>
+    [row.slice(0, row.indexOf('"')), { a: 'link', span: 'badge' }[row.match(/<(a|span) class="commit-badge commit-badge-behind"/)?.[1]]]));
+
+test('with Claude, the behind badge opens the sync of the stack up to its pull request', () => {
+    const html = renderSample({ setup: claudeSetup });
+    assert.ok(html.includes(`<a class="commit-badge commit-badge-behind" href="claude-cli://open?cwd=%2Fdev%2Frepo-one&amp;q=${encodeURIComponent('/ai-skills:sync-prs up to and including 1')}" title="Number of commits behind destination branch. Open in Claude Code: /ai-skills:sync-prs up to and including 1" aria-label="-3 commits: sync the pull requests up to 1 in Claude Code">`));
+    assert.ok(html.includes('aria-label="at least -100 commits: sync the pull requests up to 3 in Claude Code"'));
+    assert.deepEqual(behindBadges(html), { 'repo-one/1': 'link', 'repo-one/2': undefined, 'repo-two/4': undefined, 'repo-two/3': 'link' });
+    // Without a Claude or a clone, the badge as it always was
+    for (const setup of [defaultSetup, { ...claudeSetup, clonesFolder: '' }]) {
+        assert.ok(renderSample({ setup }).includes('<span class="commit-badge commit-badge-behind" title="Number of commits behind destination branch">'));
+    }
+});
+
+test('a behind badge at 0 is a link only when a pull request under it in its stack is behind', () => {
+    // main <- 1 (0) <- 2 (4) <- 3 (0) <- 4 (0), and 5 (0) beside 2: nothing under it is behind
+    const stack = [['a', 'main', 0], ['b', 'a', 4], ['c', 'b', 0], ['d', 'c', 0], ['e', 'a', 0]]
+        .map(([source, destination, behind], index) => pullRequest(index + 1, { source, destination, behind }));
+    const html = renderRepositories(stack, {}, [], 'site', { setup: claudeSetup });
+    assert.deepEqual(behindBadges(html), { 'repo-one/1': 'badge', 'repo-one/2': 'link', 'repo-one/3': 'link', 'repo-one/4': 'link', 'repo-one/5': 'badge' });
+});
+
 test('the prompt and the clone of the setup are escaped in the Claude link (#172)', () => {
     const setup = { ...claudeSetup, prompt: '"><img src=x onerror=alert(1)> {branch}', clonesFolder: '/a"><img src=x>' };
     const html = renderSample({ setup });

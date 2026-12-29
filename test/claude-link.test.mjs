@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeLink, isPlainBranchName } from '../public/claude-link.js';
+import { claudeLink, claudeSyncLink, isPlainBranchName } from '../public/claude-link.js';
 import { defaultSetup } from '../public/setup-rules.mjs';
 
 const repository = (fullName, name = fullName?.split('/')[1]) => ({ name, full_name: fullName });
@@ -37,6 +37,22 @@ test('a fork has no link, one bearing the name of the repository included, nor h
         const forked = { ...pullRequest(), source: { branch: { name: 'feature/A-1' }, repository: source } };
         assert.equal(claudeLink(forked, setup), null, JSON.stringify(source));
     }
+});
+
+test('the sync link opens the same Claude in the same clone, with a prompt of its own', () => {
+    const prompt = '/ai-skills:sync-prs up to and including 412';
+    assert.deepEqual(claudeSyncLink(pullRequest(), setup), {
+        url: 'claude-cli://open?cwd=C%3A%5Cdev%5Crepo-one&q=%2Fai-skills%3Async-prs%20up%20to%20and%20including%20412', app: 'Claude Code', prompt
+    });
+    assert.deepEqual(claudeSyncLink(pullRequest(), { ...setup, claude: 'desktop' }), {
+        url: 'claude://code/new?folder=C%3A%5Cdev%5Crepo-one&q=%2Fai-skills%3Async-prs%20up%20to%20and%20including%20412', app: 'Claude Desktop', prompt
+    });
+    // It names no branch: an unusual name does not take it away
+    assert.equal(claudeSyncLink(pullRequest({ branch: 'a;b' }), setup).prompt, prompt);
+    assert.equal(claudeSyncLink(pullRequest(), { ...setup, claude: 'none' }), null);
+    assert.equal(claudeSyncLink(pullRequest(), { ...setup, clonesFolder: '' }), null);
+    assert.equal(claudeSyncLink(pullRequest({ source: repository('someone/repo-one') }), setup), null);
+    assert.equal(claudeSyncLink(pullRequest({ source: null }), setup), null);
 });
 
 test('the prompt is filled in one pass: a branch named like a placeholder or a replacement pattern stays as it is; other braces stay (§5.5)', () => {

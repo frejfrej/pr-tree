@@ -60,7 +60,7 @@ public/issue-links.js        The Jira issue links shown under an issue: the rule
 public/pull-request-status.js  Status band, reviewers and SYNC key of a pull request, for render and index alike
 public/pull-request-key.mjs    Keys naming the repository: pull request "repository/id", root branch "repository:branch" (.mjs: the server imports it)
 public/copy-branch.js  The branch actions of a pull request: copy the branch name, copy `git fetch` + `git switch` + `git pull --ff-only --no-rebase`, quoted for POSIX shells and PowerShell alike (feedback, status region), the Sourcetree link; the row has one of the last two, as the setup's Git tool is
-public/claude-link.js  The Claude link of a pull request: the plain branch name, the prompt filled in, the link (pure)
+public/claude-link.js  The Claude links of a pull request: the plain branch name, the prompt filled in, the link; the sync of its stack, on the behind badge (pure)
 public/tree-toggle.js  Collapse/expand, the tree pane's one click handler, toggle states across re-renders and, in one localStorage entry, across reloads
 public/local-storage.js        localStorage read and written without throwing (theme, sidebar, collapse state) and, in the tab's sessionStorage, the dashboard view the admin page's ← Dashboard goes back to, and the confirmation a Save leaves for it
 public/tree-keyboard.js        The tree keys (arrows, j, k, o, i, c, b, a, Enter, Space, x) over the rows of the last filter pass (branch headers included), the selected row, focus kept across re-renders

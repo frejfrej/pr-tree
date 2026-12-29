@@ -147,6 +147,11 @@ test('no control drops the focus outline, and the outline on the banner reaches 
     }
 });
 
+test('the behind badge keeps its colour as a link, over the rule of the links of a row', () => {
+    const rule = rules.find(rule => rule.selectors.includes('.pull-request .commit-badge-behind'));
+    assert.match(rule.body, /(^|[\s;])color:\s*var\(--error-strong\)/);
+});
+
 test('the Claude icon is in its own colour, 4.5:1 on the surface, in both themes (#172)', () => {
     const rule = rules.find(rule => rule.selectors.includes('.pull-request .claude-link'));
     assert.match(rule.body, /(^|[\s;])color:\s*var\(--claude-color\)/);

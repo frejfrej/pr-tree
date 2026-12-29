@@ -12,7 +12,9 @@
  * The branch actions of a row follow the setup's Git tool: the branch name,
  * then the command's button or the Sourcetree link, then, when the setup names a
  * Claude and the pull request has one, the icon opening it there
- * (claude-link.js).
+ * (claude-link.js). The behind badge is then a link too, opening the sync of
+ * the stack up to its pull request, when that pull request or one under it in
+ * the stack is behind its destination.
  * The tree carries no inline handler: app.js installs one click listener on
  * the pane, which copies what a copy button carries (handleCopyClick in
  * copy-branch.js) or toggles the block a click lands on and leaves the links
@@ -51,7 +53,7 @@ import { isDraft, issueApprovals, openTaskCount, otherReviewers, statusClass, sy
 import { pullRequestKey, rootBranchKey } from './pull-request-key.mjs';
 import { escapeHtml } from './escape-html.js';
 import { sourcetreeUrl, switchCommand } from './copy-branch.js';
-import { claudeLink } from './claude-link.js';
+import { claudeLink, claudeSyncLink } from './claude-link.js';
 import { shownIssueLinks } from './issue-links.js';
 import { defaultSetup } from './setup-rules.mjs';
 
@@ -96,6 +98,22 @@ function claudeIcon(pullRequest, setup) {
     return `<a class="claude-link" href="${escapeHtml(claude.url)}" title="Open in ${claude.app}: ${escapeHtml(claude.prompt)}" aria-label="Open pull request ${escapeHtml(pullRequest.id)} in ${claude.app}">
                                 <i class="fas fa-asterisk" aria-hidden="true"></i>
                             </a>`;
+}
+
+// The commits a pull request is behind its destination, nothing when unknown:
+// a link syncing its stack up to it in Claude when there is one and
+// `isStackBehind`, it or a pull request under it being behind
+function behindBadge(pullRequest, setup, isStackBehind) {
+    const { commitsBehind } = pullRequest;
+    if (commitsBehind === null || commitsBehind === undefined) return '';
+    const text = `${commitsBehind === 100 ? 'at least ' : ''}-${commitsBehind}`;
+    const title = 'Number of commits behind destination branch';
+    const content = `
+                                <i class="fas fa-code-branch" aria-hidden="true"></i>${text}
+                            `;
+    const claude = isStackBehind ? claudeSyncLink(pullRequest, setup) : null;
+    if (!claude) return `<span class="commit-badge commit-badge-behind" title="${title}">${content}</span>`;
+    return `<a class="commit-badge commit-badge-behind" href="${escapeHtml(claude.url)}" title="${title}. Open in ${claude.app}: ${escapeHtml(claude.prompt)}" aria-label="${text} commits: sync the pull requests up to ${escapeHtml(pullRequest.id)} in ${claude.app}">${content}</a>`;
 }
 
 // The branch actions of a pull request: copy its source branch name, then, as
@@ -314,7 +332,7 @@ function getBranchUrl(branchName, pullRequest) {
 }
 
 // Function to recursively render the pull-requests
-function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level = 0) {
+function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level = 0, isParentStackBehind = false) {
     let html = '';
     if (level === 0) {
         const rootBranches = findRootBranches(pullRequests);
@@ -356,7 +374,7 @@ function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDe
         // Sort by updated_on date in descending order (most recent first)
         pullRequests.sort((a, b) => new Date(b.updated_on) - new Date(a.updated_on));
         pullRequests.forEach(pullRequest => {
-            html += renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level+1);
+            html += renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level+1, isParentStackBehind);
         });
     }
     return html;
@@ -377,7 +395,7 @@ export function calculateDescendants(pullRequest, byDestination) {
 }
 
 // Function to recursively render a pull-request
-function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level = 0) {
+function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level = 0, isParentStackBehind = false) {
     let approvedDetails = "";
     let requestedChangesDetails = "";
     let notYetDecidedDetails = "";
@@ -441,6 +459,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
     const hasChildren = byDestination.has(ownStackBranch);
     const descendantCount = calculateDescendants(pullRequest, byDestination);
     const isRootPullRequest = level === 1;
+    const isStackBehind = isParentStackBehind || pullRequest.commitsBehind > 0;
 
     const toggleButtonHtml = hasChildren ? toggleButton('the stacked pull requests') : '';
 
@@ -490,11 +509,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
                         ${renderParticipant(pullRequest.author, "author")} 
                         <span class="created-date">${escapeHtml(pullRequest.created_on.substring(0, 10))}</span>
                         ${approvedDetails} ${requestedChangesDetails} ${notYetDecidedDetails}
-                        ${pullRequest.commitsBehind !== null && pullRequest.commitsBehind !== undefined ?
-                            `<span class="commit-badge commit-badge-behind" title="Number of commits behind destination branch">
-                                <i class="fas fa-code-branch" aria-hidden="true"></i>${pullRequest.commitsBehind === 100 ? 'at least ': ''}-${pullRequest.commitsBehind}
-                            </span>`
-                            : ''}
+                        ${behindBadge(pullRequest, setup, isStackBehind)}
                         ${pullRequest.commitsAhead ?
                             `<span class="commit-badge commit-badge-ahead" title="Number of commits ahead of destination branch">
                                 <i class="fas fa-code-branch" aria-hidden="true"></i>${pullRequest.commitsAhead === 100 ? 'at least ': ''}+${pullRequest.commitsAhead}
@@ -510,7 +525,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
         </div>
     `;
     if (hasChildren) {
-        html += `<div class="children">${renderPullRequests(byDestination.get(ownStackBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level + 1)}</div>`;
+        html += `<div class="children">${renderPullRequests(byDestination.get(ownStackBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level + 1, isStackBehind)}</div>`;
     }
     return html;
 }
