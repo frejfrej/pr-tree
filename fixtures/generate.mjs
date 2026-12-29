@@ -151,6 +151,10 @@ export const deepChain = {
     sideBranches: 2
 };
 
+// One pull request whose fork was deleted (#173), a case never seen on the
+// real projects: the branch name alone is left of its source
+const deletedFork = { repository: 'products.web.common', id: 612 };
+
 // Bitbucket pull-request ids are sequential per repository: two repositories
 // of each project share ids on purpose, so fixture mode shows that a pull
 // request is known by its repository and id, never by its id alone (#99)
@@ -861,6 +865,13 @@ export function generateRepository(repoName, { scale = 1, chainDepth = deepChain
 
     shareIssueKeys(repoName, pullRequests, { scale, chainDepth });
     addReviewComments(repoName, pullRequests);
+    // After every random draw, so the others come out as without it
+    const orphan = repoName === deletedFork.repository && pullRequests.find(pullRequest => pullRequest.id === deletedFork.id);
+    if (orphan) {
+        orphan.source = { branch: { name: orphan.destination.branch.name }, commit: null, repository: null };
+        orphan.commitsAhead = null;
+        orphan.commitsBehind = null;
+    }
     return { repository, pullRequests, issues, parentIssues };
 }
 

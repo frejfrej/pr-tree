@@ -408,9 +408,9 @@ test('renderRepositories renders every pull request of the fixture projects once
         const html = renderRepositories(data.pullRequests, data.jiraIssuesMap, data.jiraIssuesDetails, data.jiraSiteName, { linkPhrases });
         if (name === 'SECOLLAB') assert.ok(count(html, 'class="issue-link"') > 0);
         assert.equal(count(html, 'class="pull-request '), data.pullRequests.length, name);
-        assert.equal(count(html, '<div class="repository">'), new Set(data.pullRequests.map(pr => pr.source.repository.name)).size, name);
+        assert.equal(count(html, '<div class="repository">'), new Set(data.pullRequests.map(pr => pr.destination.repository.name)).size, name);
         // A children container per pull request stacked upon, within its own repository
-        assert.equal(count(html, '<div class="children">'), data.pullRequests.filter(pr => data.pullRequests.some(other => other.source.repository.name === pr.source.repository.name && other.destination.branch.name === pr.source.branch.name)).length, name);
+        assert.equal(count(html, '<div class="children">'), data.pullRequests.filter(pr => pr.source.repository && data.pullRequests.some(other => other.destination.repository.name === pr.destination.repository.name && other.destination.branch.name === pr.source.branch.name)).length, name);
         assert.equal(count(html, 'tree-no-match'), 1, name);
         // Every icon is hidden from screen readers, or names what it shows (a review status) (#109)
         for (const [tag] of html.matchAll(/<i\b[^>]*>/g)) {
