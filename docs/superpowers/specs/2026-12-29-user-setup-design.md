@@ -340,3 +340,4 @@ The changelog entry's text for PR 1, until the owner releases:
 - 2026-12-29 PR 1 (#171): Plan written, `docs/superpowers/plans/2026-12-29-user-setup-pr1.md`, rehearsed in a throwaway clone (633 tests, 631 pass, 2 skipped; baseline 619, 617, 2). Its Decisions wait for the plan review.
 - 2026-12-29 PR 1 (#171): Plan reviewed: 5 findings (0 critical, 2 important, 3 minor), applied; its Decisions ruled (rulings 15 to 18), the null source repository filed as #173 (ruling 19). Scoped re-review of the changes: 3 more, minor, applied.
 - 2026-12-29 PR 1 (#171): Built, the plan's 8 tasks (633 tests, 631 pass, 0 fail, 2 skipped; browser 46/46 in each theme).
+- 2026-12-29 PR 1 (#171): Simplified (1e07053), then PR reviewed: 3 findings, minor, and 1 more by the scoped re-review, all fixed (6569294 and this line's commit); no new ruling. 633 tests, 631 pass, 0 fail, 2 skipped; browser 46/46 in each theme.
