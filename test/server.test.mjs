@@ -13,7 +13,6 @@ import { pullRequestKey } from '../public/pull-request-key.mjs';
 import { contentSecurityPolicy } from '../security-headers.mjs';
 import { pageBuildHeader, pageBuildOf } from '../page-build.mjs';
 import { conflictRuleVersion } from '../conflicts.mjs';
-import { defaultSetup } from '../public/setup-rules.mjs';
 
 /**
  * Runs the server in fixture mode on an ephemeral port and checks what it
@@ -36,7 +35,6 @@ let workingDirectory;
 let server;
 let baseUrl;
 let trackedBefore;
-let setupBefore;
 
 // A file of the checkout as it is: false when there is none
 const mtimeOf = name => {
@@ -46,7 +44,6 @@ const mtimeOf = name => {
 
 before(async () => {
     trackedBefore = mtimeOf('tracked.json');
-    setupBefore = mtimeOf('setup.json');
     workingDirectory = mkdtempSync(path.join(tmpdir(), 'pr-tree-cwd-'));
     for (const file of ['public/index.html', ...privateFiles]) {
         mkdirSync(path.join(workingDirectory, path.dirname(file)), { recursive: true });
@@ -274,7 +271,7 @@ test('the admin page has two tabs, each named, tied to its panel, Tracked shown 
     assert.match(html, /<h1 class="app-brand"><span class="app-name">Administration<\/span><\/h1>/);
     assert.match(html, /<div class="admin-tabs" role="tablist" aria-label="Administration">\s*<button type="button" role="tab" id="trackedTab" class="admin-tab" aria-selected="true" aria-controls="trackedPanel">Tracked<\/button>\s*<button type="button" role="tab" id="setupTab" class="admin-tab" aria-selected="false" aria-controls="setupPanel" tabindex="-1">Your setup<\/button>\s*<\/div>/);
     assert.match(html, /<div id="trackedPanel" class="admin-panel" role="tabpanel" aria-labelledby="trackedTab">[\s\S]*id="adminSearch"[\s\S]*id="saveButton"[\s\S]*<div id="setupPanel" class="admin-panel" role="tabpanel" aria-labelledby="setupTab" hidden>/);
-    assert.match(html, /<div id="setupMessage" class="admin-message" role="status" hidden><\/div>\s*<div id="setupForm" class="admin-setup" hidden>\s*<fieldset class="admin-fieldset">\s*<legend>Git<\/legend>/);
+    assert.match(html, /<div id="setupMessage" class="admin-message" role="status" hidden><\/div>\s*<p class="admin-hint">Kept by this browser, for you only: the other people using this dashboard have their own\.<\/p>\s*<div id="setupForm" class="admin-setup">\s*<fieldset class="admin-fieldset">\s*<legend>Git<\/legend>/);
     assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="cli"> Git command line <span class="admin-hint">\(copies the command that fetches, switches and pulls\)<\/span><\/label>/);
     assert.match(html, /<label class="admin-choice"><input type="radio" name="git" value="sourcetree"> Sourcetree <span class="admin-hint">\(shows the "Check out in Sourcetree" link\)<\/span><\/label>/);
     assert.match(html, /<fieldset class="admin-fieldset">\s*<legend>Claude<\/legend>\s*<label class="admin-choice"><input type="radio" name="claude" value="none"> None<\/label>\s*<label class="admin-choice"><input type="radio" name="claude" value="desktop"> Claude Desktop<\/label>\s*<label class="admin-choice"><input type="radio" name="claude" value="cli"> Claude Code <span class="admin-hint">\(opens in Windows Terminal on Windows\)<\/span><\/label>/);
@@ -641,42 +638,13 @@ test('the import takes JSON only, from a page of the build served, 2 MB at most,
     assert.deepEqual((await (await fetch(`${baseUrl}/api/export`)).json()).tracked, before.tracked);
 });
 
-test('/api/setup answers the setup, the page\'s defaults until a Save; a Save replaces it (#171)', async () => {
-    const read = async () => (await fetch(`${baseUrl}/api/setup`)).json();
-    assert.deepEqual(await read(), defaultSetup);
-    const sourcetree = { ...defaultSetup, git: 'sourcetree' };
-    const saved = await writeJson('PUT', 'setup', sourcetree);
-    assert.deepEqual([saved.status, await saved.json()], [200, sourcetree]);
-    assert.deepEqual(await read(), sourcetree);
-    assert.equal((await writeJson('PUT', 'setup', defaultSetup)).status, 200);
-    assert.doesNotMatch(await (await fetch(`${baseUrl}/api/export`)).text(), /sourcetree|"git"|clonesFolder/, 'the export leaves the setup out (§5.6)');
+test('the server keeps no setup: each browser has its own', async () => {
+    assert.equal((await fetch(`${baseUrl}/api/setup`)).status, 404);
+    assert.equal((await writeJson('PUT', 'setup', { git: 'sourcetree' })).status, 404);
 });
 
-test('a Save of the setup takes JSON only, from a page of the build served, 100 kB at most, the fields known only; each refusal is JSON and writes nothing (#171)', async () => {
-    const send = (headers, body) => fetch(`${baseUrl}/api/setup`, { method: 'PUT', headers, body });
-    const json = { 'Content-Type': 'application/json' };
-    for (const [headers, body, status, answer] of [
-        [{ 'Content-Type': 'text/plain' }, '{"git":"sourcetree"}', 415, { error: 'JSON only' }],
-        [{ ...json, [pageBuildHeader]: 'another' }, '{"git":"sourcetree"}', 409, { error: 'Page build' }],
-        [json, JSON.stringify({ git: 'x'.repeat(100 * 1024) }), 413, { error: 'Body over 100 kB' }],
-        [json, '{"git":', 400, { error: 'Body is not JSON' }],
-        [json, '[]', 400, { error: 'The setup must be an object' }],
-        [json, '{}', 400, { error: 'Missing field', field: 'git' }],
-        [json, '{"git":"sourcetree"}', 400, { error: 'Missing field', field: 'claude' }],
-        [json, '{"git":"sourcetree","editor":"vim"}', 400, { error: 'Unknown field', field: 'editor' }],
-        [json, '{"git":"svn"}', 400, { error: 'git must be "cli" or "sourcetree"', field: 'git' }],
-        [json, JSON.stringify({ ...defaultSetup, clonesFolder: '//server/share' }), 400, { error: 'clonesFolder must be "" or an absolute path, not a network path, without ".." nor invisible characters', field: 'clonesFolder' }]
-    ]) {
-        const refused = await send(headers, body);
-        assert.deepEqual([refused.status, await refused.json()], [status, answer], body.slice(0, 60));
-    }
-    assert.deepEqual(await (await fetch(`${baseUrl}/api/setup`)).json(), defaultSetup);
-});
-
-test('fixture mode neither reads nor writes tracked.json nor setup.json', () => {
-    for (const [name, before_] of [['tracked.json', trackedBefore], ['setup.json', setupBefore]]) {
-        assert.equal(mtimeOf(name), before_, name);
-    }
+test('fixture mode neither reads nor writes tracked.json', () => {
+    assert.equal(mtimeOf('tracked.json'), trackedBefore);
 });
 
 test('the cache statistics answer the five counters of node-cache and each entry with its expiry', async () => {

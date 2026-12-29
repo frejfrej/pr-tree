@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setupUnsavedSummary, isSetupUnsaved, setupSavedText, cloneOf, typedPath, withClonePath, cloneText, isInvalidPath } from '../public/setup-model.js';
-import { defaultSetup } from '../public/setup-rules.mjs';
+import { defaultSetup } from '../public/setup-rules.js';
 
 test('the unsaved summary names what changed, and what a Save says (#171)', () => {
     const saved = { ...defaultSetup };

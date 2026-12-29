@@ -33,7 +33,8 @@ request's branch in (switch, or a worktree), then runs the owner's review:
    number>`, after switching to the pull request's branch or creating a
    worktree on it, and runs the command in that checkout.
 3. (2026-12-29) The setup lives on the admin page, saved by the server (not in
-   the browser).
+   the browser). **Reversed by the owner the same day:** each browser keeps its
+   own, see `2026-12-29-browser-setup-design.md` (§5.2 is gone with it).
 4. (2026-12-29) The admin page gets two tabs, "Tracked" and "Your setup"
    (mockup B of `setup-layout.html`), each with its own Save.
 5. (2026-12-29) The alternative to Sourcetree is the git command line: the Git

@@ -1,5 +1,6 @@
 /**
- * The page's preferences in localStorage (theme, sidebar, collapse state),
+ * The page's preferences in localStorage (theme, sidebar, collapse state,
+ * setup),
  * and in the tab's sessionStorage the dashboard view the admin page goes back
  * to and the confirmation a Save leaves for the dashboard (taken once), read
  * and written without ever throwing: in a private window or with blocked site

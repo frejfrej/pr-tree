@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { claudeLink, claudeSyncLink, isPlainBranchName } from '../public/claude-link.js';
-import { defaultSetup } from '../public/setup-rules.mjs';
+import { defaultSetup } from '../public/setup-rules.js';
 
 const repository = (fullName, name = fullName?.split('/')[1]) => ({ name, full_name: fullName });
 const pullRequest = ({ branch = 'feature/A-1', id = 412, source = repository('ws/repo-one'), destination = repository('ws/repo-one') } = {}) =>

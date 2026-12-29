@@ -5,7 +5,7 @@
  * nothing.
  */
 
-import { isClonePath } from './setup-rules.mjs';
+import { isClonePath } from './setup-rules.js';
 
 // The setup's fields and their names in the unsaved summary
 const fieldNames = [

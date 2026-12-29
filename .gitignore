@@ -64,7 +64,7 @@ Bitbucket-pr-tree*.gif
 sync-cache.json*
 # The tracked repositories and Jira projects (tracked.mjs)
 tracked.json*
-# The setup of the person using the dashboard (setup.mjs)
+# Written by version 4.2.0 only: each browser keeps its own setup since
 setup.json*
 config.js.test
 .claude/

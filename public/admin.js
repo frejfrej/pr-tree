@@ -746,7 +746,7 @@ function start() {
     // left: after a Save, saving, every control disabled, the footer of before
     // the answer; such a page is read again, one left otherwise keeps its draft
     window.addEventListener('pageshow', event => {
-        if (event.persisted && (saving || setupTab.isSaving())) window.location.reload();
+        if (event.persisted && saving) window.location.reload();
     });
     // 3A: the browser's own question before leaving with unsaved changes
     window.addEventListener('beforeunload', event => {
