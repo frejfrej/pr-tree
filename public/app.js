@@ -14,12 +14,12 @@ import { createSelectionPanel } from './selection-panel.js';
 import { multiSelectFilters, defaultFilters, singleValueFilters, applyFilterRequirements, readSingleValueControls, writeSingleValueControls } from './filter-registry.js';
 import { readProjectResponse, pauseEndAfter, pausedStateText, failedDuringPauseText, showPauseIndicator } from './atlassian-pause.js';
 import { apiFetch, pageIsStale, pageUpdatedStateText, initializePageUpdatedButton } from './page-updated.js';
-import { defaultSetup } from './setup-model.js';
+import { defaultSetup } from './setup-rules.mjs';
 
 // The tracked repositories and Jira projects, the body of /api/tracked (then
 // the tracked set every answer with data carries, adoptTracked); null until it answers
 let tracked = null;
-// The setup of the person (/api/setup), read once at the load with the tracked set; the Git tool of its rows
+// The setup of the person (/api/setup), read once at the load with the tracked set; it decides the actions of its rows
 let setup = defaultSetup;
 // The selection shown (selection.js), null when nothing is selected
 let currentSelection = null;

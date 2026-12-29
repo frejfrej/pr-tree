@@ -50,7 +50,7 @@ import { pullRequestKey, rootBranchKey } from './pull-request-key.mjs';
 import { escapeHtml } from './escape-html.js';
 import { sourcetreeUrl, switchCommand } from './copy-branch.js';
 import { shownIssueLinks } from './issue-links.js';
-import { defaultSetup } from './setup-model.js';
+import { defaultSetup } from './setup-rules.mjs';
 
 // The one escape of the page, shared with the filter options (escape-html.js)
 export { escapeHtml };
