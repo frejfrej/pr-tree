@@ -371,6 +371,27 @@ test('renderRepositories marks a draft and counts its open tasks, nothing for a 
     }
 });
 
+test('renderRepositories shows a badge per risk level of the review comments, then the others, between the open tasks and the branch actions (#168)', () => {
+    const reviewComments = { levels: [{ level: 'Error', circle: '🔴', count: 1 }, { level: 'Warning', circle: '🟡', count: 2 }], other: 4 };
+    const badges = html => [...html.matchAll(/<span class="commit-badge review-comment-badge" role="img" aria-label="([^"]*)" title="([^"]*)">([^<]*(?:<span aria-hidden="true">[^<]*<\/span>)?)<\/span>/g)]
+        .map(([, ...badge]) => badge);
+    const render = counts => renderRepositories([{ ...stacked, task_count: 1, reviewComments: counts }], {}, [], 'site');
+    const html = render(reviewComments);
+    assert.deepEqual(badges(html), [
+        ['1 Error comment', '1 Error comment', '1 <span aria-hidden="true">🔴</span>'],
+        ['2 Warning comments', '2 Warning comments', '2 <span aria-hidden="true">🟡</span>'],
+        ['4 other comments', '4 other comments', '4 Other']
+    ]);
+    const position = needle => html.indexOf(needle);
+    assert.ok(position('task-badge"') < position('review-comment-badge') && html.lastIndexOf('review-comment-badge') < position('class="branch-actions"'));
+    assert.deepEqual(badges(render({ levels: [], other: 1 })), [['1 other comment', '1 other comment', '1 Other']]);
+    // Nothing to count, comments that could not be read, a response without them
+    for (const counts of [{ levels: [], other: 0 }, null, undefined]) assert.equal(count(render(counts), 'review-comment-badge'), 0, JSON.stringify(counts));
+    // The circle was written by whoever commented
+    const hostile = render({ levels: [{ level: 'Error', circle: '<img src=x>', count: 1 }], other: 0 });
+    assert.ok(hostile.includes('&lt;img src=x&gt;') && !hostile.includes('<img src=x>'));
+});
+
 test('renderRepositories writes what the popovers and the SYNC badges read back', () => {
     const html = renderSample();
     assert.ok(html.includes(`data-rendered-title="${encodeURIComponent('<p>PR 1</p>')}"`));

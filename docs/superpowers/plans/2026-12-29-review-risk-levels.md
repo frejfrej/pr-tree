@@ -552,7 +552,7 @@ git commit -m "feat: review comments in the fixtures (#168)"
 **Interfaces:**
 - Consumes: `pullRequest.reviewComments` (Tasks 2 and 3), `escapeHtml`.
 
-- [ ] **Step 1: Write the failing test**: in `test/app-render.test.mjs`, after the test of the draft and the open tasks
+- [x] **Step 1: Write the failing test**: in `test/app-render.test.mjs`, after the test of the draft and the open tasks
 
 ```js task4
 test('renderRepositories shows a badge per risk level of the review comments, then the others, between the open tasks and the branch actions (#168)', () => {
@@ -577,12 +577,12 @@ test('renderRepositories shows a badge per risk level of the review comments, th
 });
 ```
 
-- [ ] **Step 2: Run it and see it fail**
+- [x] **Step 2: Run it and see it fail**
 
 Run: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/app-render.test.mjs`
 Expected: the new test fails (no badge), the others pass.
 
-- [ ] **Step 3: Implement `renderReviewCommentBadges(reviewComments)`** in `public/app-render.js`, called on its own line after `renderTaskBadge(…)` and before `branchActions(…)`. The markup is the test's; the level and the circle go through `escapeHtml`. In `public/styles.css`:
+- [x] **Step 3: Implement `renderReviewCommentBadges(reviewComments)`** in `public/app-render.js`, called on its own line after `renderTaskBadge(…)` and before `branchActions(…)`. The markup is the test's; the level and the circle go through `escapeHtml`. In `public/styles.css`:
 
 ```css
 /* The review comments left at each risk level: the circle carries the colour */
@@ -593,12 +593,12 @@ Expected: the new test fails (no badge), the others pass.
 }
 ```
 
-- [ ] **Step 4: Run the tests and see them pass**
+- [x] **Step 4: Run the tests and see them pass**
 
 Run: `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/app-render.test.mjs test/styles.test.mjs`
 Expected: every test passes.
 
-- [ ] **Step 5: Check it in the browser**
+- [x] **Step 5: Check it in the browser**
 
 `PORT=3101 node index.mjs --fixtures` (in the background; stop it by its PID), the SECOLLAB selection of CLAUDE.md, in the light and the dark theme:
 1. Badges on the rows, in the order and between the neighbours of the test; the tooltip says `2 Warning comments`.
@@ -608,13 +608,13 @@ Expected: every test passes.
 5. No console error.
 6. A filter change (`performance.now()` around the `.click()` of a Participants checkbox, about twenty times) has the median of the same page served from the base commit, within 0.2 ms.
 
-- [ ] **Step 6: The records of the badges**
+- [x] **Step 6: The records of the badges**
 
 `PRD.md`, after F2.12: `- F2.13: After the open tasks of a pull request and before its branch actions, a badge per risk level of its review comments, `<count> <circle>`, in the order Error, Warning, Info, Suggestion, then `<count> Other` (accessible name and tooltip "2 Warning comments"); a level is read from the tag opening the comment (`[🔵 Suggestion] …`, also in bold, with escaped brackets or with the shortcode of a coloured circle), the circle is the one of the level's last comment, and every other comment, replies included, is Other; deleted and pending comments and the resolved threads are not counted; no badge for a count of zero nor when the comments could not be read`. In the acceptance criteria, after the green and red badges: `- Risk-level badges show the review comments left, resolved threads excluded`.
 
 `README.md`, in the features, after the line on the draft badge and the open tasks: `* Shows the review comments left on each pull request by risk level, for example `1 🔴  2 🟡  3 🔵  4 Other`: a comment opening with a tag such as `[🔵 Suggestion]` (Error, Warning, Info or Suggestion) counts at that level, under the circle it uses, and any other comment, replies included, counts as Other. Deleted comments, unpublished drafts and resolved threads are left out. A new or deleted comment shows at the next refresh; resolving or editing one can take about an hour to show`
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add public/app-render.js public/styles.css test/app-render.test.mjs PRD.md README.md
