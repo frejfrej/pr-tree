@@ -356,6 +356,10 @@ For PR 1a:
 
 * A pull request whose fork was deleted no longer makes its whole selection fail: it is shown under its destination repository, without commit counts, SYNC status, command nor Sourcetree link (#173)
 
+For PR 2:
+
+* One click on a pull request, or `a`, opens a Claude session in your clone of its repository, in Claude Desktop or Claude Code, with a prompt that brings the branch in and reviews it: you read it, then press Enter. Choose Claude, the prompt and the folder of your clones in the admin page's "Your setup" tab; without them nothing changes (#172)
+
 ## Progress
 
 - 2026-12-29 Shape done: this spec, approved by the owner; the rest of the topic runs unattended (the owner's words: "approved, proceed on this topic unattended").

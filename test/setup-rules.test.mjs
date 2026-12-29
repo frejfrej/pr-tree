@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { defaultSetup, isClonePath } from '../public/setup-rules.mjs';
 
 test('the defaults: the git command line, no Claude, the default prompt, no clone (§5.1, §5.4)', () => {
@@ -12,6 +13,9 @@ test('the defaults: the git command line, no Claude, the default prompt, no clon
         clonesFolder: '',
         clonePaths: {}
     });
+    // the help quotes the prompt people put back
+    const help = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+    for (const line of defaultSetup.prompt.split('\n')) assert.ok(help.includes(line), line);
 });
 
 test('isClonePath: an absolute path, no network path, no "..", nothing invisible (§5.1, ruling 10)', () => {
