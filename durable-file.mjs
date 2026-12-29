@@ -8,9 +8,10 @@ import path from 'path';
  * the new, never a truncated or empty one. The temporary files that a stopped
  * process left behind ("<file>.<pid>.tmp" of a pid no longer running) are
  * removed. A document (a named text, a file or memory) is read and written
- * through fileDocument and memoryDocument. Shared by sync-cache.mjs,
- * tracked.mjs and setup.mjs; it knows nothing of what the files hold, and
- * does not queue writes: callers write one at a time.
+ * through fileDocument and memoryDocument, a JSON one's text made by
+ * serialize. Shared by sync-cache.mjs, tracked.mjs and setup.mjs; it knows
+ * nothing of what the files hold, and does not queue writes: callers write
+ * one at a time.
  */
 
 /**
@@ -70,6 +71,9 @@ export function fileDocument(filePath, { fileSystem = fsPromises, readError = me
         write: text => writeFileDurably(filePath, text, { fileSystem })
     };
 }
+
+/** The text of a stored JSON document */
+export const serialize = value => JSON.stringify(value, null, 2) + '\n';
 
 /** The same shape as fileDocument, held in memory: undefined until a write, or initial */
 export function memoryDocument(name, initial) {

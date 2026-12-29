@@ -38,11 +38,15 @@ let baseUrl;
 let trackedBefore;
 let setupBefore;
 
+// A file of the checkout as it is: false when there is none
+const mtimeOf = name => {
+    const file = path.join(root, name);
+    return existsSync(file) && statSync(file).mtimeMs;
+};
+
 before(async () => {
-    const trackedFile = path.join(root, 'tracked.json');
-    trackedBefore = existsSync(trackedFile) && statSync(trackedFile).mtimeMs;
-    const setupFile = path.join(root, 'setup.json');
-    setupBefore = existsSync(setupFile) && statSync(setupFile).mtimeMs;
+    trackedBefore = mtimeOf('tracked.json');
+    setupBefore = mtimeOf('setup.json');
     workingDirectory = mkdtempSync(path.join(tmpdir(), 'pr-tree-cwd-'));
     for (const file of ['public/index.html', ...privateFiles]) {
         mkdirSync(path.join(workingDirectory, path.dirname(file)), { recursive: true });
@@ -664,8 +668,7 @@ test('a Save of the setup takes JSON only, from a page of the build served, 100 
 
 test('fixture mode neither reads nor writes tracked.json nor setup.json', () => {
     for (const [name, before_] of [['tracked.json', trackedBefore], ['setup.json', setupBefore]]) {
-        const file = path.join(root, name);
-        assert.equal(existsSync(file) && statSync(file).mtimeMs, before_, name);
+        assert.equal(mtimeOf(name), before_, name);
     }
 });
 

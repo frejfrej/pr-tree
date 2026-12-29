@@ -1,5 +1,5 @@
 import * as fsPromises from 'fs/promises';
-import { fileDocument, memoryDocument } from './durable-file.mjs';
+import { fileDocument, memoryDocument, serialize } from './durable-file.mjs';
 
 /**
  * The tracked repositories and Jira projects of the dashboard: read from
@@ -61,8 +61,6 @@ function parseTracked(text, source) {
     }
     return { ...value, mappings };
 }
-
-const serialize = value => JSON.stringify(value, null, 2) + '\n';
 
 /**
  * Opens the tracked set: reads tracked.json, or, when it is missing, builds it

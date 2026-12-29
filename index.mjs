@@ -379,8 +379,6 @@ app.put('/api/tracked', writeGuards, async (req, res) => {
     }
 });
 
-// The server's state for a migration, never config.js (§5.3). Fixture mode exports no SYNC result:
-// the sync cache it opens is the checkout's real one (§5.5)
 // The admin page's Save of the setup: replaced whole, known fields and listed values only
 app.put('/api/setup', writeGuards, async (req, res) => {
     const refusal = setupRefusal(req.body);
@@ -396,6 +394,8 @@ app.put('/api/setup', writeGuards, async (req, res) => {
     }
 });
 
+// The server's state for a migration, never config.js (§5.3). Fixture mode exports no SYNC result:
+// the sync cache it opens is the checkout's real one (§5.5)
 app.get('/api/export', (req, res) => {
     res.json(buildExport({
         tracked: { repositories: [...tracked.repositories].sort(), jiraProjects: [...tracked.jiraProjects].sort(), mappings: tracked.allMappings() },

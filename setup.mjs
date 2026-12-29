@@ -8,6 +8,8 @@
  * is memory. It does not fetch anything, and serves nothing.
  */
 
+import { serialize } from './durable-file.mjs';
+
 // A row per field of the setup: the refusals, the file's reading and the defaults walk it
 const fields = new Map([
     ['git', {
@@ -86,7 +88,7 @@ export async function createSetup({ document, log }) {
         save(setup) {
             const next = Object.fromEntries([...fields.keys()].map(name => [name, setup[name]]));
             const written = queue.then(async () => {
-                await document.write(JSON.stringify(next, null, 2) + '\n');
+                await document.write(serialize(next));
                 current = next;
                 log.access(`${document.name} saved`);
             });

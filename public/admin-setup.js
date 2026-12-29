@@ -88,13 +88,10 @@ export function createSetupTab({ mustStay, leave }) {
                         // saving stays true: the page is leaving
                         return;
                     }
-                    saving = false;
                     message.show(text, 'success');
-                    render();
-                    focusChecked();
-                    return;
+                } else {
+                    message.show(`Could not save: ${body.error ?? `HTTP ${response.status}`}`, 'error');
                 }
-                message.show(`Could not save: ${body.error ?? `HTTP ${response.status}`}`, 'error');
             }
         } catch (error) {
             console.error('Error saving the setup:', error);
@@ -102,8 +99,12 @@ export function createSetupTab({ mustStay, leave }) {
         }
         saving = false;
         render();
-        // Save was disabled while saving, which drops its focus to the page
-        if (focusLost()) byId('setupSave').focus();
+        // Save was disabled while saving, which drops its focus to the page; saved, it stays disabled
+        if (isUnsaved()) {
+            if (focusLost()) byId('setupSave').focus();
+        } else {
+            focusChecked();
+        }
     }
 
     function discard() {

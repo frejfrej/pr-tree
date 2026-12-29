@@ -10,13 +10,14 @@
  * are data: nothing here builds an object by assignment from a name.
  */
 
+import { savedAtText, twoDigits } from './setup-model.js';
+
 const dayMs = 86400000;
 const recentDays = 90;
 const recentLimit = 100;
 
 const sorted = names => [...names].sort();
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const twoDigits = number => String(number).padStart(2, '0');
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 const repositoriesPhrase = count => plural(count, 'repository', 'repositories');
 const jiraProjectsPhrase = count => plural(count, 'Jira project', 'Jira projects');
@@ -227,7 +228,7 @@ export function exportedText(fileName, unsaved) {
 
 /** What the page says after a Save: `body` is the tracked body the server answered, `date` the local time */
 export function savedText(body, date) {
-    return `Saved at ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}: ${repositoriesPhrase(body.repositories.length)} and ${jiraProjectsPhrase(body.jiraProjects.length)} tracked. Open dashboard tabs follow at their next check.`;
+    return `${savedAtText(date)}: ${repositoriesPhrase(body.repositories.length)} and ${jiraProjectsPhrase(body.jiraProjects.length)} tracked. Open dashboard tabs follow at their next check.`;
 }
 
 /** The link back to the dashboard: the URL the gear stored when it is the dashboard's own, else the bare dashboard */

@@ -1921,18 +1921,6 @@ body.admin-page {
     cursor: pointer;
 }
 
-.admin-choice input {
-    flex-shrink: 0;
-    margin: 0;
-    accent-color: var(--primary-color);
-    cursor: pointer;
-}
-
-.admin-hint {
-    color: var(--neutral-strong);
-    font-size: 12px;
-}
-
 .admin-toolbar,
 .admin-scan-bar {
     display: flex;
@@ -1970,6 +1958,7 @@ body.admin-page {
     cursor: pointer;
 }
 
+.admin-choice input,
 .admin-tracked-only input,
 .admin-option input {
     flex-shrink: 0;
@@ -1990,7 +1979,8 @@ body.admin-page {
 }
 
 /* On the page's background: --text-muted is 4.15:1 there in the light theme, --neutral-strong 4.65:1 */
-.admin-age {
+.admin-age,
+.admin-hint {
     color: var(--neutral-strong);
     font-size: 12px;
 }

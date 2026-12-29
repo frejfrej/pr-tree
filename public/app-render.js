@@ -87,11 +87,16 @@ function sourcetreeLink(branch, repositoryFullName) {
 // the setup's Git tool is, check it out in Sourcetree or copy the command
 // fetching and switching to it (none for a name no quoting carries)
 function branchActions(branch, repositoryFullName, setup) {
-    const command = setup.git === 'sourcetree' ? null : switchCommand(branch);
+    let gitAction;
+    if (setup.git === 'sourcetree') {
+        gitAction = sourcetreeLink(branch, repositoryFullName);
+    } else {
+        const command = switchCommand(branch);
+        gitAction = command ? copyButton('copy-switch', 'fa-terminal', command, `Copy ${command}`) : '';
+    }
     return `<span class="branch-actions">
                             ${copyButton('copy-branch', 'fa-copy', branch, `Copy the branch name ${branch}`)}
-                            ${setup.git === 'sourcetree' ? sourcetreeLink(branch, repositoryFullName)
-                                : command ? copyButton('copy-switch', 'fa-terminal', command, `Copy ${command}`) : ''}
+                            ${gitAction}
                         </span>`;
 }
 

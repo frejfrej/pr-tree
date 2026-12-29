@@ -9,7 +9,11 @@ export const defaultSetup = { git: 'cli' };
 // The setup's fields and their names in the unsaved summary
 const fieldNames = [['git', 'the Git tool']];
 
-const twoDigits = number => String(number).padStart(2, '0');
+export const twoDigits = number => String(number).padStart(2, '0');
+
+/** How a Save's confirmation starts: `date` the local time */
+export const savedAtText = date => `Saved at ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+
 const changedFields = (saved, draft) => fieldNames.filter(([field]) => saved[field] !== draft[field]).map(([, name]) => name);
 
 export const isSetupUnsaved = (saved, draft) => changedFields(saved, draft).length > 0;
@@ -22,5 +26,5 @@ export function setupUnsavedSummary(saved, draft) {
 
 /** What is said after a Save of the setup: `date` the local time */
 export function setupSavedText(date) {
-    return `Saved at ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}: your setup. Dashboard tabs already open follow once reloaded.`;
+    return `${savedAtText(date)}: your setup. Dashboard tabs already open follow once reloaded.`;
 }

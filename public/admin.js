@@ -507,10 +507,10 @@ async function save() {
                 }
                 saving = false;
                 showMessage(text, 'success');
-                render();
+                // Draws before its first await
+                loadCatalogue();
                 // Save was disabled while saving, which drops its focus to the page
                 if (focusLost()) byId('adminSearch').focus();
-                loadCatalogue();
                 return;
             } else if (response.status === 400 && body.name) {
                 showMessage(`${body.name} is not in the catalogue any more: refresh the catalogue, then save again.`, 'error');
@@ -637,11 +637,9 @@ function discard() {
 // ------------------------------------------------------------------- tabs
 
 const tabNames = ['tracked', 'setup'];
-let shownTab = 'tracked';
 
 // The tab and its panel shown, the other hidden; only the selected tab is in the Tab order
 function showTab(name) {
-    shownTab = name;
     for (const other of tabNames) {
         const tab = byId(`${other}Tab`);
         const selected = other === name;
@@ -661,7 +659,7 @@ function chooseTab(name) {
 function startTabs() {
     for (const name of tabNames) byId(`${name}Tab`).addEventListener('click', () => chooseTab(name));
     document.querySelector('[role="tablist"]').addEventListener('keydown', event => {
-        const next = tabForKey(event, shownTab);
+        const next = tabForKey(event, tabOfHash(window.location.hash));
         if (!next) return;
         event.preventDefault();
         chooseTab(next);
