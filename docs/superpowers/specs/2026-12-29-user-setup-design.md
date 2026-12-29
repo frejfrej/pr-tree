@@ -358,3 +358,4 @@ For PR 1a:
 - 2026-12-29 PR 1 (#171): Security reviewed: no finding, no new ruling; 633 tests, 631 pass, 0 fail, 2 skipped. It waits for the owner's merge; #173 comes next, stacked on it, then PR 2.
 - 2026-12-29 PR 1a (#173): Plan written, `docs/superpowers/plans/2026-12-29-null-source-repository.md`, rehearsed in a throwaway clone (640 tests, 638 pass, 0 fail, 2 skipped; baseline 633, 631, 0, 2). Its Decisions wait for the plan review.
 - 2026-12-29 PR 1a (#173): Plan reviewed: 4 findings (0 critical, 0 important, 4 minor), applied and rehearsed (640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme); its Decisions ruled (rulings 20 to 22), but for the live fork `master` to `master`, the owner's (#127). Scoped re-review of the changes: 2 more, minor, applied (§5.4 among them).
+- 2026-12-29 PR 1a (#173): Built, the plan's 3 tasks (640 tests, 638 pass, 0 fail, 2 skipped; browser 15/15 in each theme). No departure from the plan in the code.

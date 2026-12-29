@@ -238,4 +238,15 @@ test('one pull request comes from a deleted fork, as Bitbucket answers it: the b
 
 - 2026-12-29: plan reviewed: 4 findings, minor, applied (the branch loop asserted, since no test noticed `pullRequestsInTree` reading the raw branch name; a fixture test #612 would have passed alone; a line in the help; the JSDoc of `syncKey`), and the Decisions ruled. The changes rehearsed on top of the three tasks: the same figures. Scoped re-review of the changes: 2 more, minor, wording only, applied.
 
-**Remains:** the three tasks.
+**Done** (2026-12-29, built natively, tests first):
+- Task 1, the server skips it: ec5660d
+- Task 2, the row under its destination: 56b06ae
+- Task 3, the fixture, the documents, the browser: 27f0fb1
+
+On 27f0fb1: `npm test` 640 tests, 638 pass, 0 fail, 2 skipped (baseline 633, 631, 0, 2); browser script 15/15 in each theme, screenshots looked at.
+
+**Remains:** simplify, PR review, security review, the owner's merge (after #174).
+
+**Open minors (not planned):** none.
+
+**By design:** a live fork is untouched (#127), the `master` to `master` one included (Decision 9, the owner's).
