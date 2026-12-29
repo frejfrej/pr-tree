@@ -52,11 +52,11 @@ test('a filled-in prompt over 5,000 characters has no link (§6)', () => {
 });
 
 test('a plain branch name: letters, digits, marks and . _ / - # + @ = , (§5.5, ruling 9)', () => {
-    for (const name of ['main', 'feature/SECOLLAB-981_x', 'release/3.1.x', 'été', 'e\u0301te\u0301', '修正', 'a#1+b@c=d,e', '_x', '#1']) {
+    for (const name of ['main', 'feature/SECOLLAB-981_x', 'release/3.1.x', 'été', 'e\u0301te\u0301', '修正', 'a#1+b@c=d,e', 'a/@b', '_x', '#1']) {
         assert.equal(isPlainBranchName(name), true, name);
     }
     for (const [name, why] of [
-        ['', 'empty'], ['-x', 'starts with -'], ['a`b', 'backtick'], ['a$(b)', 'command'], ['a$b', 'dollar'], ['a;b', 'semicolon'], ['a|b', 'pipe'], ['a&b', 'ampersand'],
+        ['', 'empty'], ['-x', 'starts with -'], ['@/x', 'starts with @'], ['@x', 'starts with @'], ['a`b', 'backtick'], ['a$(b)', 'command'], ['a$b', 'dollar'], ['a;b', 'semicolon'], ['a|b', 'pipe'], ['a&b', 'ampersand'],
         ['a b', 'space'], ['a\u00a0b', 'no-break space'], ['a\nb', 'line break'], ['main\n', 'last line break'], ["it's", 'quote'], ['a"b', 'double quote'], ['a’b', 'typographic quote'],
         ['a<b', 'less than'], ['a!b', 'exclamation'], ['a%b', 'percent'], ['x{pullRequest}', 'braces'], ['a(b)', 'parentheses'], ['😀', 'emoji'],
         ['a\u202eb', 'bidirectional'], ['a\u200bb', 'zero width'], ['a\u200db', 'joiner'], ['a\ufe0fb', 'variation selector'], ['a\u3164b', 'Hangul filler'], ['a\u034fb', 'grapheme joiner'], ['a\ud800b', 'half a pair']

@@ -76,7 +76,7 @@
     Then, in that checkout, run: simplify then /ai-skills:sowi-review {pullRequest}
     ```
     * The Claude Code link works once a message was sent in an interactive Claude Code session
-    * A pull request has no Claude icon when no clone of its repository is known, when it comes from a fork (its branch is not on your clone's `origin`), when its branch name is unusual (only letters, digits and `. _ / - # + @ = ,` are accepted, not starting with `-`: the name goes into a prompt Claude acts on), or when the prompt is over 5,000 characters once filled in
+    * A pull request has no Claude icon when no clone of its repository is known, when it comes from a fork (its branch is not on your clone's `origin`), when its branch name is unusual (only letters, digits and `. _ / - # + @ = ,` are accepted, not starting with `-` nor `@`: the name goes into a prompt Claude acts on), or when the prompt is over 5,000 characters once filled in
 * A pull request whose fork was deleted is shown under its destination repository, with its branch name to copy only: no commit counts, SYNC status, command nor Sourcetree link, and no Claude icon. The "Not checked" SYNC filter finds it
 * Smart reload: Automatically updates the page when new data is available without full page refresh
     * Repaint is only done if there are changes in the data returned by the server
@@ -116,7 +116,7 @@
 
 ## Network access
 * The dashboard listens on the loopback addresses only (127.0.0.1 and ::1): it is reachable from the machine it runs on, at http://localhost:3000
-* To open it from other machines, start it with `PR_TREE_HOST=0.0.0.0 npm start`: it then listens on every interface and answers to the machine's addresses (including those it gets later, on another Wi-Fi or a VPN) and its name (`Mac`, `Mac.local`); `PR_TREE_HOST=192.168.1.20` listens on that address only; anyone who can reach the port can read the pull requests and Jira issues it shows, and start SYNC loads on your Bitbucket token
+* To open it from other machines, start it with `PR_TREE_HOST=0.0.0.0 npm start`: it then listens on every interface and answers to the machine's addresses (including those it gets later, on another Wi-Fi or a VPN) and its name (`Mac`, `Mac.local`); `PR_TREE_HOST=192.168.1.20` listens on that address only; anyone who can reach the port can read the pull requests and Jira issues it shows and your setup, change your setup and what is tracked, and start SYNC loads on your Bitbucket token
 * It answers only to the names it knows: a request for another name gets a 403 (this stops a web page whose domain is redirected to your machine from reading the dashboard). List other names, comma separated, in `PR_TREE_ALLOWED_HOSTS` (for instance `PR_TREE_ALLOWED_HOSTS=dashboard.example.com`)
 * A web page of another site open in your browser cannot call the dashboard's API: the browser marks such requests (`Sec-Fetch-Site`) and the server refuses them, so a page cannot start SYNC loads behind your back. Links to the dashboard from other sites still open it
 * The four routes that change the server's state (the two Saves, scan, import) take JSON only, from a page of the build the server serves (a tab left open across an upgrade gets the reload button and writes nothing), 100 kB at most for the Saves and the scan and 2 MB for the import, and names of the catalogue only (the setup's Save: known fields and valid values only); a page of another site cannot send them

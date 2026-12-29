@@ -15,8 +15,8 @@
 
 import { cloneOf } from './setup-model.js';
 
-// Letters, digits, marks and . _ / - # + @ = , ; no leading "-", nothing drawn as nothing
-const plainBranchPattern = /^(?!-)(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{M}._/#+@=,-]+$/u;
+// Letters, digits, marks and . _ / - # + @ = , ; no leading "-" nor "@", nothing drawn as nothing
+const plainBranchPattern = /^(?![-@])(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{M}._/#+@=,-]+$/u;
 const maxPromptLength = 5000;
 
 // The app a value of `claude` opens, and its link; "none" has none

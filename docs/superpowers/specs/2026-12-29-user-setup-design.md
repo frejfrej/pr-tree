@@ -254,10 +254,10 @@ Backticks do not hold every name: git allows a backtick, `$(…)`, `;`, `|`, a
 no-break space and bidirectional characters in one, so a name could close the
 quote, read as a sentence, or run a command in the shell Claude pastes it in.
 The Claude icon is shown only for a **plain** name: letters, digits, marks and
-`. _ / - # + @ = ,`, not starting with `-`, and no character drawn as nothing
-(variation selectors, Hangul fillers: marks and letters to Unicode, a text the
-person cannot see before Enter):
-`/^(?!-)(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{M}._\/#+@=,-]+$/u`,
+`. _ / - # + @ = ,`, not starting with `-` nor `@`, and no character drawn as
+nothing (variation selectors, Hangul fillers: marks and letters to Unicode, a
+text the person cannot see before Enter):
+`/^(?![-@])(?!.*\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{M}._\/#+@=,-]+$/u`,
 with a test per class refused.
 Any other branch gets no Claude icon, as `switchCommand` gives no command to a
 name no quoting carries. The prompt is filled in one pass with a replacer
