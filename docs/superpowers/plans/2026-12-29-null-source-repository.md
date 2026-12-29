@@ -130,7 +130,7 @@ test('a pull request from a deleted fork (null source repository) gets no status
   - `treeRepository(pullRequest) -> object`: the source repository, or the destination one without a source repository. Read by `pullRequestsByRepository`, the root branch key and `getBranchUrl`.
   - `stackBranch(pullRequest) -> string | null`: the source branch name, or null without a source repository. Read, instead of `source.branch.name`, by `findRootBranches`, `pullRequestsInTree`, `calculateTotalPullRequests`, `calculateDescendants` and the children of `renderPullRequest`.
 
-- [ ] **Step 1: The failing tests.** In `test/app-render.test.mjs`, the `pullRequest` helper gives the destination the same repository object as the source (its links included), and `pullRequestsInTree` joins the import from app-render.js. Then, after the test "the row shows the shortcuts of the setup…":
+- [x] **Step 1: The failing tests.** In `test/app-render.test.mjs`, the `pullRequest` helper gives the destination the same repository object as the source (its links included), and `pullRequestsInTree` joins the import from app-render.js. Then, after the test "the row shows the shortcuts of the setup…":
 
 ```js
 // A deleted fork, as Bitbucket answers it: the branch name alone is left of the source (#173)
@@ -201,10 +201,10 @@ test('a pull request from a deleted fork has no SYNC status: "Not checked" keeps
 });
 ```
 
-- [ ] **Step 2:** `node --test test/app-render.test.mjs test/app-filter.test.mjs`. Expected: the three app-render tests fail, the app-filter one passes.
-- [ ] **Step 3: Implement** the two functions of Interfaces and their readers. In `renderPullRequest`: the `.conflicts-counter` element only with a source repository (`applySyncStatuses` and the load's spinner walk the counters there are); `branchActions` takes the source repository instead of its full name, and draws the branch name's button alone without one. The module's header says where such a row goes and that nothing stacks on it; the JSDoc of `findRootBranches` and of `rootBranchKey` (pull-request-key.mjs: "the source repository of its pull requests, or the destination one when a deleted fork left none") follow, and so does the one of `syncKey` (pull-request-status.js: a key with a missing hash, which reads "undefined", is the `!` badge, or no badge at all for a deleted fork's pull request, whose row has no counter).
-- [ ] **Step 4:** the same command: all pass.
-- [ ] **Step 5: Commit** `fix: a pull request from a deleted fork is shown under its destination repository (#173)`.
+- [x] **Step 2:** `node --test test/app-render.test.mjs test/app-filter.test.mjs`. Expected: the three app-render tests fail, the app-filter one passes.
+- [x] **Step 3: Implement** the two functions of Interfaces and their readers. In `renderPullRequest`: the `.conflicts-counter` element only with a source repository (`applySyncStatuses` and the load's spinner walk the counters there are); `branchActions` takes the source repository instead of its full name, and draws the branch name's button alone without one. The module's header says where such a row goes and that nothing stacks on it; the JSDoc of `findRootBranches` and of `rootBranchKey` (pull-request-key.mjs: "the source repository of its pull requests, or the destination one when a deleted fork left none") follow, and so does the one of `syncKey` (pull-request-status.js: a key with a missing hash, which reads "undefined", is the `!` badge, or no badge at all for a deleted fork's pull request, whose row has no counter).
+- [x] **Step 4:** the same command: all pass.
+- [x] **Step 5: Commit** `fix: a pull request from a deleted fork is shown under its destination repository (#173)`.
 
 ### Task 3: The fixture, the documents, the browser
 

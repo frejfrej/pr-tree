@@ -21,7 +21,8 @@ export function pullRequestKey(pullRequest) {
 
 /**
  * "repository:branch" for a root branch, the repository being the one the
- * tree groups the branch under (the source repository of its pull requests).
+ * tree groups the branch under (the source repository of its pull requests,
+ * or the destination one when a deleted fork left none).
  * Git forbids `:` in a branch name, so the last `:` splits the key whatever
  * the repository name holds.
  */
