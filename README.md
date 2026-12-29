@@ -130,6 +130,9 @@
 * `--fixture-scale=3` multiplies the volumes, `--fixture-chain-depth=8` shortens the deepest stack (environment variables `PR_TREE_FIXTURES`, `PR_TREE_FIXTURE_SCALE` and `PR_TREE_FIXTURE_CHAIN_DEPTH` work too)
 
 ## Changelog:
+* Version 4.2.2
+    * "Your setup" is the first tab of the admin page, and the one the gear icon opens. The "Tracked" tab has an address of its own, `admin.html#tracked`, which the empty dashboard's "Choose what to track" link opens: a bookmark to `admin.html` opens "Your setup" now (#179)
+    * Upgrading from 4.2.1: restart the server and reload the dashboard tabs left open. From 4.2.0, also save your setup once in each browser you use (see 4.2.1)
 * Version 4.2.1
     * "Your setup" is kept by your browser instead of the server's `setup.json`: the people using the same dashboard each have their own Git tool, Claude, prompt and clones. A Save your browser cannot keep (blocked site data, a full storage) says so (#178)
     * Upgrading from 4.2.0: restart the server, reload the dashboard tabs left open, then save your setup once in each browser you use, in the admin page's "Your setup" tab. A `setup.json` left by 4.2.0 is not read any more and can be deleted
