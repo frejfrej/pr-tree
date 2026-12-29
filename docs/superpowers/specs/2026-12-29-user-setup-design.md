@@ -326,6 +326,13 @@ Taken by the plan review of PR 1, unattended (2026-12-29):
 18. A tracked name the catalogue lacks counts as an unsaved change of Tracked, as today, so a Setup Save then stays on the page. Cost if wrong: one more click until Tracked is saved.
 19. A pull request whose source repository is null (a deleted fork, §5.4) is an issue of its own, #173, before PR 2: it breaks the whole selection already in 4.1.0. Cost if wrong: one more small PR.
 
+## For the release
+
+The changelog entry's text for PR 1, until the owner releases:
+
+* The admin page has two tabs, "Tracked" and "Your setup", each with its own Save. "Your setup" says which Git tool you use, Sourcetree or the git command line: each pull request shows the copy-command button or the "Check out in Sourcetree" link, not both, and `c` follows. It is kept in `setup.json` (git-ignored), which the Export leaves out (#171)
+* Upgrading from 4.1: the Sourcetree link is gone until you choose Sourcetree in the admin page's "Your setup" tab
+
 ## Progress
 
 - 2026-12-29 Shape done: this spec, approved by the owner; the rest of the topic runs unattended (the owner's words: "approved, proceed on this topic unattended").
