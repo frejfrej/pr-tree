@@ -1780,7 +1780,13 @@ select:disabled {
     border-radius: 4px;
     background-color: var(--surface-muted);
     font-family: var(--font-mono);
-    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* The block has the padding: its code's own would shift the first line */
+.help-content pre code {
+    padding: 0;
 }
 
 .help-content a {

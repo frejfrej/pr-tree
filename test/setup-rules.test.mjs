@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { defaultSetup, isClonePath } from '../public/setup-rules.mjs';
+import { marked } from '../public/vendor/marked/marked.esm.js';
+import { escapeHtml } from '../public/escape-html.js';
 
 test('the defaults: the git command line, no Claude, the default prompt, no clone (§5.1, §5.4)', () => {
     assert.deepEqual(defaultSetup, {
@@ -15,7 +17,10 @@ test('the defaults: the git command line, no Claude, the default prompt, no clon
     });
     // the help quotes the prompt people put back
     const help = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
-    for (const line of defaultSetup.prompt.split('\n')) assert.ok(help.includes(line), line);
+    const html = marked.parse(help);
+    assert.ok(html.includes(`<pre><code>${escapeHtml(defaultSetup.prompt)}\n</code></pre>`));
+    // a blank line in one entry makes a paragraph of every entry of its list
+    assert.equal(html.match(/<li>\s*<p>/g), null);
 });
 
 test('isClonePath: an absolute path, no network path, no "..", nothing invisible (§5.1, ruling 10)', () => {
