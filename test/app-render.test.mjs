@@ -4,7 +4,7 @@ import { generateSelectionData, fixtureSelections } from '../fixtures/generate.m
 import { buildFilterIndex } from '../public/app-filter.js';
 import { sourcetreeUrl, switchCommand } from '../public/copy-branch.js';
 import { issueLinkOptions } from '../public/issue-links.js';
-import { renderRepositories, pullRequestsByDestination, renderOrphanedIssues, findRootBranches, calculateTotalPullRequests, calculateDescendants, renderParticipant, escapeHtml, relatedPullRequestsByIssue, treeRelatedPullRequests, initializePopovers } from '../public/app-render.js';
+import { renderRepositories, pullRequestsByDestination, renderOrphanedIssues, findRootBranches, pullRequestsInTree, calculateTotalPullRequests, calculateDescendants, renderParticipant, escapeHtml, relatedPullRequestsByIssue, treeRelatedPullRequests, initializePopovers } from '../public/app-render.js';
 import { node, fakeDocument } from './fake-dom.mjs';
 
 function count(html, needle) {
@@ -17,6 +17,7 @@ const bob = { account_id: 'bob-id', uuid: 'bob-uuid', display_name: 'Bob', links
 const rovoDev = { account_id: 'rovo-id', uuid: 'rovo-uuid', display_name: 'Rovo Dev', links: { avatar: { href: 'https://avatars/rovo.png' } } };
 
 function pullRequest(id, { repo = 'repo-one', source, destination, participants = [], updated = '2026-09-01T10:00:00.000Z', ahead = 0, behind = null } = {}) {
+    const repository = { name: repo, full_name: `ws/${repo}`, links: { html: { href: `https://bitbucket.org/ws/${repo}` } } };
     return {
         id,
         title: `PR ${id}`,
@@ -29,9 +30,9 @@ function pullRequest(id, { repo = 'repo-one', source, destination, participants 
         source: {
             branch: { name: source },
             commit: { hash: `s${id}` },
-            repository: { name: repo, full_name: `ws/${repo}`, links: { html: { href: `https://bitbucket.org/ws/${repo}` } } }
+            repository
         },
-        destination: { branch: { name: destination }, commit: { hash: `d${id}` }, repository: { name: repo } },
+        destination: { branch: { name: destination }, commit: { hash: `d${id}` }, repository },
         links: { html: { href: `https://bitbucket.org/ws/${repo}/pull-requests/${id}` } },
         rendered: { title: { html: `<p>PR ${id}</p>` }, description: { html: '' } }
     };
@@ -407,9 +408,9 @@ test('renderRepositories renders every pull request of the fixture projects once
         const html = renderRepositories(data.pullRequests, data.jiraIssuesMap, data.jiraIssuesDetails, data.jiraSiteName, { linkPhrases });
         if (name === 'SECOLLAB') assert.ok(count(html, 'class="issue-link"') > 0);
         assert.equal(count(html, 'class="pull-request '), data.pullRequests.length, name);
-        assert.equal(count(html, '<div class="repository">'), new Set(data.pullRequests.map(pr => pr.source.repository.name)).size, name);
+        assert.equal(count(html, '<div class="repository">'), new Set(data.pullRequests.map(pr => pr.destination.repository.name)).size, name);
         // A children container per pull request stacked upon, within its own repository
-        assert.equal(count(html, '<div class="children">'), data.pullRequests.filter(pr => data.pullRequests.some(other => other.source.repository.name === pr.source.repository.name && other.destination.branch.name === pr.source.branch.name)).length, name);
+        assert.equal(count(html, '<div class="children">'), data.pullRequests.filter(pr => pr.source.repository && data.pullRequests.some(other => other.destination.repository.name === pr.destination.repository.name && other.destination.branch.name === pr.source.branch.name)).length, name);
         assert.equal(count(html, 'tree-no-match'), 1, name);
         // Every icon is hidden from screen readers, or names what it shows (a review status) (#109)
         for (const [tag] of html.matchAll(/<i\b[^>]*>/g)) {
@@ -727,6 +728,58 @@ test('the row shows the shortcuts of the setup: the command or the Sourcetree li
     assert.deepEqual([actions({ git: 'cli' }, quoted), actions({ git: 'sourcetree' }, quoted)], [['copy-branch'], ['copy-branch', 'sourcetree-link']]);
     const noFullName = { source: { branch: { name: 'feat-a' }, repository: { name: 'repo-one', links } } };
     assert.deepEqual([actions({ git: 'cli' }, noFullName), actions({ git: 'sourcetree' }, noFullName)], [['copy-branch', 'copy-switch'], ['copy-branch']]);
+});
+
+// A deleted fork, as Bitbucket answers it: the branch name alone is left of the source (#173)
+const fromDeletedFork = (id, { commit = null, ...options }) => {
+    const pr = pullRequest(id, { ahead: null, ...options });
+    return { ...pr, source: { branch: pr.source.branch, commit, repository: null } };
+};
+
+test('a pull request from a deleted fork is shown under its destination repository, its branch named like the root one included, the others unaffected (#173)', () => {
+    const fork = fromDeletedFork(5, { source: 'main', destination: 'main', updated: '2026-09-09T10:00:00.000Z' });
+    const html = renderRepositories([stacked, child, fork], {}, [], 'site');
+    assert.equal(count(html, '<div class="repository">'), 1);
+    assert.deepEqual(Object.keys(pullRequestClasses(html)), ['repo-one/5', 'repo-one/1', 'repo-one/2']);
+    assert.deepEqual([...html.matchAll(/data-root-branch-key="([^"]*)"/g)].map(([, key]) => key), ['repo-one:main']);
+    assert.ok(html.includes('<a href="https://bitbucket.org/ws/repo-one/branch/main" target="_blank" class="root-branch-link">'));
+    assert.ok(html.includes('title="3 total pull requests (including all descendants)"'));
+    assert.equal(count(html, '<div class="children">'), 1); // PR 2 on PR 1, nothing on the fork's
+    // Alone in its repository
+    const alone = renderRepositories([fork], {}, [], 'site');
+    assert.ok(alone.includes('<h2 class="repository-name">repo-one</h2>') && alone.includes('data-id="repo-one/5"'));
+});
+
+test('nothing is stacked on the branch of a deleted fork: the repository\'s own branch of that name is a root branch (#173)', () => {
+    const fork = fromDeletedFork(5, { source: 'feat-x', destination: 'main' });
+    const other = pullRequest(6, { source: 'feat-y', destination: 'feat-x' });
+    assert.deepEqual(findRootBranches([fork, other]), ['main', 'feat-x']);
+    const byDestination = pullRequestsByDestination([fork, other]);
+    assert.equal(calculateDescendants(fork, byDestination), 0);
+    assert.equal(calculateTotalPullRequests([fork], byDestination), 1);
+    const html = renderRepositories([fork, other], {}, [], 'site');
+    assert.equal(count(html, 'class="pull-request '), 2);
+    assert.equal(count(html, '<div class="children">'), 0);
+    const related = treeRelatedPullRequests([fork, other], { 'repo-one/5': ['PROJ-1'], 'repo-one/6': ['PROJ-1'] });
+    assert.deepEqual(related.get('PROJ-1').map(({ key }) => key), ['repo-one/5', 'repo-one/6']);
+    // A branch loop the fork's branch is named like stays out of the tree, as without the fork
+    const loop = [other, pullRequest(7, { source: 'feat-x', destination: 'feat-y' })];
+    assert.deepEqual(pullRequestsInTree([fork, ...loop]).map(({ id }) => id), [5]);
+    assert.deepEqual(Object.keys(pullRequestClasses(renderRepositories([fork, ...loop], {}, [], 'site'))), ['repo-one/5']);
+});
+
+test('the row of a deleted fork has no commit count, no SYNC badge, no command and no Sourcetree link: its branch name to copy (#173)', () => {
+    const parts = ['commit-badge', 'conflicts-counter', 'copy-switch', 'sourcetree-link', 'copy-branch'];
+    for (const git of ['cli', 'sourcetree']) {
+        for (const commit of [null, { hash: 's5' }]) {
+            const html = renderRepositories([fromDeletedFork(5, { source: 'feat-x', destination: 'main', commit })], {}, [], 'site', { setup: { git } });
+            assert.deepEqual(parts.filter(part => html.includes(part)), ['copy-branch'], `${git} ${JSON.stringify(commit)}`);
+            assert.ok(!html.includes('undefined'));
+        }
+    }
+    // A live repository without its commit keeps its place, its counter ("!") and its command
+    const noCommit = renderRepositories([{ ...stacked, source: { ...stacked.source, commit: null } }], {}, [], 'site');
+    assert.ok(noCommit.includes('data-sync-key="repo-one/d1..undefined"') && noCommit.includes('copy-switch'));
 });
 
 const linkTo = (direction, phrase, key, summary, status, type = 'Blocks') => ({ type, direction, phrase, key, summary, status });

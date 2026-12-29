@@ -8,7 +8,7 @@ import { pullRequestKey } from '../public/pull-request-key.mjs';
 function countByRepository(data) {
     const counts = {};
     for (const pullRequest of data.pullRequests) {
-        const name = pullRequest.source.repository.name;
+        const name = pullRequest.destination.repository.name;
         counts[name] = (counts[name] || 0) + 1;
     }
     return counts;
@@ -74,7 +74,7 @@ test('generation is deterministic: same dataHash on every call', () => {
 test('a repository shared by two projects yields the same pull requests in both', () => {
     const secollab = generateSelectionData(fixtureSelections.SECOLLAB);
     const oslc = generateSelectionData(fixtureSelections.OSLC);
-    const ids = data => data.pullRequests.filter(pr => pr.source.repository.name === 'products.web.oslc').map(pr => pr.id);
+    const ids = data => data.pullRequests.filter(pr => pr.destination.repository.name === 'products.web.oslc').map(pr => pr.id);
     assert.deepEqual(ids(secollab), ids(oslc));
 });
 
@@ -154,13 +154,21 @@ test('the scale factor multiplies the volumes', () => {
     assert.equal(data.orphanedIssues.length, 39);
 });
 
-test('sync statuses cover every pull request: OK, conflicting files or a reason', () => {
+test('one pull request comes from a deleted fork, as Bitbucket answers it: the branch name alone is left of its source, no commit count, no SYNC status (#173)', () => {
+    const data = generateSelectionData(fixtureSelections.OSLC);
+    const orphans = data.pullRequests.filter(pr => pr.source.repository === null);
+    assert.deepEqual(orphans.map(pr => [pr.destination.repository.name, pr.id, pr.source, pr.destination.branch.name, pr.commitsAhead, pr.commitsBehind]),
+        [['products.web.common', 612, { branch: { name: 'main' }, commit: null, repository: null }, 'main', null, null]]);
+    assert.equal(Object.keys(generateSyncStatuses(data).statuses).length, data.pullRequests.length - 1);
+});
+
+test('sync statuses cover every pull request with a source repository: OK, conflicting files or a reason', () => {
     let longest = 0;
     let partial = 0;
     for (const projectName of ['SECOLLAB', 'OSLC']) {
         const data = generateSelectionData(fixtureSelections[projectName]);
         const sync = generateSyncStatuses(data);
-        assert.equal(Object.keys(sync.statuses).length, data.pullRequests.length);
+        assert.equal(Object.keys(sync.statuses).length, data.pullRequests.filter(pr => pr.source.repository).length);
         assert.equal(sync.rateLimited, false);
         const kinds = { ok: 0, conflicts: 0, errors: 0 };
         for (const status of Object.values(sync.statuses)) {
@@ -255,7 +263,7 @@ test('the fixture source tracks the six repositories and three Jira projects wit
     const second = await source.buildSelectionData(fixtureSelections.SECOLLAB);
     assert.equal(first.dataHash, second.dataHash);
     assert.ok(second.lastRefreshTime >= first.lastRefreshTime);
-    assert.equal(Object.keys((await source.buildSyncStatuses(fixtureSelections.OSLC.repositories)).statuses).length, 24);
+    assert.equal(Object.keys((await source.buildSyncStatuses(fixtureSelections.OSLC.repositories)).statuses).length, 23);
 });
 
 import { buildFilterIndex, evaluatePullRequest } from '../public/app-filter.js';
@@ -423,7 +431,7 @@ test('fixtures: OSLC has its own branch-only and stacked shares, and products.we
     const oslc = generateSelectionData(fixtureSelections.OSLC);
     assert.ok(oslc.pullRequests.some(pr => extractJiraIssues(pr.title, issueKeyRegex(trackedJiraProjects)).length === 0 && oslc.jiraIssuesMap[pullRequestKey(pr)].length > 0));
     assert.ok(oslc.pullRequests.some(child => {
-        const parent = oslc.pullRequests.find(pr => pr.destination.repository.name === child.destination.repository.name && pr.source.branch.name === child.destination.branch.name);
+        const parent = oslc.pullRequests.find(pr => pr.source.repository && pr.destination.repository.name === child.destination.repository.name && pr.source.branch.name === child.destination.branch.name);
         return parent && oslc.jiraIssuesMap[pullRequestKey(child)].some(key => oslc.jiraIssuesMap[pullRequestKey(parent)].includes(key));
     }));
     const webOslc = data => data.pullRequests.filter(pr => pr.destination.repository.name === 'products.web.oslc');

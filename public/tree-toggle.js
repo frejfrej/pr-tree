@@ -293,11 +293,12 @@ export function migrateCollapseStates() {
  * of repositories no longer tracked (the repository of a pull-request key is
  * its destination, one of the dashboard's). Run after every render. A
  * repository that is not selected keeps its folds. The root-branch keys name
- * the source repository, which for a fork is not tracked, so they are never
- * pruned; nor are the repository keys (the orphaned-issues block shares the
- * kind, and shows only while it has an issue): the user drops them by
- * unfolding. The entry is pruned, not replaced by this tree's folds, so a
- * refresh in one tab does not undo a fold made in another tab since.
+ * the source repository (the destination one for a deleted fork), which for a
+ * live fork is not tracked, so they are never pruned; nor are the repository
+ * keys (the orphaned-issues block shares the kind, and shows only while it has
+ * an issue): the user drops them by unfolding. The entry is pruned, not
+ * replaced by this tree's folds, so a refresh in one tab does not undo a fold
+ * made in another tab since.
  * @param {{ selectedRepositories: string[], trackedRepositories: string[] }} repositories
  */
 export function pruneStoredToggleStates({ selectedRepositories, trackedRepositories }) {

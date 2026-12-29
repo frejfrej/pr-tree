@@ -6,7 +6,9 @@
  * the filter pass (app-filter.js) hides and counts on the rendered result.
  * The tree is rendered per repository, the stacked pull requests found through
  * the destination map of that repository, so two repositories sharing a branch
- * name never show each other's pull requests under it.
+ * name never show each other's pull requests under it. A pull request whose
+ * source repository is null (a deleted fork, #173) is under its destination
+ * repository, and nothing is stacked on its branch, which is no branch of it.
  * The branch actions of a row follow the setup's Git tool: the branch name,
  * then the command's button or the Sourcetree link.
  * The tree carries no inline handler: app.js installs one click listener on
@@ -85,12 +87,13 @@ function sourcetreeLink(branch, repositoryFullName) {
 
 // The branch actions of a pull request: copy its source branch name, then, as
 // the setup's Git tool is, check it out in Sourcetree or copy the command
-// fetching and switching to it (none for a name no quoting carries)
-function branchActions(branch, repositoryFullName, setup) {
-    let gitAction;
-    if (setup.git === 'sourcetree') {
-        gitAction = sourcetreeLink(branch, repositoryFullName);
-    } else {
+// fetching and switching to it (none for a name no quoting carries). Without
+// a source repository (a deleted fork), the name alone: nothing to fetch
+function branchActions(branch, repository, setup) {
+    let gitAction = '';
+    if (repository && setup.git === 'sourcetree') {
+        gitAction = sourcetreeLink(branch, repository.full_name);
+    } else if (repository) {
         const command = switchCommand(branch);
         gitAction = command ? copyButton('copy-switch', 'fa-terminal', command, `Copy ${command}`) : '';
     }
@@ -152,7 +155,7 @@ export function pullRequestsInTree(repoPullRequests) {
         const pullRequest = pending.pop();
         if (shown.has(pullRequest)) continue;
         shown.add(pullRequest);
-        pending.push(...(byDestination.get(pullRequest.source.branch.name) || []));
+        pending.push(...(byDestination.get(stackBranch(pullRequest)) || []));
     }
     return [...shown];
 }
@@ -190,11 +193,22 @@ function issueLinkLines(issue, linkPhrases, related, jiraSiteName, ownKey) {
     return `<ul class="issue-links">${lines.join('')}</ul>`;
 }
 
-// The pull requests of each repository, by the name of their source repository, in their order
+// The repository the tree shows a pull request under: its source one, or the
+// destination one when a deleted fork left none (#173)
+function treeRepository(pullRequest) {
+    return pullRequest.source.repository ?? pullRequest.destination.repository;
+}
+
+// The branch other pull requests can be stacked on: none for a deleted fork's
+function stackBranch(pullRequest) {
+    return pullRequest.source.repository ? pullRequest.source.branch.name : null;
+}
+
+// The pull requests of each repository, by the name of the one treeRepository gives, in their order
 function pullRequestsByRepository(pullRequests) {
     const byRepository = {};
     for (const pullRequest of pullRequests) {
-        (byRepository[pullRequest.source.repository.name] ??= []).push(pullRequest);
+        (byRepository[treeRepository(pullRequest).name] ??= []).push(pullRequest);
     }
     return byRepository;
 }
@@ -255,10 +269,13 @@ export function renderRepositories(pullRequests, jiraIssuesMap, jiraIssuesDetail
     return html;
 }
 
-/** The destination branches that are no pull request's source: the roots of the tree */
+/**
+ * The destination branches that are no pull request's source (a deleted
+ * fork's branch is none of the repository's): the roots of the tree
+ */
 export function findRootBranches(pullRequests) {
     const destinationBranches = new Set(pullRequests.map(pullRequest => pullRequest.destination.branch.name));
-    const sourceBranches = new Set(pullRequests.map(pullRequest => pullRequest.source.branch.name));
+    const sourceBranches = new Set(pullRequests.map(stackBranch));
     return Array.from(destinationBranches).filter(branch => !sourceBranches.has(branch));
 }
 
@@ -266,9 +283,9 @@ export function findRootBranches(pullRequests) {
 export function calculateTotalPullRequests(pullRequests, byDestination) {
     let total = pullRequests.length;
     for (const pullRequest of pullRequests) {
-        const sourceBranch = pullRequest.source.branch.name;
-        if (byDestination.has(sourceBranch)) {
-            total += calculateTotalPullRequests(byDestination.get(sourceBranch), byDestination);
+        const ownStackBranch = stackBranch(pullRequest);
+        if (byDestination.has(ownStackBranch)) {
+            total += calculateTotalPullRequests(byDestination.get(ownStackBranch), byDestination);
         }
     }
     return total;
@@ -276,7 +293,7 @@ export function calculateTotalPullRequests(pullRequests, byDestination) {
 
 // The Bitbucket URL of a branch, from the repository links of one of its pull requests
 function getBranchUrl(branchName, pullRequest) {
-    const baseUrl = pullRequest.source.repository.links.html.href;
+    const baseUrl = treeRepository(pullRequest).links.html.href;
     return `${baseUrl}/branch/${encodeURIComponent(branchName)}`;
 }
 
@@ -293,7 +310,7 @@ function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDe
 
             const branchUrl = getBranchUrl(rootBranch, rootPullRequests[0]);
             // Repositories share root branch names (master): each one keeps its own collapse state (#103)
-            const branchKey = rootBranchKey(rootPullRequests[0].source.repository.name, rootBranch);
+            const branchKey = rootBranchKey(treeRepository(rootPullRequests[0]).name, rootBranch);
 
             html += `
                 <div class="root-branch" data-root-branch-key="${escapeHtml(branchKey)}">
@@ -332,9 +349,9 @@ function renderPullRequests(pullRequests, jiraIssuesMap, jiraIssuesDetails, byDe
 /** How many pull requests are stacked, at any depth, on the given one */
 export function calculateDescendants(pullRequest, byDestination) {
     let count = 0;
-    const sourceBranch = pullRequest.source.branch.name;
-    if (byDestination.has(sourceBranch)) {
-        const children = byDestination.get(sourceBranch);
+    const ownStackBranch = stackBranch(pullRequest);
+    if (byDestination.has(ownStackBranch)) {
+        const children = byDestination.get(ownStackBranch);
         count += children.length;
         for (const child of children) {
             count += calculateDescendants(child, byDestination);
@@ -404,8 +421,8 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
         }
     }
 
-    const sourceBranch = pullRequest.source.branch.name;
-    const hasChildren = byDestination.has(sourceBranch);
+    const ownStackBranch = stackBranch(pullRequest);
+    const hasChildren = byDestination.has(ownStackBranch);
     const descendantCount = calculateDescendants(pullRequest, byDestination);
     const isRootPullRequest = level === 1;
 
@@ -420,9 +437,9 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
                     ${descendantCount}
                 </div>
             ` : ''}
-            <div class="conflicts-counter"
+            ${pullRequest.source.repository ? `<div class="conflicts-counter"
                  data-sync-key="${escapeHtml(syncKey(pullRequest))}">
-            </div>
+            </div>` : ''}
         </div>
     `;
 
@@ -469,7 +486,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
                             : ''}
                         ${renderTaskBadge(openTaskCount(pullRequest))}
                         ${renderReviewCommentBadges(pullRequest.reviewComments)}
-                        ${branchActions(sourceBranch, pullRequest.source.repository?.full_name, setup)}
+                        ${branchActions(pullRequest.source.branch.name, pullRequest.source.repository, setup)}
                     </div>
                     ${alertsHtml}
                 </div>
@@ -477,7 +494,7 @@ function renderPullRequest(pullRequest, jiraIssuesMap, jiraIssuesDetails, byDest
         </div>
     `;
     if (hasChildren) {
-        html += `<div class="children">${renderPullRequests(byDestination.get(sourceBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level + 1)}</div>`;
+        html += `<div class="children">${renderPullRequests(byDestination.get(ownStackBranch), jiraIssuesMap, jiraIssuesDetails, byDestination, jiraSiteName, related, linkPhrases, setup, level + 1)}</div>`;
     }
     return html;
 }

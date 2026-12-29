@@ -62,7 +62,8 @@ export function openTaskCount(pullRequest) {
 /**
  * The key of a pull request in a SYNC statuses response,
  * "repo/destHash..sourceHash" (the server's key, sync-statuses.mjs); a
- * missing hash reads "undefined", a key no response holds (the ! badge)
+ * missing hash reads "undefined", a key no response holds (the ! badge, or
+ * no badge at all for a deleted fork's pull request, whose row has no counter)
  */
 export function syncKey(pullRequest) {
     return `${pullRequest.source?.repository?.name}/${pullRequest.destination?.commit?.hash}..${pullRequest.source?.commit?.hash}`;

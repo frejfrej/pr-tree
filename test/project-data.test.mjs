@@ -654,6 +654,27 @@ test('a failed count is fetched again at the next build, and so is a pull reques
     assert.equal(commitsUrls(requests).filter(url => url.includes('feat-2')).length, 6); // not the one without hashes
 });
 
+test('a pull request from a deleted fork (null source repository) has no commit count and sends no request, at any build; the others keep theirs (#173)', async () => {
+    const withSource = (id, source) => ({ ...pullRequest(id), source: { branch: { name: 'master' }, ...source } });
+    const { buildSelectionData, requests, logs } = setUp(fakeAtlassian({
+        pullRequests: { 'repo-a': [[
+            pullRequest(1),
+            withSource(2, { commit: null, repository: null }),
+            withSource(3, { commit: { hash: 's3' }, repository: null }),
+            withSource(4, { branch: { name: 'feat-4' }, commit: null, repository: { name: 'repo-a' } }) // counted by the branch names, at each build
+        ]] },
+        commits: () => 3
+    }));
+    const oneRepository = { ...project, repositories: ['repo-a'] };
+    for (const tally of ['2 fetched, 0 shared, 0 kept', '1 fetched, 0 shared, 1 kept']) {
+        const data = await buildSelectionData('P', oneRepository);
+        assert.deepEqual(data.pullRequests.map(pr => [pr.id, pr.commitsAhead, pr.commitsBehind]), [[1, 3, 3], [2, null, null], [3, null, null], [4, 3, 3]]);
+        assert.ok(logs.performance.includes(`Commit counts for selection P - repo-a: ${tally}`), tally);
+    }
+    assert.equal(commitsUrls(requests).length, 6);
+    assert.deepEqual(logs.error, []);
+});
+
 test('a build ended by a rate-limit pause keeps the counts it fetched for the next build', async () => {
     let paused = true;
     const { buildSelectionData, requests } = setUp(fakeAtlassian({

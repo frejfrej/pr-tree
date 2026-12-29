@@ -172,6 +172,17 @@ test('buildFilterIndex keys each pull request like the SYNC statuses response: r
     assert.equal(pullRequestsByKey.get('repo-one/13').syncKey, 'repo-one/def..abc');
 });
 
+test('a pull request from a deleted fork has no SYNC status: "Not checked" keeps it, "SYNC required" and "SYNC ok" do not (#173)', () => {
+    const { pullRequestsByKey } = buildFilterIndex({
+        pullRequests: [{ id: 14, title: 'x', author, participants: [], source: { branch: { name: 'main' }, commit: null, repository: null }, destination: { branch: { name: 'main' }, commit: { hash: 'def' }, repository: { name: 'repo' } } }],
+        jiraIssuesMap: {}, jiraIssuesDetails: [], sprintIssues: {}
+    });
+    const entry = pullRequestsByKey.get('repo/14');
+    const statuses = { 'repo/def..abc': { conflicts: true, files: ['a'] } };
+    const visible = sync => evaluatePullRequest(entry, { ...noFilter, sync }, statuses[entry.syncKey]).visible;
+    assert.deepEqual(['Show all', 'unchecked', 'requested', 'OK'].map(visible), [true, true, false, false]);
+});
+
 test('buildFilterIndex lists the participants: assignees and reviewers, sorted, without Rovo Dev', () => {
     assert.deepEqual(buildFilterIndex(sampleApiResult).participants.map(option => option.value), ['Bob', 'Jane']);
     const index = buildFilterIndex({
