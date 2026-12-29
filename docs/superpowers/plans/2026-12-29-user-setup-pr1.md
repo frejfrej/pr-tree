@@ -75,7 +75,7 @@ All ruled as written by the plan review, unattended, 2026-12-29. 5, 6, 8, 10 and
   - `fileDocument(filePath, { fileSystem = fsPromises, readError = message => new Error(message) } = {}): { name: string, read(): Promise<string | undefined>, write(text: string): Promise<void> }`: `name` the base name; `read` gives `undefined` for a missing file and throws `readError('<name>: cannot be read (<message>)')` otherwise; creating it removes the temporary files of stopped processes.
   - `memoryDocument(name, initial?: string)`: the same shape, in memory.
 
-- [ ] **Step 1: Write the failing tests** (add `fileDocument, memoryDocument` to the import)
+- [x] **Step 1: Write the failing tests** (add `fileDocument, memoryDocument` to the import)
 
 ```js
 test('fileDocument reads and writes a file: missing it is undefined, unreadable it throws the caller\'s error, and what a stopped process left is removed', async t => {
@@ -103,10 +103,10 @@ test('memoryDocument holds its text, undefined until a write', async () => {
 });
 ```
 
-- [ ] **Step 2: Run** `node --test test/durable-file.test.mjs`. Expected: FAIL, `durable-file.mjs` does not provide an export named `fileDocument`.
-- [ ] **Step 3: Implement**: move both functions, with the signatures above; tracked.mjs imports them and passes `{ fileSystem, readError: message => new TrackedFileError(message) }`; its own call to `removeTemporaryFilesOfStoppedProcesses` and its imports no longer used go. durable-file.mjs's header names its users, setup.mjs included.
-- [ ] **Step 4: Run** `node --test test/durable-file.test.mjs test/tracked.test.mjs test/sync-cache.test.mjs test/fixtures.test.mjs`. Expected: PASS, no test of tracked.test.mjs changed.
-- [ ] **Step 5: Commit** `refactor: share the file and memory documents of tracked.mjs (#171)`
+- [x] **Step 2: Run** `node --test test/durable-file.test.mjs`. Expected: FAIL, `durable-file.mjs` does not provide an export named `fileDocument`.
+- [x] **Step 3: Implement**: move both functions, with the signatures above; tracked.mjs imports them and passes `{ fileSystem, readError: message => new TrackedFileError(message) }`; its own call to `removeTemporaryFilesOfStoppedProcesses` and its imports no longer used go. durable-file.mjs's header names its users, setup.mjs included.
+- [x] **Step 4: Run** `node --test test/durable-file.test.mjs test/tracked.test.mjs test/sync-cache.test.mjs test/fixtures.test.mjs`. Expected: PASS, no test of tracked.test.mjs changed.
+- [x] **Step 5: Commit** `refactor: share the file and memory documents of tracked.mjs (#171)`
 
 ### Task 2: setup.mjs
 
@@ -120,7 +120,7 @@ test('memoryDocument holds its text, undefined until a write', async () => {
   - `setupRefusal(body: unknown): { error: string, field?: string } | null`
   - `createSetup({ document, log: { access, error } }): Promise<{ body(): { git: string }, save(setup): Promise<void> }>`. `body()` is a copy. `save` takes a setup `setupRefusal` accepts, writes the known fields whole (`JSON.stringify(setup, null, 2)` and a newline), one at a time, then changes the memory; it rejects, changing nothing, when the write fails. It never rejects at creation.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```js
 import { test } from 'node:test';
@@ -222,10 +222,10 @@ test('two Saves at once are written one after the other; one that fails rejects,
 });
 ```
 
-- [ ] **Step 2: Run** `node --test test/setup.test.mjs`. Expected: FAIL, cannot find `setup.mjs`.
-- [ ] **Step 3: Implement** both functions over the `Map` of Decision 2, the one row being `['git', { defaultValue: 'cli', expected: '"cli" or "sourcetree"', isValid: … }]`. Unknown fields through `Object.keys(body)` and `Map.has`. An unknown name is logged through `JSON.stringify` (a hand-edited name may hold a line break). Header comment: what it is for, read once at the start, never stops it (ruling 11), a row per field.
-- [ ] **Step 4: Run** `node --test test/setup.test.mjs`. Expected: 5 pass.
-- [ ] **Step 5: Commit** `feat: the setup of setup.json, its defaults and its refusals (#171)`
+- [x] **Step 2: Run** `node --test test/setup.test.mjs`. Expected: FAIL, cannot find `setup.mjs`.
+- [x] **Step 3: Implement** both functions over the `Map` of Decision 2, the one row being `['git', { defaultValue: 'cli', expected: '"cli" or "sourcetree"', isValid: … }]`. Unknown fields through `Object.keys(body)` and `Map.has`. An unknown name is logged through `JSON.stringify` (a hand-edited name may hold a line break). Header comment: what it is for, read once at the start, never stops it (ruling 11), a row per field.
+- [x] **Step 4: Run** `node --test test/setup.test.mjs`. Expected: 5 pass.
+- [x] **Step 5: Commit** `feat: the setup of setup.json, its defaults and its refusals (#171)`
 
 ### Task 3: The routes
 
@@ -238,7 +238,7 @@ test('two Saves at once are written one after the other; one that fails rejects,
 - Consumes: `fileDocument`, `memoryDocument`; `createSetup`, `setupRefusal`.
 - Produces: `GET /api/setup` → the setup; `PUT /api/setup` → the setup saved, 400 with `setupRefusal`'s object, 500 `{ error: <message> }`. `defaultSetup = { git: 'cli' }` from `public/setup-model.js`: the page's fallback, held equal to the server's by the first test below.
 
-- [ ] **Step 1: Write the failing tests**: `'setup.json'` joins `privateFiles`; `'setup'` joins the routes of the page-build test; the tracked.json test becomes "fixture mode neither reads nor writes tracked.json nor setup.json" (a `setupBefore` beside `trackedBefore`); and, after the import tests (`defaultSetup` imported from `../public/setup-model.js`):
+- [x] **Step 1: Write the failing tests**: `'setup.json'` joins `privateFiles`; `'setup'` joins the routes of the page-build test; the tracked.json test becomes "fixture mode neither reads nor writes tracked.json nor setup.json" (a `setupBefore` beside `trackedBefore`); and, after the import tests (`defaultSetup` imported from `../public/setup-model.js`):
 
 ```js
 test('/api/setup answers the setup, the page\'s defaults until a Save; a Save replaces it (#171)', async () => {
@@ -271,10 +271,10 @@ test('a Save of the setup takes JSON only, from a page of the build served, 100 
 });
 ```
 
-- [ ] **Step 2: Run** `node --test test/server.test.mjs`. Expected: the new tests FAIL (404).
-- [ ] **Step 3: Implement** in index.mjs, after the tracked store: `const setup = await createSetup({ document: fixtureSource ? memoryDocument('the fixture setup') : fileDocument(path.join(__dirname, 'setup.json')), log: … })`; `GET /api/setup` beside `GET /api/tracked`; `PUT /api/setup` after `PUT /api/tracked`, behind `writeGuards`, a failed write answered through `answerFailure` with `{ error: error.message }`. `.gitignore`: a comment line and `setup.json*` after `tracked.json*`. `fixtures/index.mjs`'s header: setup.json too is neither read nor written.
-- [ ] **Step 4: Run** `node --test test/server.test.mjs`, then `git diff --stat` (index.mjs about 30 lines, .gitignore 2). Expected: PASS.
-- [ ] **Step 5: Commit** `feat: /api/setup reads and saves the setup (#171)`
+- [x] **Step 2: Run** `node --test test/server.test.mjs`. Expected: the new tests FAIL (404).
+- [x] **Step 3: Implement** in index.mjs, after the tracked store: `const setup = await createSetup({ document: fixtureSource ? memoryDocument('the fixture setup') : fileDocument(path.join(__dirname, 'setup.json')), log: … })`; `GET /api/setup` beside `GET /api/tracked`; `PUT /api/setup` after `PUT /api/tracked`, behind `writeGuards`, a failed write answered through `answerFailure` with `{ error: error.message }`. `.gitignore`: a comment line and `setup.json*` after `tracked.json*`. `fixtures/index.mjs`'s header: setup.json too is neither read nor written.
+- [x] **Step 4: Run** `node --test test/server.test.mjs`, then `git diff --stat` (index.mjs about 30 lines, .gitignore 2). Expected: PASS.
+- [x] **Step 5: Commit** `feat: /api/setup reads and saves the setup (#171)`
 
 ### Task 4: The dashboard's rows and the `c` key
 
@@ -286,7 +286,7 @@ test('a Save of the setup takes JSON only, from a page of the build served, 100 
 - Consumes: `defaultSetup`; `GET /api/setup`.
 - Produces: `renderRepositories(…, { setup = defaultSetup, … })`, passed down as `linkPhrases` is, to `branchActions(branch, repositoryFullName, setup)`.
 
-- [ ] **Step 1: Write the failing tests.** In app-render.test.mjs, `renderSample(options)` passes its options on. Four tests change with the default:
+- [x] **Step 1: Write the failing tests.** In app-render.test.mjs, `renderSample(options)` passes its options on. Four tests change with the default:
   - the copy buttons' also asserts no `sourcetree-link`;
   - the Sourcetree link's renders with `{ setup: { git: 'sourcetree' } }`, its order regex starts at `class="copy-button copy-branch"`, and its last assertion becomes `noFullName.includes('copy-branch') && !noFullName.includes('sourcetree-link')`;
   - the hostile name's renders twice, the default for the command and Sourcetree for the `href`;
@@ -314,10 +314,10 @@ test('the row shows the shortcuts of the setup: the command or the Sourcetree li
 
   In tree-keyboard.test.mjs, `pullRequest(id, { …, git = 'cli' })` draws `node({ tag: 'a', classes: ['sourcetree-link'] })` in place of the `copy-switch` button for `'sourcetree'`, neither for `null`. New, over two such rows in a `fakeDocument`: `c` on a `'sourcetree'` row clicks its `.sourcetree-link` and returns true; on a `null` row it clicks nothing and returns false.
 
-- [ ] **Step 2: Run** `node --test test/app-render.test.mjs test/tree-keyboard.test.mjs`. Expected: the new tests FAIL.
-- [ ] **Step 3: Implement.** `branchActions`: the branch button, then `sourcetreeLink` for `setup.git === 'sourcetree'`, else the command button. Case `c`: `clickIn(rowInSight, '.copy-switch, .sourcetree-link')`. app.js: `let setup = defaultSetup`; `async function readSetup()` answers `/api/setup`'s body, or `defaultSetup` after a failure (`console.error('Error loading the setup:', error)`) or a null answer (stale page), and never rejects; `loadTracked` awaits both reads with `Promise.all` before setting `tracked` and `setup` (Decision 4); `renderEverything` passes `setup`. Not read again by the checks (§5.4). The header comments of app-render.js, tree-keyboard.js and copy-branch.js say which icon shows with which setup.
-- [ ] **Step 4: Run** `node --test test/app-render.test.mjs test/tree-keyboard.test.mjs test/copy-branch.test.mjs test/app-filter.test.mjs`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: the rows and the c key follow the Git tool of the setup (#171)`
+- [x] **Step 2: Run** `node --test test/app-render.test.mjs test/tree-keyboard.test.mjs`. Expected: the new tests FAIL.
+- [x] **Step 3: Implement.** `branchActions`: the branch button, then `sourcetreeLink` for `setup.git === 'sourcetree'`, else the command button. Case `c`: `clickIn(rowInSight, '.copy-switch, .sourcetree-link')`. app.js: `let setup = defaultSetup`; `async function readSetup()` answers `/api/setup`'s body, or `defaultSetup` after a failure (`console.error('Error loading the setup:', error)`) or a null answer (stale page), and never rejects; `loadTracked` awaits both reads with `Promise.all` before setting `tracked` and `setup` (Decision 4); `renderEverything` passes `setup`. Not read again by the checks (§5.4). The header comments of app-render.js, tree-keyboard.js and copy-branch.js say which icon shows with which setup.
+- [x] **Step 4: Run** `node --test test/app-render.test.mjs test/tree-keyboard.test.mjs test/copy-branch.test.mjs test/app-filter.test.mjs`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: the rows and the c key follow the Git tool of the setup (#171)`
 
 ### Task 5: Two tabs
 
@@ -328,7 +328,7 @@ test('the row shows the shortcuts of the setup: the command or the Sourcetree li
 **Interfaces:**
 - Produces: `tabOfHash(hash: string): 'tracked' | 'setup'` and `tabForKey(event, current): 'tracked' | 'setup' | null` in admin-model.js; the ids `trackedTab`, `setupTab`, `trackedPanel`, `setupPanel`; `.admin-panel`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```js
 test('the tabs: #setup opens Your setup, anything else Tracked; ← and → go to the other tab, never with a modifier (Alt+← is Back) (#171)', () => {
@@ -354,10 +354,10 @@ test('the admin page has two tabs, each named, tied to its panel, Tracked shown 
 });
 ```
 
-- [ ] **Step 2: Run** `node --test test/admin-model.test.mjs test/server.test.mjs`. Expected: FAIL.
-- [ ] **Step 3: Implement.** admin.html as the tests give it: everything inside `<main>` today goes in `trackedPanel`, unchanged; `setupPanel` is empty until Task 6. admin.js: `showTab(name)` sets `aria-selected`, `tabindex` (none on the selected tab, `-1` on the other) and the panels' `hidden`; `chooseTab(name)` calls it and replaces the URL (`#setup`, or the address without a hash) with `history.replaceState`; a click chooses; a keydown on the tablist chooses `tabForKey`'s tab, focuses it and prevents the default; `hashchange` and the start show `tabOfHash(location.hash)`. styles.css: `.admin-panel` a flex column, `flex: 1 0 auto`, gap 10px (so the footer stays at the bottom); `.admin-tabs` a row with a `--border-color` bottom line; `.admin-tab` no fill, `--neutral-strong` text; the selected one `--text-color`, weight 600, a 3px `--primary-color` bottom border.
-- [ ] **Step 4: Run** the same files and `test/styles.test.mjs`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: the admin page has two tabs, Tracked and Your setup (#171)`
+- [x] **Step 2: Run** `node --test test/admin-model.test.mjs test/server.test.mjs`. Expected: FAIL.
+- [x] **Step 3: Implement.** admin.html as the tests give it: everything inside `<main>` today goes in `trackedPanel`, unchanged; `setupPanel` is empty until Task 6. admin.js: `showTab(name)` sets `aria-selected`, `tabindex` (none on the selected tab, `-1` on the other) and the panels' `hidden`; `chooseTab(name)` calls it and replaces the URL (`#setup`, or the address without a hash) with `history.replaceState`; a click chooses; a keydown on the tablist chooses `tabForKey`'s tab, focuses it and prevents the default; `hashchange` and the start show `tabOfHash(location.hash)`. styles.css: `.admin-panel` a flex column, `flex: 1 0 auto`, gap 10px (so the footer stays at the bottom); `.admin-tabs` a row with a `--border-color` bottom line; `.admin-tab` no fill, `--neutral-strong` text; the selected one `--text-color`, weight 600, a 3px `--primary-color` bottom border.
+- [x] **Step 4: Run** the same files and `test/styles.test.mjs`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: the admin page has two tabs, Tracked and Your setup (#171)`
 
 ### Task 6: The Your setup tab
 
@@ -373,7 +373,7 @@ test('the admin page has two tabs, each named, tied to its panel, Tracked shown 
   - admin-parts.js, moved out of admin.js as they are: `byId`, `iconNode`, `setText`, `readBody`, `focusLost`, `jsonHeaders`, `staleText`; and `createMessageRegion(id): { show(text, kind), hide(), readonly kind }`, `kind` being `'success'`, `'error'` or null.
   - admin-setup.js: `createSetupTab({ mustStay: () => boolean, leave: (text: string) => void }): { start(): void, isUnsaved(): boolean, isSaving(): boolean }`. `mustStay` is read when the Save's answer arrives.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```js
 import { test } from 'node:test';
@@ -398,29 +398,29 @@ test('the unsaved summary names what changed, and what a Save says (#171)', () =
     assert.match(html, /<span id="setupUnsaved" class="admin-unsaved" aria-live="polite">No unsaved change<\/span>\s*<span class="admin-footer-spacer"><\/span>\s*<button type="button" id="setupDiscard" class="button" disabled>Discard<\/button>\s*<button type="button" id="setupSave" class="button button-primary" disabled>Save<\/button>/);
 ```
 
-- [ ] **Step 2: Run** `node --test test/setup-model.test.mjs test/server.test.mjs`. Expected: FAIL.
-- [ ] **Step 3: Implement the parts and the tab.** The footer (`.admin-footer`) is in the panel, after `setupForm`, not in it: it stays at the bottom, its buttons disabled when the setup cannot be read. The setup-model functions walk a table `[['git', 'the Git tool']]`; several changes read `2 unsaved changes: a, b`. admin.js uses `createMessageRegion('adminMessage')`, its behaviour unchanged. The tab:
+- [x] **Step 2: Run** `node --test test/setup-model.test.mjs test/server.test.mjs`. Expected: FAIL.
+- [x] **Step 3: Implement the parts and the tab.** The footer (`.admin-footer`) is in the panel, after `setupForm`, not in it: it stays at the bottom, its buttons disabled when the setup cannot be read. The setup-model functions walk a table `[['git', 'the Git tool']]`; several changes read `2 unsaved changes: a, b`. admin.js uses `createMessageRegion('adminMessage')`, its behaviour unchanged. The tab:
   - `start` wires the controls and reads `/api/setup`; until it answers, no form. A failure shows Decision 6's text, a stale page `staleText`, and the form stays hidden.
   - The radios show the draft; a change edits it, hides the message and draws the footer. While a Save is in flight the radios, Discard and Save are disabled.
   - Save PUTs the draft. On success the answer becomes the saved set and the draft; then `mustStay()` true: unlock, `setupSavedText` as a success in `setupMessage`; false: `leave(setupSavedText(…))`, `isSaving()` staying true. A refusal or a failure: `Could not save: <error>`, the draft kept, Save enabled and focused.
   - Discard goes back to the saved setup. Focus as in Decision 7, only when `focusLost()`.
-- [ ] **Step 4: Join the two tabs in admin.js.**
+- [x] **Step 4: Join the two tabs in admin.js.**
   - `leave(text)`: the sessionStorage notice and `location.assign`, taken out of `save()`.
   - The setup's `mustStay`: `(catalogue && isUnsaved(saved, draft)) || importing || scanning()` (ruling 13).
   - The Tracked Save, when the setup tab is unsaved: `saving = false`, `savedText(…)` as a success in `adminMessage`, `render()`, the focus (Decision 7), then `loadCatalogue()`; otherwise `leave`, `saving` staying true as today.
   - `beforeunload` asks when either tab is unsaved; `pageshow` reloads when either is saving.
   - The header comments of both modules say who owns what.
-- [ ] **Step 5: Run** `node --test test/setup-model.test.mjs test/server.test.mjs test/admin-model.test.mjs test/styles.test.mjs`. Expected: PASS. `.admin-fieldset` has the `--border-color` border and `--surface-color` fill; `.admin-hint` is `--neutral-strong`, 12px.
-- [ ] **Step 6: Commit** `feat: the Your setup tab chooses the Git tool (#171)`
+- [x] **Step 5: Run** `node --test test/setup-model.test.mjs test/server.test.mjs test/admin-model.test.mjs test/styles.test.mjs`. Expected: PASS. `.admin-fieldset` has the `--border-color` border and `--surface-color` fill; `.admin-hint` is `--neutral-strong`, 12px.
+- [x] **Step 6: Commit** `feat: the Your setup tab chooses the Git tool (#171)`
 
 ### Task 7: The documents
 
 **Files:** Modify `README.md`, `PRD.md`, `CLAUDE.md`, the spec.
 
-- [ ] **Step 1: README.md** (the help). The features: the admin page's two tabs; the row's third icon (line 70) and the command said to be one or the other, as the setup says, the command line by default; `c` "copies the command, or opens the Sourcetree link" (line 15). The install notes: `setup.json` (git-ignored) is written by the first Save of "Your setup", an invalid one gives the defaults and a log line, the Export leaves it out: copy it by hand to another machine before the server starts there. The network-access notes' "three routes that change the server's state" become four, the setup's Save taking known fields and values only. The fixture notes: a setup Save is held in memory. No changelog entry; the old entries stay as they are.
-- [ ] **Step 2: PRD.md.** F1.11, new: the setup and its tab, each tab its own Save, a Save staying on the page while the other tab has unsaved changes (or, for the setup, during a scan or an import). F1.9: "returns… unless the other tab has unsaved changes". F2.8 and F2.11: the command or the link. §7.3: `setup.json`, `{ git: 'cli' }`. §7.5: the two routes. NFR-SEC9 and the CSRF paragraph: `PUT /api/setup` in both lists; its body holds known fields and listed values, no name to match against the catalogue.
-- [ ] **Step 3: CLAUDE.md.** "Where things are": `setup.mjs`, `setup-model.js`, `admin-setup.js`, `admin-parts.js`, the changed lines (durable-file, copy-branch, admin.html, admin.js). "Add or change an endpoint": the names rule, except `/api/setup`, which validates by field. Pitfall 1: `setup.json` written by `PUT /api/setup` only, never served. Pitfall 14: `admin.js` also imports `admin-setup.js` and `admin-parts.js`; neither imports app.js nor admin.js. "Project": the admin page also keeps each person's setup. A line on adding a setup field: a row in setup.mjs, its default and name in setup-model.js, its control in admin-setup.js.
-- [ ] **Step 4: The spec**, before `## Progress`:
+- [x] **Step 1: README.md** (the help). The features: the admin page's two tabs; the row's third icon (line 70) and the command said to be one or the other, as the setup says, the command line by default; `c` "copies the command, or opens the Sourcetree link" (line 15). The install notes: `setup.json` (git-ignored) is written by the first Save of "Your setup", an invalid one gives the defaults and a log line, the Export leaves it out: copy it by hand to another machine before the server starts there. The network-access notes' "three routes that change the server's state" become four, the setup's Save taking known fields and values only. The fixture notes: a setup Save is held in memory. No changelog entry; the old entries stay as they are.
+- [x] **Step 2: PRD.md.** F1.11, new: the setup and its tab, each tab its own Save, a Save staying on the page while the other tab has unsaved changes (or, for the setup, during a scan or an import). F1.9: "returns… unless the other tab has unsaved changes". F2.8 and F2.11: the command or the link. §7.3: `setup.json`, `{ git: 'cli' }`. §7.5: the two routes. NFR-SEC9 and the CSRF paragraph: `PUT /api/setup` in both lists; its body holds known fields and listed values, no name to match against the catalogue.
+- [x] **Step 3: CLAUDE.md.** "Where things are": `setup.mjs`, `setup-model.js`, `admin-setup.js`, `admin-parts.js`, the changed lines (durable-file, copy-branch, admin.html, admin.js). "Add or change an endpoint": the names rule, except `/api/setup`, which validates by field. Pitfall 1: `setup.json` written by `PUT /api/setup` only, never served. Pitfall 14: `admin.js` also imports `admin-setup.js` and `admin-parts.js`; neither imports app.js nor admin.js. "Project": the admin page also keeps each person's setup. A line on adding a setup field: a row in setup.mjs, its default and name in setup-model.js, its control in admin-setup.js.
+- [x] **Step 4: The spec**, before `## Progress`:
 
 ```markdown
 ## For the release
@@ -431,13 +431,13 @@ The changelog entry's text for PR 1, until the owner releases:
 * Upgrading from 4.1: the Sourcetree link is gone until you choose Sourcetree in the admin page's "Your setup" tab
 ```
 
-- [ ] **Step 5: Run** `node --test test/server.test.mjs` (README.md is served). Expected: PASS.
-- [ ] **Step 6: Commit** `docs: the setup, its routes and the Git choice (#171)`
+- [x] **Step 5: Run** `node --test test/server.test.mjs` (README.md is served). Expected: PASS.
+- [x] **Step 6: Commit** `docs: the setup, its routes and the Git choice (#171)`
 
 ### Task 8: The whole, in the browser
 
-- [ ] **Step 1:** `npm test`. Expected: 633 tests, 631 pass, 0 fail, 2 skipped (the rehearsal's figures).
-- [ ] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup/browser-check.mjs http://localhost:3101 light <folder>`, then `dark`, each on a server just started with `PORT=3101 node index.mjs --fixtures`. Expected: `46 passed, 0 failed`; look at the screenshots it leaves in the folder. The script (headless Chrome, trusted keys and clicks) checks, with no console error:
+- [x] **Step 1:** `npm test`. Expected: 633 tests, 631 pass, 0 fail, 2 skipped (the rehearsal's figures).
+- [x] **Step 2:** `node .superpowers/sdd/2026-12-29-user-setup/browser-check.mjs http://localhost:3101 light <folder>`, then `dark`, each on a server just started with `PORT=3101 node index.mjs --fixtures`. Expected: `46 passed, 0 failed`; look at the screenshots it leaves in the folder. The script (headless Chrome, trusted keys and clicks) checks, with no console error:
   1. Dashboard, no setup saved: every row has the branch and command buttons, no Sourcetree link; `c` clicks the command button. With a setup saved, no row is drawn before `/api/setup` answers.
   2. The gear says "Administration" and opens Tracked. "Your setup" puts `#setup` in the address without a history entry; a reload keeps the tab; ← and → move between the tabs.
   3. Choose Sourcetree: the summary reads "1 unsaved change: the Git tool"; Discard puts it back, the focus on the radio.
@@ -448,11 +448,15 @@ The changelog entry's text for PR 1, until the owner releases:
   8. Leaving asks with either tab unsaved, and not when both are clean.
   9. `/api/setup` answering 500: no form, the error, and the dashboard's rows on the defaults. `/api/catalogue` answering 503: the setup tab still works.
   10. 400px wide: the tabs, the form and the footer fit.
-- [ ] **Step 3:** The Status below and the spec's Progress, in the last commit; push; the PR, `Fixes #171`.
+- [x] **Step 3:** The Status below and the spec's Progress, in the last commit; push; the PR, `Fixes #171`.
 
 ## Status
 
 - 2026-12-29: plan written and rehearsed (Tasks 1 to 7 in a throwaway clone, its corrections applied here); nothing built. The rehearsal's record is in `.superpowers/sdd/2026-12-29-user-setup/progress.md`.
 - 2026-12-29: plan reviewed: 5 findings (2 important, 3 minor), applied; the Decisions ruled. A stronger test of the failed Save (Task 2), the browser script extended to 46 checks, pitfall 14 (Task 7). Not split: 8 tasks, in sequence.
 
-**Done:** none. **Remains:** Tasks 1 to 8. **Open minors (not planned):** a Save that stays does not say why (Decisions 5 and 10). **An issue of its own:** a pull request whose `source.repository` is null (a deleted fork) breaks the whole selection, before this PR as after it: #173, before PR 2. **By design:** the open dashboard tabs read the setup at their next load only (§5.4).
+- 2026-12-29: built natively (executing-plans), Tasks 1 to 8.
+
+**Done** (2026-12-29): the shared documents (cbbcf59); setup.mjs (842fdf0); the two routes (2cb8da6); the row and `c` following the Git tool (309e83f); the two tabs (35f8783); the Your setup tab (90c7372); the documents (3b06546); the whole checked: `npm test` 633 tests, 631 pass, 0 fail, 2 skipped (baseline 619, 617, 2), and the browser script 46/46 in each theme on a fresh fixture server, its screenshots looked at. No departure from the plan's steps.
+
+**Remains:** nothing of this plan. Stages 6 to 8 review the PR. **Open minors (not planned):** a Save that stays does not say why (Decisions 5 and 10). **An issue of its own:** a pull request whose `source.repository` is null (a deleted fork) breaks the whole selection, before this PR as after it: #173, before PR 2. **By design:** the open dashboard tabs read the setup at their next load only (§5.4).
